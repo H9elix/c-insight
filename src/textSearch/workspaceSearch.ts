@@ -9,6 +9,7 @@ import { packagedRipgrep } from "./ripgrepSearch";
 import { nativeArgs, nativeQuery, searchGlobs, type NativeFileFilters } from "./nativeSearchQuery";
 import { runNativeSearch, matchNativeText, type NativeMatch } from "./nativeSearchProcess";
 import type { SearchDiagnostics } from "./searchDiagnostics";
+import { BUILTIN_CACHE_GLOB, isBuiltinCachePath } from "../builtin/cachePolicy";
 
 export type TextSearchScope = "file" | "open" | "folder" | "workspace";
 export interface SearchRequest extends SearchOptions {scope: TextSearchScope; include: string; exclude: string; useIgnores: boolean; folder?: string}
@@ -41,6 +42,7 @@ export class WorkspaceTextSearch {
       const files = vscode.workspace.getConfiguration("files", base), search = vscode.workspace.getConfiguration("search", base);
       const settings = request.useIgnores ? {...files.get<Record<string, unknown>>("exclude", {}), ...search.get<Record<string, unknown>>("exclude", {})} : {};
       const excludes = searchGlobs(request.exclude), exceptions: string[] = [], conditional: Record<string, unknown> = {};
+      if (request.useIgnores) excludes.push(BUILTIN_CACHE_GLOB);
       for (const [pattern, value] of Object.entries(settings)) {
         if (value === true) {
           if (pattern.startsWith("!")) exceptions.push(pattern.slice(1), `${pattern.slice(1)}/**`);
@@ -62,6 +64,7 @@ export class WorkspaceTextSearch {
     return uri.scheme === root.scheme && uri.authority === root.authority && (uri.path === root.path || uri.path.startsWith(root.path.replace(/\/$/, "") + "/"));
   }
   private async accepted(uri: vscode.Uri, plan: RootPlan): Promise<boolean> {
+    if (plan.filters.useIgnores && isBuiltinCachePath(uri.path)) return false;
     const path = uri.path.slice(plan.base.path.length).replace(/^\//, "");
     if (!plan.include(path) || !plan.except(path) && plan.exclude(path)) return false;
     if (!Object.keys(plan.conditional).length) return true;

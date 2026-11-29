@@ -5,6 +5,7 @@ import { WebviewResultTree } from "../views/resultTreeView";
 import { isGitMetadata, isKnownBinaryFile, ProjectFileEntry, projectFileLimit, projectFileSort, sortProjectFiles } from "./projectFileModel";
 import { ResultTreeFollowController } from "../views/resultTreeFollowController";
 import type { ViewRegistrar } from "../views/viewDiscovery";
+import { discoverWithoutBuiltinCache, isBuiltinCacheEvent } from "../builtin/cachePolicy";
 
 /** File-system presentation only. No AnalysisService, compilation database or document-content watcher. */
 export class ProjectFilesExplorer implements vscode.Disposable {
@@ -130,8 +131,11 @@ export class ProjectFilesExplorer implements vscode.Disposable {
   private startWatching(): void {
     const watcher = vscode.workspace.createFileSystemWatcher("**/*", false, true, false);
     const changed = () => this.invalidate(500);
-    this.watchers.push(watcher, watcher.onDidCreate(changed), watcher.onDidDelete(changed),
-      vscode.workspace.onDidCreateFiles(changed), vscode.workspace.onDidDeleteFiles(changed), vscode.workspace.onDidRenameFiles(changed));
+    const fileChanged = (uri: vscode.Uri) => { if (!isBuiltinCacheEvent(uri.path)) changed(); };
+    this.watchers.push(watcher, watcher.onDidCreate(fileChanged), watcher.onDidDelete(fileChanged),
+      vscode.workspace.onDidCreateFiles(event => { if (event.files.some(uri => !isBuiltinCacheEvent(uri.path))) changed(); }),
+      vscode.workspace.onDidDeleteFiles(event => { if (event.files.some(uri => !isBuiltinCacheEvent(uri.path))) changed(); }),
+      vscode.workspace.onDidRenameFiles(event => { if (event.files.some(file => !isBuiltinCacheEvent(file.oldUri.path) || !isBuiltinCacheEvent(file.newUri.path))) changed(); }));
   }
 
   private stopWatching(): void { this.watchers.splice(0).forEach(item => item.dispose()); }
@@ -223,8 +227,9 @@ export class ProjectFilesExplorer implements vscode.Disposable {
     this.updateActiveFile();
   }
 
-  private discoverFiles(maximum: number, token: vscode.CancellationToken): Thenable<vscode.Uri[]> {
-    return vscode.workspace.findFiles("**/*", undefined, maximum + 1, token);
+  private discoverFiles(maximum: number, token: vscode.CancellationToken): Promise<vscode.Uri[]> {
+    return discoverWithoutBuiltinCache(maximum,
+      limit => vscode.workspace.findFiles("**/*", undefined, limit, token), () => token.isCancellationRequested);
   }
 
   private updateActiveFile(): void {

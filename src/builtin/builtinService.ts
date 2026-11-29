@@ -3,6 +3,7 @@ import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
 import { minimatch } from "minimatch";
 import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats } from "./model";
+import { builtinCacheLocation, isBuiltinCachePath } from "./cachePolicy";
 
 export interface AnalysisBackend {
   readonly status?: BuiltinIndexStats;
@@ -25,15 +26,17 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<BuiltinIndexStats>();
   private readonly invalidationEmitter = new vscode.EventEmitter<void>();
   private readonly subscriptions: vscode.Disposable[] = [];
+  private readonly cacheWarnings = new Set<string>();
   readonly onDidChange = this.emitter.event;
   readonly onDidInvalidate = this.invalidationEmitter.event;
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     const watcher = vscode.workspace.createFileSystemWatcher(BUILTIN_GLOB);
     const invalidate = () => { this.dirty = true; this.revision++; this.invalidationEmitter.fire(); };
-    this.subscriptions.push(watcher, watcher.onDidCreate(invalidate), watcher.onDidChange(invalidate), watcher.onDidDelete(invalidate),
-      vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath)) this.invalidationEmitter.fire(); }),
-      vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath)) this.invalidationEmitter.fire(); }),
+    const sourceChanged = (uri: vscode.Uri) => { if (!isBuiltinCachePath(uri.path)) invalidate(); };
+    this.subscriptions.push(watcher, watcher.onDidCreate(sourceChanged), watcher.onDidChange(sourceChanged), watcher.onDidDelete(sourceChanged),
+      vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path)) this.invalidationEmitter.fire(); }),
+      vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath) && !isBuiltinCachePath(event.document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeWorkspaceFolders(invalidate), vscode.workspace.onDidChangeConfiguration(event => {
         if (event.affectsConfiguration("cInsight.builtin") || event.affectsConfiguration("files.exclude")) invalidate();
       }));
@@ -52,7 +55,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   private async query(method: string, params: any): Promise<unknown> {
     const requested = params.textDocument?.uri ?? params.item?.uri;
-    const documents = vscode.workspace.textDocuments.filter(document => document.uri.scheme === "file" && BUILTIN_EXTENSIONS.test(document.uri.fsPath));
+    const documents = vscode.workspace.textDocuments.filter(document => document.uri.scheme === "file" && BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path));
     const changed = documents.filter(document => (document.isDirty || document.uri.toString() === requested) && this.documentVersions.get(document.uri.toString()) !== document.version);
     for (const document of changed) this.documentVersions.set(document.uri.toString(), document.version);
     try {
@@ -84,7 +87,11 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     this.worker = worker;
     worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string }) => {
       if (message.warning) this.output.appendLine(`Tree-sitter: ${message.warning}`);
-      if (message.stats) { this.stats = message.stats; this.emitter.fire(this.status); }
+      if (message.stats) {
+        this.stats = message.stats; this.emitter.fire(this.status);
+        const warning = this.stats.cacheWarning && `${this.stats.cacheFile ?? "memory"}:${this.stats.cacheWarning}`;
+        if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.appendLine(`Tree-sitter: ${this.stats.cacheWarning}`); }
+      }
       if (message.id === undefined) return;
       const observer = this.pending.get(message.id); this.pending.delete(message.id);
       if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);
@@ -101,8 +108,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     worker.on("exit", code => { if (!this.disposed) failed(new Error(`Tree-sitter worker exited (${code})`)); });
     const maximumBytes = maximumMiB * 1024 * 1024;
     try {
-      await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes,
-        cacheFile: this.context.storageUri?.scheme === "file" ? vscode.Uri.joinPath(this.context.storageUri, "tree-sitter-index.json.gz").fsPath : undefined });
+      await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes });
     } catch (error) {
       if (this.worker === worker) this.worker = undefined;
       this.failure = error instanceof Error ? error : new Error(String(error));
@@ -115,18 +121,26 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   private async synchronize(): Promise<void> {
     this.documentVersions.clear();
+    const revision = this.revision;
+    const roots = vscode.workspace.workspaceFolders ?? [];
     const config = vscode.workspace.getConfiguration("cInsight.builtin");
     const exclude = config.get<string[]>("exclude", ["**/.git/**", "**/node_modules/**"]);
     this.stats = { ...this.stats, state: "indexing" }; this.emitter.fire(this.status);
-    const files = await vscode.workspace.findFiles(BUILTIN_GLOB);
-    const key = JSON.stringify({ roots: vscode.workspace.workspaceFolders?.map(folder => folder.uri.toString()), exclude,
+    const location = builtinCacheLocation(roots.map(folder => ({ uri: folder.uri.toString(), fsPath: folder.uri.scheme === "file" ? folder.uri.fsPath : undefined })));
+    const key = JSON.stringify({ roots: roots.map(folder => folder.uri.toString()), exclude,
       filesExclude: vscode.workspace.getConfiguration("files").get("exclude"), maximumFileSize: this.maximumFileSize(), maximumIndexSize: config.get<number>("maximumIndexSize", 256) });
-    await this.send("sync", { key, maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(), files: files.filter(uri => {
-      if (uri.scheme !== "file") return false;
+    const files = await vscode.workspace.findFiles(BUILTIN_GLOB);
+    // A root change during discovery must not persist a stale file list under the new root.
+    const sourceFiles = files.filter(uri => {
+      if (uri.scheme !== "file" || isBuiltinCachePath(uri.path)) return false;
       const folder = vscode.workspace.getWorkspaceFolder(uri);
       const relative = folder ? path.relative(folder.uri.fsPath, uri.fsPath).replaceAll("\\", "/") : uri.path;
       return !exclude.some(pattern => minimatch(relative, pattern, { dot: true }));
-    }).map(uri => ({ uri: uri.toString(), path: uri.fsPath })) });
+    }).map(uri => ({ uri: uri.toString(), path: uri.fsPath }));
+    if (revision !== this.revision) return;
+    await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
+      legacyCacheFile: this.context.storageUri?.scheme === "file" ? vscode.Uri.joinPath(this.context.storageUri, "tree-sitter-index.json.gz").fsPath : undefined,
+      maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(), files: sourceFiles });
     this.output.appendLine(`Tree-sitter index: ${this.stats.files} files, ${this.stats.symbols} symbols; parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
   }
 

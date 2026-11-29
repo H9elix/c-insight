@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { emptyBuiltinStats } from "../../src/builtin/model";
 import {
   analyzeCompileCommand,
   compilationCommand,
@@ -216,6 +217,8 @@ describe("project diagnostics model", () => {
         indexStatus: "idle",
       },
       compilationDatabase: { path: "/private/build/compile_commands.json" },
+      sourceIndex: { ...emptyBuiltinStats(), cacheMode: "memory" as const, cacheFile: "/private/project/.c-insight/index/source.gz",
+        cacheWarning: "Cannot save /private/project", detail: "Source /private/source" },
       currentFile: {
         path: "/private/src/main.c",
         kind: "source" as const,
@@ -243,6 +246,9 @@ describe("project diagnostics model", () => {
       },
     };
     const paths = redactProjectDiagnosticsReport(report, "paths");
+    assert.equal(paths.sourceIndex?.cacheFile, "<redacted-path>");
+    assert(!JSON.stringify(paths.sourceIndex).includes("/private"));
+    assert.match(renderProjectDiagnosticsText(report), /Source index storage: memory/);
     assert.equal(paths.currentFile?.path, "<redacted-path>");
     assert.equal(
       paths.currentFile?.command?.includePaths[0],

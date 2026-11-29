@@ -7,7 +7,8 @@ export type ReliabilityIssueCode =
   | "no-compile-command"
   | "missing-includes"
   | "syntax-index"
-  | "source-index-partial";
+  | "source-index-partial"
+  | "source-index-cache";
 
 export interface ReliabilityIssue {
   code: ReliabilityIssueCode;
@@ -43,6 +44,7 @@ export interface ReliabilityInputs {
   missingIncludes: number;
   syntaxOnly?: boolean;
   sourceIndexSkipped?: number;
+  sourceIndexCacheWarning?: string;
 }
 
 export function evaluateReliability(
@@ -52,6 +54,7 @@ export function evaluateReliability(
   if (inputs.syntaxOnly) {
     issues.push({ code: "syntax-index", message: "Tree-sitter source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
     if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check size budgets, exclusions and UTF-8 encoding.` });
+    if (inputs.sourceIndexCacheWarning) issues.push({ code: "source-index-cache", message: inputs.sourceIndexCacheWarning });
   }
   const unavailable = ["stopped", "locating", "starting", "restarting", "failed"]
     .includes(inputs.clangdState);

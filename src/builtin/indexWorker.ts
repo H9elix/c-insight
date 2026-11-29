@@ -1,23 +1,18 @@
 import { parentPort } from "node:worker_threads";
-import { readFile, stat, mkdir, rename } from "node:fs/promises";
-import { createWriteStream } from "node:fs";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { dirname } from "node:path";
-import { promisify } from "node:util";
-import { createGzip, gunzip } from "node:zlib";
+import { readFile, stat } from "node:fs/promises";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, type IndexedFile } from "./model";
+import { SnapshotCache } from "./snapshotCache";
+import type { BuiltinCacheLocation } from "./cachePolicy";
 
-const decompress = promisify(gunzip);
 interface DiskEntry { mtime: number; ctime: number; size: number; modelBytes?: number; model: IndexedFile }
 interface WorkerMessage { id: number; method: string; params: any }
 const parser = new BuiltinParser(), index = new BuiltinIndex();
 let disk = new Map<string, DiskEntry>();
 let stats = emptyBuiltinStats();
-let cacheFile: string | undefined, initialized = false;
+let cache = new SnapshotCache({}), cacheIdentity = "", initialized = false;
 let key = "", maximumBytes = 128 * 1024 * 1024;
 const overlays = new Set<string>();
 const overlaySizes = new Map<string, number>();
@@ -36,24 +31,16 @@ parentPort?.on("message", (message: WorkerMessage) => {
 
 async function handle(method: string, params: any): Promise<unknown> {
   if (method === "initialize") {
-    cacheFile = params.cacheFile;
     maximumBytes = params.maximumBytes;
     await parser.initialize(params.assets);
-    if (cacheFile) {
-      try {
-        const saved = JSON.parse((await decompress(await readFile(cacheFile), { maxOutputLength: maximumBytes + 1024 * 1024 })).toString("utf8"));
-        if (saved.schema === BUILTIN_SCHEMA && Array.isArray(saved.files)) {
-          const decoded = saved.files.map(([uri, entry]: [string, Omit<DiskEntry, "model"> & { model: PackedFile }]) => [uri, { ...entry, model: unpackFile(entry.model) }] as const);
-          key = saved.key; disk = new Map(decoded); stats.cacheLoaded = true;
-        }
-      } catch { /* Missing, incompatible or damaged snapshots are rebuilt. */ }
-    }
+    if ("cacheFile" in params) await configureCache(params);
     initialized = true; return true;
   }
   if (!initialized) throw new Error("Tree-sitter worker is not initialized");
   if (method === "sync") {
     maximumBytes = params.maximumBytes;
-    stats = { ...emptyBuiltinStats(), state: "indexing", cacheLoaded: stats.cacheLoaded };
+    if ("cacheFile" in params) await configureCache(params);
+    stats = { ...emptyBuiltinStats(), state: "indexing", cacheLoaded: stats.cacheLoaded, ...cache.status };
     parentPort?.postMessage({ stats });
     const previous = key === params.key ? disk : new Map<string, DiskEntry>();
     const next = new Map<string, DiskEntry>();
@@ -93,24 +80,16 @@ async function handle(method: string, params: any): Promise<unknown> {
     overlays.clear();
     overlaySizes.clear(); overlayBytes = 0;
     refreshStats();
-    if (cacheFile && !changed && await stat(cacheFile).catch(() => undefined)) stats.cacheSaved = true;
-    else if (cacheFile) {
-      try {
-        await mkdir(dirname(cacheFile), { recursive: true });
-        const temporary = `${cacheFile}.${process.pid}.tmp`;
-        async function* snapshot(): AsyncIterable<string> {
-          yield `{"schema":${JSON.stringify(BUILTIN_SCHEMA)},"key":${JSON.stringify(key)},"files":[`;
-          let first = true;
-          for (const [uri, entry] of disk) {
-            if (!first) yield ","; first = false;
-            yield JSON.stringify([uri, { ...entry, model: packFile(entry.model) }]);
-          }
-          yield "]}";
-        }
-        await pipeline(Readable.from(snapshot()), createGzip(), createWriteStream(temporary));
-        await rename(temporary, cacheFile); stats.cacheSaved = true;
-      } catch { stats.detail = "Index is available in memory; cache could not be saved."; }
-    }
+    await cache.save(changed, key, maximumBytes, async function* snapshot(): AsyncIterable<string> {
+      yield `{"schema":${JSON.stringify(BUILTIN_SCHEMA)},"key":${JSON.stringify(key)},"files":[`;
+      let first = true;
+      for (const [uri, entry] of disk) {
+        if (!first) yield ","; first = false;
+        yield JSON.stringify([uri, { ...entry, model: packFile(entry.model) }]);
+      }
+      yield "]}";
+    });
+    Object.assign(stats, cache.status);
     return stats;
   }
   if (method === "query") {
@@ -142,6 +121,22 @@ async function handle(method: string, params: any): Promise<unknown> {
   }
   if (method === "stats") return stats;
   throw new Error(`Unknown Tree-sitter worker operation: ${method}`);
+}
+
+async function configureCache(params: BuiltinCacheLocation & { legacyCacheFile?: string; key?: string }): Promise<void> {
+  const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason, params.legacyCacheFile]);
+  if (identity === cacheIdentity) return;
+  cacheIdentity = identity;
+  cache = new SnapshotCache(params, params.legacyCacheFile);
+  disk.clear(); key = ""; stats.cacheLoaded = false;
+  const saved = await cache.load(maximumBytes, params.key);
+  if (saved) {
+    try {
+      const decoded = (saved.files as Array<[string, Omit<DiskEntry, "model"> & { model: PackedFile }]>).map(([uri, entry]) => [uri, { ...entry, model: unpackFile(entry.model) }] as const);
+      disk = new Map(decoded); key = saved.key; stats.cacheLoaded = true;
+    } catch { /* A structurally invalid model must not prevent rebuilding. */ }
+  }
+  Object.assign(stats, cache.status);
 }
 
 function refreshStats(): void {

@@ -193,6 +193,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       indexStatus: this.engine === "tree-sitter" ? state === "indexing" ? "indexing" : "idle" : this.manager.currentIndexProgress.status,
       syntaxOnly: this.engine === "tree-sitter",
       sourceIndexSkipped: sourceIndex?.skipped,
+      sourceIndexCacheWarning: sourceIndex?.cacheWarning,
       indexPercentage: this.manager.currentIndexProgress.percentage,
       hasCompilationDatabase:
         config.engine === "microsoft" ? true : Boolean(database),
@@ -245,6 +246,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
               detail("Skipped files", String(sourceIndex?.skipped ?? 0), sourceIndex?.skipped ? "warning" : "pass"),
               detail("Syntax recovery files", String(sourceIndex?.parseErrorFiles ?? 0), "info"),
               detail("Cache", sourceIndex?.cacheSaved ? "Saved" : sourceIndex?.cacheLoaded ? "Loaded" : "Not loaded", "database"),
+              detail("Cache storage", sourceIndex?.cacheMode === "project" ? "Project directory" : "Memory only", "database"),
+              ...(sourceIndex?.cacheFile ? [detail("Cache file", sourceIndex.cacheFile, "file")] : []),
+              ...(sourceIndex?.cacheWarning ? [detail("Cache warning", sourceIndex.cacheWarning, "warning")] : []),
               ...(sourceIndex?.detail ? [detail("Details", sourceIndex.detail, "info")] : []),
             ]
           : config.engine === "microsoft"

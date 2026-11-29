@@ -38,7 +38,8 @@ describe("Project Files presentation", () => {
   it("keeps listing independent of semantic engines and content-change subscriptions", () => {
     const source = readFileSync("src/projectFiles/projectFilesExplorer.ts", "utf8");
     assert.doesNotMatch(source, /import .*AnalysisService|analysis\.|onDidChangeTextDocument|watcher\.onDidChange\(/);
-    assert.match(source, /findFiles\("\*\*\/\*", undefined, maximum \+ 1, token\)/);
+    assert.match(source, /discoverWithoutBuiltinCache\(maximum/);
+    assert.match(source, /findFiles\("\*\*\/\*", undefined, limit, token\)/);
     assert.match(source, /createFileSystemWatcher\("\*\*\/\*", false, true, false\)/);
   });
 });

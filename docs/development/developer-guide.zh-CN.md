@@ -8,7 +8,7 @@ C Insight 是 TypeScript 编写的 VS Code 扩展，生产入口为 `src/extensi
 
 - **clangd**：扩展自行启动一个 clangd 进程，通过 `vscode-languageclient` 直接发送 LSP 请求，并将标准语言能力注册给 VS Code。
 - **Microsoft C/C++ language service (cpptools)**：不启动或控制 cpptools 进程，而是调用 VS Code 公开的定义（Definition）、引用（References）、调用层次（Call Hierarchy）等提供程序（Provider） API。
-- **Tree-sitter 内置源码索引**：使用随包提供的 WASM 运行库和 C/C++ 语法，在工作线程维护源码关系及工作区私有快照；不调用外部语言提供程序，语法关系与编译语义有明确区别。
+- **Tree-sitter 内置源码索引**：使用随包提供的 WASM 运行库和 C/C++ 语法，在工作线程维护源码关系及项目内快照；不调用外部语言提供程序，语法关系与编译语义有明确区别。
 
 扩展不会运行 CMake、编译器或工程构建命令。工作区不受信任时不得启动 clangd。包含层次（Include Hierarchy）只读取源码、编译数据库和工作区文件。
 
@@ -104,7 +104,7 @@ AnalysisService（调度、计时、统一结果）
 
 ### 4.2.1 内置源码索引 `src/builtin`
 
-`model.ts` 定义可序列化源码模型，`parser.ts` 提取 Tree-sitter 语法与位置，`index.ts` 管理符号绑定和引用/调用查询，`codec.ts` 使用文件级字符串表和数值数组压缩模型，`indexWorker.ts` 串行处理后台解析与快照，`builtinService.ts` 负责 VS Code 文件发现、取消、未保存缓冲区与线程生命周期。内置后端通过 `AnalysisBackend` 接入统一查询入口，不调用语言提供程序；类型层次明确报不支持，代码预览使用词法着色。`scripts/copy-tree-sitter-assets.mjs` 只复制运行时需要的三个 WASM 文件，不把语法生成工具、原生模块或调试文件放入 VSIX。配置与边界见[内置索引指南](../user/tree-sitter.zh-CN.md)。测试入口为 `builtinIndex.test.ts`、`builtinWorker.test.ts` 和 `npm run test:e2e:builtin`。
+`model.ts` 定义可序列化源码模型，`parser.ts` 提取 Tree-sitter 语法与位置，`index.ts` 管理符号绑定和引用/调用查询，`codec.ts` 使用文件级字符串表和数值数组压缩模型，`indexWorker.ts` 串行处理后台解析与快照，`builtinService.ts` 负责 VS Code 文件发现、取消、未保存缓冲区与线程生命周期。`cachePolicy.ts` 按工作区根列表选择第一个目录下的 `.c-insight/index/`，并为工程文件、搜索与文件事件提供内部缓存排除规则；`snapshotCache.ts` 管理快照读取、唯一临时文件、原子替换、专用忽略文件、旧缓存校验后清理和内存降级。根目录变化通过串行同步切换缓存目标，配置变化使模型校验键失效；不提供跨机器复用，也不将写入失败回退到扩展私有目录。内置后端通过 `AnalysisBackend` 接入统一查询入口，不调用语言提供程序；类型层次明确报不支持，代码预览使用词法着色。`scripts/copy-tree-sitter-assets.mjs` 只复制运行时需要的三个 WASM 文件，不把语法生成工具、原生模块或调试文件放入 VSIX。配置与边界见[内置索引指南](../user/tree-sitter.zh-CN.md)。测试入口为 `builtinIndex.test.ts`、`builtinCachePolicy.test.ts`、`builtinSnapshotCache.test.ts`、`builtinWorker.test.ts` 和 `npm run test:e2e:builtin`。
 
 ### 4.3 clangd 生命周期层 `src/clangd`
 

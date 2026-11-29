@@ -30,6 +30,12 @@ describe("standalone source-index integration contracts", () => {
       references: { query: "old", scope: "all", displayedLimit: 100 } }, "tree-sitter");
     assert.equal(result.snapshot.engine, "tree-sitter"); assert.equal(result.snapshot.references, undefined);
   });
+  it("surfaces project-cache failures in the shared reliability status", () => {
+    const result = evaluateReliability({ clangdState: "ready", indexStatus: "idle", hasCompilationDatabase: false,
+      hasCompileCommand: false, currentSourceFile: true, missingIncludes: 0, syntaxOnly: true, sourceIndexCacheWarning: "Memory only" });
+    assert.deepEqual(result.issues.map(issue => issue.code), ["syntax-index", "source-index-cache"]);
+    assert.match(reliabilityStatusPresentation(result, initialIndexProgress(false)).tooltip, /Memory only/);
+  });
   it("guards external semantic-token requests and packages only required WASM assets", () => {
     assert.match(readFileSync("src/views/codePreviewProvider.ts", "utf8"), /analysisEngine === "tree-sitter"\) return undefined/);
     const assets = readFileSync("scripts/copy-tree-sitter-assets.mjs", "utf8");

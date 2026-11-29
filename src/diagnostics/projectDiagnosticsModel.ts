@@ -233,6 +233,8 @@ export function renderProjectDiagnosticsText(
     `Compilation database: ${report.analysisEngine === "tree-sitter" ? "not used" : report.compilationDatabase.path ?? "not found"}`,
   );
   if (report.sourceIndex) lines.push(`Source index: ${report.sourceIndex.files} files, ${report.sourceIndex.symbols} symbols, ${report.sourceIndex.occurrences} occurrences; parsed ${report.sourceIndex.parsed}, reused ${report.sourceIndex.reused}, skipped ${report.sourceIndex.skipped}; ${report.sourceIndex.parseErrorFiles} files with syntax recovery.`);
+  if (report.sourceIndex?.cacheMode) lines.push(`Source index storage: ${report.sourceIndex.cacheMode}${report.sourceIndex.cacheFile ? ` (${report.sourceIndex.cacheFile})` : ""}`);
+  if (report.sourceIndex?.cacheWarning) lines.push(`Source index cache warning: ${report.sourceIndex.cacheWarning}`);
   if (report.microsoftProvider) {
     lines.push(
       `Microsoft C/C++ status: ${report.microsoftProvider.state}`,
@@ -355,6 +357,8 @@ export function redactProjectDiagnosticsReport(
   }
   const redacted = structuredClone(report);
   if (redacted.sourceIndex?.detail) redacted.sourceIndex.detail = "<redacted-source-index-detail>";
+  if (redacted.sourceIndex?.cacheFile) redacted.sourceIndex.cacheFile = "<redacted-path>";
+  if (redacted.sourceIndex?.cacheWarning) redacted.sourceIndex.cacheWarning = "<redacted-source-index-cache-warning>";
   redacted.clangd.executable = redactPath(redacted.clangd.executable);
   if (redacted.compilationDatabase.path) {
     redacted.compilationDatabase.path = "<redacted-path>";

@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
 import type { BuiltinIndexStats } from "../../src/builtin/model";
+import { builtinCacheLocation } from "../../src/builtin/cachePolicy";
 
 let temporary: string, assets: string, bundle: string;
 before(async () => {
@@ -88,6 +89,37 @@ describe("bundled Tree-sitter worker and persistent index", () => {
       assert.equal(budget.stats.files, 0); assert.equal(budget.stats.skipped, 2);
       const size = await connection.send("sync", { files: [files[0]], key: "size", maximumBytes: 1024 * 1024, maximumFileSize: 1 });
       assert.equal(size.stats.skipped, 1); assert.equal(size.stats.files, 0);
+    } finally { await connection.stop(); }
+  });
+
+  it("switches project cache targets, migrates a real snapshot, and retains queries in memory when persistence fails", async () => {
+    const root = path.join(temporary, "project"); await mkdir(root);
+    const source = path.join(root, "source.c"), uri = pathToFileURL(source).href;
+    await writeFile(source, "int project_symbol;\n");
+    const sync = { key: "project-key", maximumBytes: 1024 * 1024, maximumFileSize: 1024, files: [{ uri, path: source }] };
+    const old = path.join(temporary, "legacy.gz"), location = builtinCacheLocation([{ uri: pathToFileURL(root).href, fsPath: root }]);
+    let connection = client();
+    try {
+      await connection.send("initialize", { assets, cacheFile: old, maximumBytes: sync.maximumBytes });
+      await connection.send("sync", sync);
+    } finally { await connection.stop(); }
+    connection = client();
+    try {
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes });
+      const migrated = await connection.send("sync", { ...sync, ...location, legacyCacheFile: old });
+      assert.equal(migrated.stats.parsed, 0); assert.equal(migrated.stats.reused, 1); assert.equal(migrated.stats.cacheMigrated, true);
+      assert.equal(migrated.stats.cacheFile, location.cacheFile); await assert.rejects(stat(old), { code: "ENOENT" });
+      const query = { method: "workspace/symbol", params: { query: "project_symbol" }, documents: [], openUris: [], maximumFileSize: 1024 };
+      const blocked = path.join(temporary, "blocked"); await writeFile(blocked, "file, not directory");
+      const memory = await connection.send("sync", { ...sync, cacheFile: path.join(blocked, "index.gz") });
+      assert.equal(memory.stats.cacheMode, "memory"); assert.match(memory.stats.cacheWarning!, /memory only/);
+      assert.equal((await connection.send("query", query)).result.length, 1);
+      const restored = await connection.send("sync", { ...sync, ...location });
+      assert.equal(restored.stats.reused, 1); assert.equal(restored.stats.cacheMode, "project");
+      assert.equal(restored.stats.cacheWarning, undefined);
+      const noFolder = await connection.send("sync", { ...sync, cacheFile: undefined, memoryReason: "No project; memory only." });
+      assert.equal(noFolder.stats.cacheFile, undefined); assert.equal(noFolder.stats.cacheSaved, false);
+      assert.equal((await connection.send("query", query)).result.length, 1);
     } finally { await connection.stop(); }
   });
 });
