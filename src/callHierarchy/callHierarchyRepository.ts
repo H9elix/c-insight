@@ -911,7 +911,7 @@ export class CallHierarchyRepository {
         // would trigger AST/preamble work across the entire project. Preserve
         // exact locations instead, and use functions when already available.
         const macroDocumentUnavailable = node.macroCallerScope &&
-          this.analysis.analysisEngine !== "microsoft" &&
+          this.analysis.analysisEngine === "clangd" &&
           !vscode.workspace.textDocuments.some((document) =>
             document.uri.toString() === uri);
         if (macroDocumentUnavailable) {

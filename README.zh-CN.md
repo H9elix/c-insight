@@ -6,7 +6,7 @@ C Insight 是一款在 VS Code 中提供 Source Insight 风格 C/C++ 源码浏�
 
 **[Read the English README](README.md)** · [中文用户手册](docs/user/user-guide.zh-CN.md) · [English user guide](docs/user/user-guide.en.md) · [最新版本](https://github.com/H9elix/c-insight/releases/latest)
 
-C Insight 默认把语义分析委托给自身管理的 `clangd` 进程，也可以在明确选择后使用已安装的 Microsoft C/C++ language service (cpptools)。它使用工程的编译配置，把分析结果组织成相互关联的源码浏览工作区。
+C Insight 默认使用自身管理的 `clangd` 进程，也可以明确选择已安装的 Microsoft C/C++ language service (cpptools)，或无需编译环境的 Tree-sitter 内置源码索引。它把定义、引用和调用等分析结果组织成相互关联的源码浏览工作区。
 
 ![文档符号、上下文、代码预览、调用者和引用同时可见的 C Insight 工作区](.github/readme-assets/overview.png)
 
@@ -107,12 +107,13 @@ VS Code 本身已经支持移动、归组和手动调整视图尺寸。组合视
 | --- | --- | --- |
 | 托管 clangd | 默认引擎，使用完整的 C Insight 协议路径 | 推荐；完整调用层次建议使用 clangd 20 或更高版本 |
 | Microsoft C/C++ language service (cpptools) | 通过 `cInsight.engine` 明确选择后启用 | 适合已经依赖 cpptools 的工程；性能和可用证据可能与 clangd 不同 |
+| Tree-sitter 内置源码索引 | 设置 `cInsight.engine` 为 `tree-sitter`，使用随包提供的 C/C++ 语法模块 | 无需编译器或编译数据库；关系可能有歧义，并包含未生效的条件分支，详见[使用说明](docs/user/tree-sitter.zh-CN.md) |
 
 修改 `cInsight.engine` 后需要执行 **开发人员：重新加载窗口**。C Insight 会在更改工作区范围配置前报告已知的活动语义提供程序冲突。
 
 ### 3. 提供真实工程配置
 
-真实工程强烈建议提供 `compile_commands.json`。使用 CMake 时可以运行：
+使用编译语义引擎时，真实工程强烈建议提供 `compile_commands.json`；Tree-sitter 内置源码索引不要求该文件。使用 CMake 时可以运行：
 
 ```sh
 cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -159,7 +160,7 @@ C Insight 会搜索工作区根目录和常见构建目录，也可以执行 **C
 ## 运行要求与能力边界
 
 - VS Code 1.95 或更高版本。
-- `PATH` 中存在 clangd 20 或更高版本，也可以通过 `cInsight.clangd.path` 配置，或者明确选择 Microsoft C/C++ language service。
+- 默认引擎要求 clangd 20 或更高版本，也可以通过 `cInsight.clangd.path` 配置；也可选择 Microsoft C/C++ language service 或无需外部语言服务的 Tree-sitter 内置源码索引。
 - 真实工程需要正确的编译数据库或等价的回退参数，才能得到可靠结果。
 - 支持本地文件夹、多根工作区、WSL、SSH 和容器；请在源码所在的环境中安装 C Insight 及其分析引擎。
 - 静态分析无法完整解析所有函数指针、运行时分派目标、宏展开、生成源码、模板实例化或未激活条件编译分支。

@@ -23,6 +23,10 @@ export async function startAnalysisEngine(
   output: vscode.OutputChannel,
   showMicrosoftNotice: () => void,
 ): Promise<void> {
+  if (engine === "tree-sitter") {
+    output.appendLine("Analysis engine: Tree-sitter source index (initialized on first query)");
+    return;
+  }
   if (engine === "microsoft") {
     await new MicrosoftSemanticProvider().activate();
     manager.useMicrosoftProvider();

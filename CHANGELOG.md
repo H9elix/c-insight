@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an independent Tree-sitter C/C++ source index with bundled WASM, definitions/declarations, symbols, references and source-derived call relationships without a compiler or language service.
+- Added lazy worker indexing, compact persistent snapshots, incremental file reuse, unsaved-buffer overlays, configurable source budgets/exclusions and source-index diagnostics. Actual call-site navigation and original macro identities are retained.
+
 ## 0.24.1
 
 - Combined Code Preview metadata and tools into one header row, moved loaded-range details into an information tooltip, and kept loading failures visible without shifting the source.

@@ -1,0 +1,210 @@
+import { createHash } from "node:crypto";
+import * as path from "node:path";
+import { Parser, Language, Edit, type Node, type Tree } from "web-tree-sitter";
+import type { IndexedFile, IndexedOccurrence, IndexedScope, IndexedSymbol, SourceRange } from "./model";
+
+const names = new Set(["identifier", "field_identifier", "type_identifier", "namespace_identifier", "operator_name", "destructor_name"]);
+const tags: Record<string, number> = { struct_specifier: 23, union_specifier: 23, class_specifier: 5, enum_specifier: 10 };
+const declarations = new Set(["declaration", "field_declaration", "type_definition", "parameter_declaration", "optional_parameter_declaration", "alias_declaration"]);
+const rangeOf = (node: Node): SourceRange => ({ start: { line: node.startPosition.row, character: node.startPosition.column }, end: { line: node.endPosition.row, character: node.endPosition.column } });
+
+function declaratorName(node: Node | null): Node | undefined {
+  if (!node) return undefined;
+  if (names.has(node.type)) return node;
+  if (node.type === "qualified_identifier") return declaratorName(node.childForFieldName("name"));
+  return declaratorName(node.childForFieldName("declarator")) ??
+    (node.type === "parenthesized_declarator" ? declaratorName(node.namedChildren[0] ?? null) : undefined);
+}
+function isFunction(name: Node, declaration: Node): boolean {
+  for (let node = name.parent; node && node.id !== declaration.id; node = node.parent) {
+    if (node.type === "pointer_declarator" || node.type === "reference_declarator") return false;
+    if (node.type === "function_declarator") return true;
+  }
+  return false;
+}
+function typeName(node: Node | null): string | undefined {
+  if (!node) return undefined;
+  if (tags[node.type]) return node.childForFieldName("name")?.text ?? `@anonymous:${node.startIndex}`;
+  return node.text.replace(/\b(?:const|volatile|struct|class|union|enum|typename)\b/g, "").replace(/[&*]/g, "").trim() || undefined;
+}
+function memberChain(node: Node | null): string[] | undefined {
+  if (!node) return undefined;
+  if (node.type === "identifier" || node.type === "this") return [node.text];
+  if (node.type === "parenthesized_expression" || node.type === "pointer_expression") return memberChain(node.namedChildren.at(-1) ?? null);
+  if (node.type === "field_expression") {
+    const base = memberChain(node.childForFieldName("argument"));
+    const field = node.childForFieldName("field");
+    return base && field ? [...base, field.text] : undefined;
+  }
+  return undefined;
+}
+
+/** Parser trees are bounded and never retained for every indexed file. */
+export class BuiltinParser {
+  private readonly parsers = new Map<string, Parser>();
+  private readonly recent = new Map<string, { tree: Tree; text: string; language: string }>();
+
+  async initialize(assets: string): Promise<void> {
+    await Parser.init({ locateFile: () => path.join(assets, "web-tree-sitter.wasm") });
+    for (const language of ["c", "cpp"]) {
+      const parser = new Parser();
+      parser.setLanguage(await Language.load(path.join(assets, `tree-sitter-${language}.wasm`)));
+      this.parsers.set(language, parser);
+    }
+  }
+
+  parse(uri: string, text: string): IndexedFile {
+    const language = /\.(?:cc|cpp|cxx|hpp|hh|hxx|inl)$/i.test(uri) || /\b(?:namespace|template|class)\s+[\w{<]/.test(text) ? "cpp" : "c";
+    const previous = this.recent.get(uri);
+    if (previous && previous.language === language && previous.text !== text) {
+      let start = 0;
+      while (start < text.length && start < previous.text.length && text[start] === previous.text[start]) start++;
+      let oldEnd = previous.text.length, newEnd = text.length;
+      while (oldEnd > start && newEnd > start && previous.text[oldEnd - 1] === text[newEnd - 1]) { oldEnd--; newEnd--; }
+      const point = (source: string, index: number) => {
+        const prefix = source.slice(0, index), newline = prefix.lastIndexOf("\n");
+        return { row: prefix.split("\n").length - 1, column: index - newline - 1 };
+      };
+      previous.tree.edit(new Edit({ startIndex: start, oldEndIndex: oldEnd, newEndIndex: newEnd,
+        startPosition: point(text, start), oldEndPosition: point(previous.text, oldEnd), newEndPosition: point(text, newEnd) }));
+    }
+    const tree = this.parsers.get(language)!.parse(text, previous?.language === language ? previous.tree : undefined);
+    if (!tree) throw new Error("Tree-sitter did not return a syntax tree");
+    previous?.tree.delete();
+    this.recent.delete(uri);
+    this.recent.set(uri, { tree, text, language });
+    if (this.recent.size > 8) {
+      const oldest = this.recent.keys().next().value!;
+      this.recent.get(oldest)!.tree.delete(); this.recent.delete(oldest);
+    }
+    return extractFile(uri, text, language, tree.rootNode);
+  }
+
+  dispose(): void {
+    for (const entry of this.recent.values()) entry.tree.delete();
+    for (const parser of this.parsers.values()) parser.delete();
+    this.recent.clear(); this.parsers.clear();
+  }
+}
+
+function extractFile(uri: string, text: string, language: "c" | "cpp", root: Node): IndexedFile {
+  const symbols: IndexedSymbol[] = [], scopes: IndexedScope[] = [];
+  const scopeNodes = new Map<number, string>(), ownerNodes = new Map<number, string>();
+  const definitions = new Set<number>();
+  const symbolMap = new Map<string, IndexedSymbol>();
+  const fileScope = "file";
+  scopes.push({ id: fileScope, start: 0, end: text.length });
+  let errors = 0;
+  const declarationsPending: Array<{ node: Node; scope: string; container?: string; owner?: string }> = [];
+  function add(name: Node, node: Node, kind: number, scope: string, container: string | undefined, definition: boolean, local: boolean, declaredType?: string): IndexedSymbol {
+    const parent = container ? symbolMap.get(container) : undefined;
+    const qualified = node.childForFieldName("declarator")?.text.split("(", 1)[0] ?? "";
+    const qualifiedName = qualified.includes("::") ? qualified.trim().replace(/^[*&\s]+/, "") : parent ? `${parent.qualifiedName}::${name.text}` : name.text;
+    const symbol: IndexedSymbol = { id: `${uri}#${name.startIndex}:${name.text}`, name: name.text, qualifiedName, kind, uri,
+      range: rangeOf(node), selectionRange: rangeOf(name), start: node.startIndex, end: node.endIndex, nameStart: name.startIndex,
+      scope, container, definition, local, fileLocal: !container && /\bstatic\b/.test(node.text.slice(0, Math.max(0, name.startIndex - node.startIndex))),
+      typeName: declaredType, signature: node.text.split(/\{|\n/, 1)[0].trim().slice(0, 1000) };
+    if (kind === 14 && node.type.startsWith("preproc_")) symbol.signature = node.text.trim().slice(0, 2000);
+    symbols.push(symbol); symbolMap.set(symbol.id, symbol); definitions.add(name.startIndex);
+    return symbol;
+  }
+  function walk(node: Node, scope: string, container?: string, owner?: string): void {
+    if (node.type === "ERROR" || node.isMissing) errors++;
+    let nextScope = scope, nextContainer = container, nextOwner = owner;
+    const local = Boolean(owner && [6, 12].includes(symbolMap.get(owner)?.kind ?? 0));
+    if (node.type === "namespace_definition" || (tags[node.type] && node.childForFieldName("body"))) {
+      const name = node.childForFieldName("name") ?? (node.parent?.type === "type_definition" ? declaratorName(node.parent.childForFieldName("declarator")) : undefined);
+      if (name) {
+        const symbol = add(name, node.parent?.type === "type_definition" && !node.childForFieldName("name") ? node.parent : node, node.type === "namespace_definition" ? 3 : tags[node.type], scope, container, true, local);
+        nextContainer = symbol.id;
+      }
+      nextScope = `scope:${node.startIndex}`;
+      scopes.push({ id: nextScope, parent: scope, start: node.startIndex, end: node.endIndex, container: nextContainer });
+      scopeNodes.set(node.id, nextScope);
+    } else if (node.type === "function_definition") {
+      const name = declaratorName(node.childForFieldName("declarator"));
+      if (name) {
+        const symbol = add(name, node, container && symbolMap.get(container)?.kind !== 3 ? 6 : 12, scope, container, true, false, typeName(node.childForFieldName("type")));
+        nextOwner = symbol.id;
+        nextScope = `scope:${node.startIndex}`;
+        scopes.push({ id: nextScope, parent: scope, start: node.startIndex, end: node.endIndex, container });
+        scopeNodes.set(node.id, nextScope); ownerNodes.set(node.id, symbol.id);
+      }
+    } else if (node.type === "compound_statement" || node.type === "for_statement") {
+      nextScope = `block:${node.startIndex}`;
+      scopes.push({ id: nextScope, parent: scope, start: node.startIndex, end: node.endIndex, container });
+      scopeNodes.set(node.id, nextScope);
+    } else if (node.type === "preproc_def" || node.type === "preproc_function_def") {
+      const name = node.childForFieldName("name");
+      if (name) { const symbol = add(name, node, 14, fileScope, undefined, true, false); nextOwner = symbol.id; ownerNodes.set(node.id, symbol.id); }
+      if (node.type === "preproc_function_def") {
+        nextScope = `macro:${node.startIndex}`;
+        scopes.push({ id: nextScope, parent: fileScope, start: node.startIndex, end: node.endIndex }); scopeNodes.set(node.id, nextScope);
+        for (const parameter of node.childForFieldName("parameters")?.namedChildren ?? []) {
+          if (parameter.type === "identifier") add(parameter, parameter, 13, nextScope, undefined, true, true);
+        }
+      }
+    } else if (node.type === "enumerator") {
+      const name = node.childForFieldName("name");
+      if (name) add(name, node, 22, scope, container, true, local);
+    } else if (declarations.has(node.type)) {
+      const declarators = node.type === "alias_declaration" ? [node.childForFieldName("name")] : node.childrenForFieldName("declarator");
+      for (const declarator of declarators) {
+        if (node.type.includes("parameter") && !local) continue;
+        const declaredType = node.childForFieldName("type");
+        if (node.type === "type_definition" && declaredType && tags[declaredType.type] && declaredType.childForFieldName("body") && !declaredType.childForFieldName("name")) continue;
+        const name = declaratorName(declarator);
+        if (!name) continue;
+        const alias = node.type === "type_definition" || node.type === "alias_declaration";
+        const fn = !alias && isFunction(name, node);
+        const kind = alias ? 26 : fn ? 12 : node.type === "field_declaration" ? 8 : 13;
+        const symbol = add(name, node, kind, scope, container, !fn && !/\bextern\b/.test(node.text), local || node.type.includes("parameter"), typeName(node.childForFieldName("type")));
+        if (alias) symbol.definition = true;
+        if (declarator?.type === "init_declarator") ownerNodes.set(declarator.id, symbol.id);
+      }
+    }
+    const children = node.namedChildren;
+    for (let i = children.length - 1; i >= 0; i--) declarationsPending.push({ node: children[i], scope: nextScope, container: nextContainer, owner: nextOwner });
+  }
+  declarationsPending.push({ node: root, scope: fileScope });
+  while (declarationsPending.length) {
+    const frame = declarationsPending.pop()!;
+    walk(frame.node, frame.scope, frame.container, frame.owner);
+  }
+  const occurrences: IndexedOccurrence[] = [];
+  const referencesPending: Array<{ node: Node; scope: string; owner?: string }> = [];
+  function references(node: Node, scope: string, owner?: string): void {
+    scope = scopeNodes.get(node.id) ?? scope;
+    owner = ownerNodes.get(node.id) ?? owner;
+    if (names.has(node.type) && !definitions.has(node.startIndex)) {
+      const parent = node.parent;
+      const field = parent?.type === "field_expression" && parent.childForFieldName("field")?.id === node.id;
+      let expression = field ? parent : node;
+      if (expression.parent?.type === "qualified_identifier") expression = expression.parent;
+      occurrences.push({ name: node.text, range: rangeOf(node), start: node.startIndex, scope, owner,
+        call: expression.parent?.type === "call_expression" && expression.parent.childForFieldName("function")?.id === expression.id,
+        member: field ? memberChain(parent.childForFieldName("argument")) : undefined,
+        qualifier: expression.type === "qualified_identifier" ? expression.text.slice(0, -(node.text.length + 2)) : undefined });
+    } else if (node.type === "preproc_arg") {
+      // Replacement text is opaque in the grammar; retain spelling references,
+      // never pretend that these are expanded semantic calls.
+      const masked = node.text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, value => value.replace(/[^\n]/g, " "));
+      for (const match of masked.matchAll(/\b[A-Za-z_]\w*\b/g)) {
+        const prefix = node.text.slice(0, match.index), lines = prefix.split("\n");
+        const line = node.startPosition.row + lines.length - 1;
+        const character = lines.length === 1 ? node.startPosition.column + match.index : lines.at(-1)!.length;
+        occurrences.push({ name: match[0], range: { start: { line, character }, end: { line, character: character + match[0].length } }, start: node.startIndex + match.index, scope, owner, call: false });
+      }
+    }
+    if (node.type !== "preproc_arg") {
+      const children = node.namedChildren;
+      for (let i = children.length - 1; i >= 0; i--) referencesPending.push({ node: children[i], scope, owner });
+    }
+  }
+  referencesPending.push({ node: root, scope: fileScope });
+  while (referencesPending.length) {
+    const frame = referencesPending.pop()!;
+    references(frame.node, frame.scope, frame.owner);
+  }
+  return { uri, hash: createHash("sha256").update(text).digest("hex"), language, errors, symbols, occurrences, scopes };
+}

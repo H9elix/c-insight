@@ -435,6 +435,7 @@
   "Telemetry: disabled; source code is not uploaded by C Insight": "Telemetry: disabled; source code is not uploaded by C Insight",
   "Copy Information": "Copy Information",
   "Open User Guide": "Open User Guide",
+  "The Tree-sitter source index does not run clangd. Reload Window to reload the index.": "The Tree-sitter source index does not run clangd. Reload Window to reload the index.",
   "C Insight is using the Microsoft C/C++ language service (cpptools). Reload Window to restart that extension host.": "C Insight is using the Microsoft C/C++ language service (cpptools). Reload Window to restart that extension host.",
   "Restarting C Insight clangd": "Restarting C Insight clangd",
   "C Insight could not start clangd: {error}": "C Insight could not start clangd: {error}",

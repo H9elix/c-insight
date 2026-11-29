@@ -28,6 +28,7 @@ import {
 } from "./analysisEngine";
 import { MicrosoftSemanticProvider } from "./microsoftSemanticProvider";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
+import type { AnalysisBackend } from "../builtin/builtinService";
 
 export interface RequestTimingStats {
   measured: number;
@@ -98,6 +99,7 @@ export class AnalysisService {
     private readonly manager: ClangdManager,
     private readonly output?: vscode.OutputChannel,
     private readonly engine: AnalysisEngine = configuredAnalysisEngine(),
+    private readonly backend?: AnalysisBackend,
   ) {}
 
   requestSchedulerStats(): RequestSchedulerStats {
@@ -125,6 +127,8 @@ export class AnalysisService {
   get analysisEngine(): AnalysisEngine {
     return this.engine;
   }
+
+  get sourceIndexStatus() { return this.backend?.status; }
 
   async definition(
     uri: vscode.Uri,
@@ -336,7 +340,7 @@ export class AnalysisService {
         this.microsoft.outgoingCalls(node),
       );
     }
-    if (!this.manager.supportsOutgoingCalls) {
+    if (this.engine === "clangd" && !this.manager.supportsOutgoingCalls) {
       const version =
         this.manager.clangdInstallation?.version ?? "unknown clangd version";
       throw new UnsupportedClangdFeatureError(
@@ -403,6 +407,7 @@ export class AnalysisService {
     position: vscode.Position,
     token?: vscode.CancellationToken,
   ): Promise<TypeHierarchyItem[]> {
+    this.assertTypeHierarchySupported();
     if (this.engine === "microsoft") {
       throw new UnsupportedEngineFeatureError(
         "Type Hierarchy is not available through the public API exposed by the Microsoft C/C++ language service (cpptools).",
@@ -421,6 +426,7 @@ export class AnalysisService {
     item: TypeHierarchyItem,
     token?: vscode.CancellationToken,
   ): Promise<TypeHierarchyItem[]> {
+    this.assertTypeHierarchySupported();
     if (this.engine === "microsoft") {
       throw new UnsupportedEngineFeatureError(
         "Type Hierarchy is not available through the public API exposed by the Microsoft C/C++ language service (cpptools).",
@@ -439,6 +445,7 @@ export class AnalysisService {
     item: TypeHierarchyItem,
     token?: vscode.CancellationToken,
   ): Promise<TypeHierarchyItem[]> {
+    this.assertTypeHierarchySupported();
     if (this.engine === "microsoft") {
       throw new UnsupportedEngineFeatureError(
         "Type Hierarchy is not available through the public API exposed by the Microsoft C/C++ language service (cpptools).",
@@ -494,6 +501,10 @@ export class AnalysisService {
       key,
       requestPriority(method),
       async () => {
+        if (this.engine === "tree-sitter") {
+          if (!this.backend) throw new Error("Tree-sitter backend is not configured; external provider fallback is disabled.");
+          return this.measure(`tree-sitter/${method}`, async () => await this.backend!.request(method, params, token) as T, token);
+        }
         const client =
           this.manager.languageClient ?? (await this.manager.start());
         return this.measure(method, () => token
@@ -622,7 +633,7 @@ export class AnalysisService {
         this.timing.lastSlowMethod = method;
         this.timing.lastSlowDurationMs = elapsed;
         this.output?.appendLine(
-          `Slow ${this.engine === "microsoft" ? "Microsoft C/C++" : "clangd"} request: ${method} ${Math.round(elapsed)} ms`,
+          `Slow ${this.engine} request: ${method} ${Math.round(elapsed)} ms`,
         );
       }
     }
@@ -636,6 +647,11 @@ export class AnalysisService {
       textDocument: { uri: uri.toString() },
       position: { line: position.line, character: position.character },
     };
+  }
+
+  private assertTypeHierarchySupported(): void {
+    if (this.engine === "tree-sitter") throw new UnsupportedEngineFeatureError(
+      "Type Hierarchy is not available in the Tree-sitter source index. Select clangd for semantic type relationships.");
   }
 
   private toLocations(

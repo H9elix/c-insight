@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
 import { AnalysisService } from "./analysis/analysisService";
+import { BuiltinService } from "./builtin/builtinService";
 import { configuredAnalysisEngine } from "./analysis/analysisEngine";
 import {
   microsoftProviderStatus,
@@ -64,7 +65,9 @@ export async function activate(
     new ClangdLogOutputChannel(clangdOutput),
   );
   const engine = configuredAnalysisEngine();
-  const analysis = new AnalysisService(manager, output, engine);
+  const builtin = engine === "tree-sitter" ? new BuiltinService(context, output) : undefined;
+  if (builtin) context.subscriptions.push(builtin);
+  const analysis = new AnalysisService(manager, output, engine, builtin);
   const callRepository = new CallHierarchyRepository(analysis);
   const navigationHistory = new NavigationHistoryExplorer();
   const bookmarks = new BookmarkExplorer(context);
@@ -374,6 +377,7 @@ export async function activate(
     uri: vscode.Uri,
     change: "created" | "changed" | "deleted",
   ): void => {
+    if (engine === "tree-sitter") return;
     if (compilationDatabaseTimer) {
       clearTimeout(compilationDatabaseTimer);
     }
@@ -465,6 +469,7 @@ export async function activate(
   );
   viewDiscovery.ready();
   if (context.extensionMode === vscode.ExtensionMode.Test) {
+    context.subscriptions.push(vscode.commands.registerCommand("cInsight.test.builtinRuntime", () => ({ analysis, builtin, manager, views, callRepository })));
     context.subscriptions.push(
       vscode.commands.registerCommand("cInsight.test.textSearchState", () => textSearch.stateForTest()),
       vscode.commands.registerCommand("cInsight.test.textSearchMessage", (message: unknown) => textSearch.receive(message)),
@@ -929,6 +934,15 @@ export async function activate(
     }),
   );
 
+  if (builtin) context.subscriptions.push(
+    builtin.onDidChange(() => scheduleProjectDiagnosticsRefresh(150)),
+    builtin.onDidInvalidate(() => {
+      views.markCallHierarchyDirty();
+      views.markPinnedViewsStale();
+      relationshipGraph.markStale("source index changed");
+    }),
+  );
+
   await initializeContextKeys();
   await projectDiagnostics.refresh();
 
@@ -1020,7 +1034,7 @@ async function handleMicrosoftStartupFailure(
 }
 
 async function showAnalysisEngineStartupFailure(
-  engine: "clangd" | "microsoft",
+  engine: "clangd" | "microsoft" | "tree-sitter",
   error: unknown,
 ): Promise<void> {
   const openSettings = vscode.l10n.t("Open Settings");
@@ -1031,7 +1045,7 @@ async function showAnalysisEngineStartupFailure(
   if (action === openSettings) {
     await vscode.commands.executeCommand(
       "workbench.action.openSettings",
-      engine === "clangd"
+      engine === "tree-sitter" ? "cInsight.builtin" : engine === "clangd"
         ? "cInsight.clangd.path"
         : "C_Cpp.intelliSenseEngine",
     );
@@ -1090,7 +1104,7 @@ async function updateDocumentSymbols(
 
 async function warnAboutConflicts(
   context: vscode.ExtensionContext,
-  engine: "clangd" | "microsoft",
+  engine: "clangd" | "microsoft" | "tree-sitter",
   resource?: vscode.Uri,
   promptState?: ProviderConflictPromptState,
 ): Promise<void> {

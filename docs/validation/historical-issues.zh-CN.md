@@ -59,6 +59,7 @@
 - 定位与现状：`0.18.19`–`0.18.22` 改为结合有效设置检测、处理扩展激活竞态并去重通知。clangd 核心请求直连自管进程，微软公共提供程序命令不能任意强制指定扩展；预览语义令牌也走公共提供程序。
 - 复现与预期：组合两种引擎、扩展存在/激活、`C_Cpp.intelliSenseEngine` 和 `clangd.enable`；已关闭的服务不误报，已知有效竞争不漏报，微软模式不暗启自管 clangd，引擎名称和诊断不误称为另一引擎。
 - 覆盖：[冲突模型](../../test/unit/providerConflictModel.test.ts)、[微软提供程序状态](../../test/unit/microsoftProviderStatus.test.ts)、[引擎展示](../../test/unit/enginePresentation.test.ts)及双引擎 E2E；真实激活时序仍需复核。
+- Tree-sitter 后端扩展：内置模式不启动托管 clangd，不激活微软提供程序，代码预览也不请求公共语义令牌。`builtinEngine.ts` 在隔离宿主中使用无效 clangd 路径验证查询来源；语法索引的准确性边界见[内置索引指南](../user/tree-sitter.zh-CN.md)。这是新增后端的隔离覆盖，不改变微软公共 API 的身份限制。
 
 <a id="ci-reg-007"></a>
 

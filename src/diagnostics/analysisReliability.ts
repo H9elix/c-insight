@@ -5,7 +5,9 @@ export type ReliabilityIssueCode =
   | "indexing"
   | "no-compilation-database"
   | "no-compile-command"
-  | "missing-includes";
+  | "missing-includes"
+  | "syntax-index"
+  | "source-index-partial";
 
 export interface ReliabilityIssue {
   code: ReliabilityIssueCode;
@@ -39,12 +41,18 @@ export interface ReliabilityInputs {
   currentSourceFile: boolean;
   hasCompileCommand: boolean;
   missingIncludes: number;
+  syntaxOnly?: boolean;
+  sourceIndexSkipped?: number;
 }
 
 export function evaluateReliability(
   inputs: ReliabilityInputs,
 ): AnalysisReliability {
   const issues: ReliabilityIssue[] = [];
+  if (inputs.syntaxOnly) {
+    issues.push({ code: "syntax-index", message: "Tree-sitter source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
+    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check size budgets, exclusions and UTF-8 encoding.` });
+  }
   const unavailable = ["stopped", "locating", "starting", "restarting", "failed"]
     .includes(inputs.clangdState);
   if (unavailable) {
@@ -63,13 +71,13 @@ export function evaluateReliability(
       }; workspace results may be incomplete`,
     });
   }
-  if (!inputs.hasCompilationDatabase) {
+  if (!inputs.syntaxOnly && !inputs.hasCompilationDatabase) {
     issues.push({
       code: "no-compilation-database",
       message:
         "No compilation database; fallback flags may reduce result accuracy",
     });
-  } else if (inputs.currentSourceFile && !inputs.hasCompileCommand) {
+  } else if (!inputs.syntaxOnly && inputs.currentSourceFile && !inputs.hasCompileCommand) {
     issues.push({
       code: "no-compile-command",
       message:

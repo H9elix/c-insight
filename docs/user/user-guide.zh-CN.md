@@ -33,7 +33,7 @@
 - VS Code 1.95 或更高版本。
 - 使用默认引擎时需要 `clangd` 20 或更高版本；使用微软引擎时需要在相同的 Local/Remote 扩展宿主中安装 Microsoft C/C++（`ms-vscode.cpptools`）。
 - 支持本地文件夹、多根工作区、WSL、Remote SSH 和容器；扩展与分析引擎应安装在源码所在的扩展宿主中。
-- 实际工程强烈建议提供 `compile_commands.json`。
+- 使用编译语义引擎时强烈建议提供 `compile_commands.json`；Tree-sitter 内置源码索引不要求外部语言服务或编译数据库。
 
 ### 1.2 界面语言
 
@@ -51,7 +51,7 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 命令面板执行 **C Insight: About** 可查看或复制插件版本、开发者、分析引擎、许可证、VS Code/平台/Remote 类型和隐私摘要，也可直接打开本使用手册。
 
-安装 VSIX 后，打开 C/C++ 工程并单击 Activity Bar 中的 **C Insight** 图标。默认模式会启动独立的 clangd 进程；也可显式选择已安装的微软 C/C++ 提供程序（Provider）。两种模式不会同时由 C Insight 启动。
+安装 VSIX 后，打开 C/C++ 工程并单击 Activity Bar 中的 **C Insight** 图标。默认模式会启动独立的 clangd 进程；也可显式选择已安装的微软 C/C++ 提供程序（Provider），或无需外部语言服务的 Tree-sitter 内置源码索引。同一会话只使用所选后端。
 
 从 GitHub 下载时，有平台专用包则优先选择：Windows 对应 `win32-x64` 或 `win32-arm64`；Linux 对应 `linux-x64`、`linux-arm64` 或 `linux-armhf`（32 位 ARM）；macOS 对应 `darwin-x64`（Intel）或 `darwin-arm64`（Apple Silicon）。专用包只携带该平台的搜索程序；`universal` 包保留全部 12 种内置搜索程序，无平台后缀的 VSIX 也是通用包。应按扩展宿主选择，例如 Windows 连接 x64 WSL 时选择 `linux-x64`，SSH 连接 ARM64 Linux 时选择 `linux-arm64`。下载后使用 `SHA256SUMS` 中对应文件名的条目校验。通用包表示合并分发已有平台资源，不表示支持纯浏览器版 VS Code 或任意操作系统。
 
@@ -74,6 +74,8 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 执行 **Developer: Reload Window** 后生效。微软模式不会启动 C Insight 自带的 clangd；定义（Definition）、声明（Declaration）、引用（References）、悬停信息（Hover）、签名帮助（Signature Help）、文档符号（Document Symbols）/工作区符号（Workspace Symbols）、调用者（Callers）、被调用者（Callees）和代码预览（Code Preview）语义令牌通过 VS Code 公共提供程序命令获得。包含文件（Includes）/被包含关系（Included By）仍由 C Insight 自己解析文件。
 
 该模式第一次成功启用时会显示一次提示，说明 **Microsoft C/C++ language service (cpptools)** 是 C Insight 的语义分析提供方，并且它的性能和查询结果可能与 clangd 不同。提示状态保存在当前 VS Code 扩展宿主的全局状态中，后续启动不再重复弹出；本地和远程扩展宿主的状态彼此独立。
+
+选择 `"cInsight.engine": "tree-sitter"` 并重新加载窗口，可直接浏览源码而不安装其他工具。内置索引支持基础 C/C++ 定义、声明、符号、引用与调用关系，首次查询时在工作线程建立索引，随后使用工作区私有缓存。它保留条件编译分支，不执行完整宏展开、重载或模板语义分析；代码预览使用词法着色，不请求外部语义令牌，类型层次暂不支持。配置、缓存和准确性说明见 [Tree-sitter 内置源码索引](tree-sitter.zh-CN.md)。
 
 ### 1.4 提供程序冲突与最小影响配置
 
@@ -544,7 +546,7 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 父类型显示当前 C++ 类或结构体继承、实现的上级类型。将光标放在类型名称上，执行 **显示父类型（Show Supertypes）**，再按需展开父类型链。
 
-该视图使用 clangd 类型层次协议；Microsoft 模式暂不可用。它与子类型共用准备出的类型根，但两个方向分别按需加载。节点导航、搜索、限制、证据与导出见[类型层次通用操作](#type-hierarchy-tools)。
+该视图使用 clangd 类型层次协议；Microsoft 和 Tree-sitter 模式暂不可用。它与子类型共用准备出的类型根，但两个方向分别按需加载。节点导航、搜索、限制、证据与导出见[类型层次通用操作](#type-hierarchy-tools)。
 
 <a id="view-subtypes"></a>
 
@@ -552,7 +554,7 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 子类型显示继承当前 C++ 类型的派生类型。将光标放在类型名称上，执行 **显示子类型（Show Subtypes）**，再按需展开派生关系。
 
-该视图使用 clangd 类型层次协议；Microsoft 模式暂不可用。显式查询会为父类型和子类型准备同一个根，随后分别加载各方向；普通 C 代码通常没有可返回的继承关系。共性操作见[类型层次通用操作](#type-hierarchy-tools)。
+该视图使用 clangd 类型层次协议；Microsoft 和 Tree-sitter 模式暂不可用。显式查询会为父类型和子类型准备同一个根，随后分别加载各方向；普通 C 代码通常没有可返回的继承关系。共性操作见[类型层次通用操作](#type-hierarchy-tools)。
 
 <a id="view-includes"></a>
 
@@ -1424,11 +1426,14 @@ C Insight 有两类查询。
 
 可在 VS Code Settings UI 搜索 `C Insight`，或直接编辑工作区 `.vscode/settings.json`。
 
-### 11.1 clangd 与工程配置
+### 11.1 分析引擎与工程配置
 
 | 配置 | 类型 | 默认值 | 可用值/范围 | 含义 |
 | --- | --- | --- | --- | --- |
-| `cInsight.engine` | string | `"clangd"` | `"clangd"`、`"microsoft"` | 选择语义分析引擎；修改后必须 Reload Window |
+| `cInsight.engine` | string | `"clangd"` | `"clangd"`、`"microsoft"`、`"tree-sitter"` | 选择分析后端；修改后必须 Reload Window |
+| `cInsight.builtin.maximumFileSize` | integer | `2` | 1–16 | 内置索引的单个 UTF-8 文件或缓冲区上限，单位 MiB |
+| `cInsight.builtin.maximumIndexSize` | integer | `256` | 16–1024 | 内置索引序列化磁盘模型预算，单位 MiB；不是内存上限，跳过数量见工程诊断 |
+| `cInsight.builtin.exclude` | array | `["**/.git/**","**/node_modules/**"]` | glob 字符串数组 | 在 files.exclude 之外排除内置索引扫描文件，按各工作区根解释；下次查询生效 |
 | `cInsight.microsoft.callersMode` | string | `"references"` | `"references"`、`"native"`、`"disabled"` | Microsoft 模式的调用者（Callers）展开实现：引用（References）近似回退、cpptools 原生传入调用（Incoming Calls）或禁用；不影响 clangd |
 | `cInsight.clangd.path` | string | `""` | 可执行文件路径 | 空值从 `PATH` 自动寻找 `clangd-22`、`clangd-21`、`clangd-20`、`clangd`；明确路径用于固定版本 |
 | `cInsight.clangd.arguments` | string[] | `[]` | 任意 clangd CLI 参数数组 | 附加在 C Insight 管理参数之后；错误或重复参数可能导致 clangd 启动失败 |

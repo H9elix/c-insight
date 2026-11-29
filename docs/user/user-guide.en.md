@@ -22,6 +22,10 @@ Reading guide:
 
 Use VS Code 1.95 or newer. Managed clangd is the default engine; clangd 20 or newer is recommended for complete Call Hierarchy support. Microsoft mode requires Microsoft C/C++ in the same extension host. For WSL, SSH and containers, install C Insight and the engine where the source lives. Provide a real compile_commands.json whenever possible.
 
+Set `cInsight.engine` to `tree-sitter` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview uses lexical coloring without requesting another extension's semantic tokens. Native editor completion and compiler diagnostics are not supplied by this backend.
+
+Indexing starts on the first analysis query, not on activation. A worker parses UTF-8 source and saves versioned compressed disk models in workspace-private extension storage. Later queries reconcile filesystem changes and reuse unchanged models. Unsaved buffers override disk models in memory and are never saved in the snapshot. Project Diagnostics shows parsed/reused/skipped files, symbols, occurrences, syntax recovery and cache status; the status bar explains the syntax-only relationship scope. See the [detailed source-index guide](tree-sitter.zh-CN.md) for configuration and boundaries.
+
 For GitHub downloads, choose a platform-specific VSIX when available: Windows uses `win32-x64` or `win32-arm64`; Linux uses `linux-x64`, `linux-arm64` or `linux-armhf` (32-bit ARM); macOS uses `darwin-x64` (Intel) or `darwin-arm64` (Apple Silicon). Each contains only its native search executable. The `universal` package contains all twelve bundled native variants; a VSIX with no platform suffix is also Universal. Choose according to the extension host: Windows with x64 WSL needs `linux-x64`, while an ARM64 Linux SSH host needs `linux-arm64`. Verify your downloaded VSIX against its entry in `SHA256SUMS`. Universal is a packaging choice, not support for browser-only VS Code or every possible OS.
 
 ### 1.2 Display language
@@ -484,7 +488,7 @@ Open **Settings** and search for `C Insight` to see every setting, accepted valu
 
 The `cInsight.documentSymbols.*` family controls Document Symbols presentation and viewport following.
 
-- `cInsight.engine`, `cInsight.clangd.*`, `cInsight.microsoft.*`, `cInsight.compileCommandsDir`, `cInsight.fallbackFlags`, and `cInsight.exclude`
+- `cInsight.engine`, `cInsight.clangd.*`, `cInsight.microsoft.*`, `cInsight.builtin.*`, `cInsight.compileCommandsDir`, `cInsight.fallbackFlags`, and `cInsight.exclude`
 - `cInsight.codePreview.*`, `cInsight.analysis.*`, `cInsight.backgroundIndex.*`, `cInsight.diagnostics.*`, `cInsight.followCursor`, `cInsight.followCursorDelay`, `cInsight.followCursorDetailsDelay`, and `cInsight.navigation.*`
 - `cInsight.references.*`, `cInsight.callHierarchy.*`, and `cInsight.export.*`
 - `cInsight.typeHierarchy.*`, `cInsight.includeHierarchy.*`, and `cInsight.relationshipGraph.*`

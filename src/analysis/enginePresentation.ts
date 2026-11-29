@@ -1,8 +1,9 @@
-export type PresentedAnalysisEngine = "clangd" | "microsoft";
+export type PresentedAnalysisEngine = "clangd" | "microsoft" | "tree-sitter";
 
 export function analysisEngineDisplayName(
   engine: PresentedAnalysisEngine,
 ): string {
+  if (engine === "tree-sitter") return "Tree-sitter source index";
   return engine === "microsoft"
     ? "Microsoft C/C++ language service (cpptools)"
     : "clangd";
@@ -17,6 +18,10 @@ export function compilationDatabaseChangePresentation(
   engine: PresentedAnalysisEngine,
   change: "created" | "changed" | "deleted",
 ): CompilationDatabaseChangePresentation {
+  if (engine === "tree-sitter") return {
+    message: "C Insight: The Tree-sitter source index does not use the compilation database.",
+    primaryAction: "Reload Window",
+  };
   if (engine === "microsoft") {
     return {
       message:

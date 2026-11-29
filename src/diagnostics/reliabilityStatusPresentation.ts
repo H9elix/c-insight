@@ -31,7 +31,7 @@ export function reliabilityStatusPresentation(
       severity: "error",
     };
   }
-  if (indexProgress.status === "indexing") {
+  if (indexProgress.status === "indexing" || reliability.issues.some(issue => issue.code === "indexing")) {
     return {
       text: `$(sync~spin) C Insight: Indexing${
         indexProgress.percentage === undefined

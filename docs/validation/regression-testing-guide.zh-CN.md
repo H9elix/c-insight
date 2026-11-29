@@ -42,6 +42,7 @@
 | 修改范围 | 优先复测案例 | 现有自动入口及补充验证 |
 | --- | --- | --- |
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
+| Tree-sitter 内置源码索引 | 006、029、031–032、035–038 | `builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinWorker` 检查冷暖缓存、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者和外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
 | 预览定义、语义令牌与 HTML/CSS | 011–021、024、049 | `codePreview`、`previewHeader`、`previewColors`、`definitionLocation`、`previewClearGuard`、`previewOwnership`、`previewRange`；E2E 含真实原生／组合单行头部、加载状态、窄栏及受控配色回归，见[头部验证](code-preview-header.zh-CN.md)；编译宏原始定义与预览选择路径另查 049；主题、滚轮与空白双击人工检查 |
 | 结果树、导航、固定、节点投影 | 022–028、043、048 | `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`；真实导航历史 E2E |

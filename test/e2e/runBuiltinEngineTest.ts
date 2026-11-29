@@ -1,0 +1,28 @@
+import { mkdtemp, writeFile, mkdir, rm } from "node:fs/promises";
+import * as path from "node:path";
+import * as os from "node:os";
+import { runTests } from "@vscode/test-electron";
+import { isolatedTestLaunchArgs } from "./testLaunchArgs";
+
+async function main(): Promise<void> {
+  const project = path.resolve(__dirname, "../../..");
+  const temporary = await mkdtemp(path.join(os.tmpdir(), "c-insight-builtin-host-"));
+  process.env.LD_LIBRARY_PATH = [path.join(project, ".vscode-test/runtime-libs/usr/lib/x86_64-linux-gnu"), process.env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter);
+  try {
+    await mkdir(path.join(temporary, ".vscode"));
+    await writeFile(path.join(temporary, ".vscode/settings.json"), JSON.stringify({
+      "cInsight.engine": "tree-sitter", "cInsight.clangd.path": "/deliberately-unavailable/clangd",
+      "cInsight.followCursor": false, "cInsight.session.restore": false, "cInsight.codePreview.semanticHighlighting": true,
+      "files.exclude": { "**/excluded.c": true },
+    }));
+    for (const [name, text] of Object.entries({
+      "api.h": "int report(int value);\n", "api.c": "int report(int value) { return value; }\n",
+      "main.c": '#include "api.h"\nint main(void) { report(1); report(2); return 0; }\n',
+      "excluded.c": "int hidden_from_index;\n",
+      "macros.c": "void target(void) {}\n#define ALIAS target\nvoid direct(void) { target(); }\nvoid indirect(void) { ALIAS(); }\n",
+    })) await writeFile(path.join(temporary, name), text);
+    await runTests({ version: process.env.C_INSIGHT_VSCODE_TEST_VERSION ?? "1.130.0", vscodeExecutablePath: process.env.C_INSIGHT_VSCODE_EXECUTABLE_PATH || undefined,
+      extensionDevelopmentPath: project, extensionTestsPath: path.join(__dirname, "suite/builtinEngine.js"), launchArgs: isolatedTestLaunchArgs(temporary) });
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+}
+void main().catch((error: unknown) => { console.error("Tree-sitter Extension Host test failed:", error); process.exitCode = 1; });

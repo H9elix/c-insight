@@ -4,6 +4,8 @@ C Insight is developed by `H9elix` and does not implement telemetry, analytics, 
 
 In clangd mode, semantic analysis runs in the same local, SSH, WSL, or container extension environment as C Insight; document content and language requests reach that process through LSP. In Microsoft mode, C Insight queries the installed Microsoft C/C++ language service through public VS Code Provider commands. C Insight has no external analysis service.
 
+In Tree-sitter mode, bundled WASM parses source in a worker in that same extension host, without contacting an external language provider or downloading runtime files. Workspace-private extension storage holds a compressed index of disk-source symbols, signatures, scopes and occurrence locations. Unsaved source remains in an in-memory overlay and is not written to the index snapshot. The cache can therefore contain source-derived names and signatures even after an editor is closed.
+
 Project Diagnostics reports may contain filesystem paths, compile commands, include paths, macro definitions, diagnostics, software versions, and aggregate runtime counters. Before copying or exporting a report, configure `cInsight.diagnostics.reportRedaction` as needed and inspect the result.
 
 Workspace Session Restore stores bounded browsing state in VS Code workspace storage. Bookmarks are also stored in VS Code workspace storage. Explicit exports are written to the location selected by the user.

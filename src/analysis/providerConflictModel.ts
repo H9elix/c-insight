@@ -3,7 +3,7 @@ export const LLVM_CLANGD_EXTENSION_ID =
 export const MICROSOFT_CPP_EXTENSION_ID = "ms-vscode.cpptools";
 
 export interface ProviderConflictInputs {
-  engine: "clangd" | "microsoft";
+  engine: "clangd" | "microsoft" | "tree-sitter";
   llvmClangdActive: boolean;
   llvmClangdEnabled: boolean;
   microsoftCppActive: boolean;
@@ -13,6 +13,7 @@ export interface ProviderConflictInputs {
 export function activeProviderConflicts(
   inputs: ProviderConflictInputs,
 ): string[] {
+  if (inputs.engine === "tree-sitter") return [];
   const conflicts: string[] = [];
   if (inputs.llvmClangdActive && inputs.llvmClangdEnabled) {
     conflicts.push(LLVM_CLANGD_EXTENSION_ID);

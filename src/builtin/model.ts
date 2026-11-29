@@ -1,0 +1,32 @@
+/** Serializable, UTF-16 source positions shared by the worker and extension host. */
+export interface SourcePosition { line: number; character: number }
+export interface SourceRange { start: SourcePosition; end: SourcePosition }
+export interface IndexedScope { id: string; parent?: string; start: number; end: number; container?: string }
+export interface IndexedSymbol {
+  id: string; name: string; qualifiedName: string; kind: number;
+  uri: string; range: SourceRange; selectionRange: SourceRange;
+  start: number; end: number; nameStart: number; scope: string;
+  container?: string; typeName?: string; definition: boolean;
+  local: boolean; fileLocal: boolean; signature: string;
+}
+export interface IndexedOccurrence {
+  name: string; range: SourceRange; start: number; scope: string;
+  owner?: string; call: boolean; member?: string[]; qualifier?: string;
+}
+export interface IndexedFile {
+  uri: string; hash: string; language: "c" | "cpp"; errors: number;
+  symbols: IndexedSymbol[]; occurrences: IndexedOccurrence[]; scopes: IndexedScope[];
+}
+export interface BuiltinIndexStats {
+  state: "idle" | "indexing" | "ready" | "failed";
+  files: number; symbols: number; occurrences: number;
+  parsed: number; reused: number; skipped: number; parseErrorFiles: number;
+  cacheLoaded: boolean; cacheSaved: boolean; detail?: string;
+}
+export const emptyBuiltinStats = (): BuiltinIndexStats => ({
+  state: "idle", files: 0, symbols: 0, occurrences: 0, parsed: 0, reused: 0,
+  skipped: 0, parseErrorFiles: 0, cacheLoaded: false, cacheSaved: false,
+});
+export const BUILTIN_EXTENSIONS = /\.(?:c|h|cc|cpp|cxx|hpp|hh|hxx|inl|inc)$/i;
+export const BUILTIN_GLOB = "**/*.{c,h,cc,cpp,cxx,hpp,hh,hxx,inl,inc,C,H,CPP,HPP}";
+export const BUILTIN_SCHEMA = "c-insight-tree-sitter-v3-c0.24.1-cpp0.23.4";

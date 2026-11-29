@@ -47,6 +47,8 @@
   "files": [
     "dist/extension.js",
     "dist/textSearchWorker.js",
+    "dist/builtinIndexWorker.js",
+    "dist/tree-sitter/*.wasm",
     "dist/ripgrep/**/*",
     "dist/codicons/*",
     "package.nls.json",
@@ -86,11 +88,12 @@
   ],
   "scripts": {
     "compile": "tsc -p .",
-    "bundle": "node scripts/bundle-extension.mjs && node scripts/copy-webview-assets.mjs && node scripts/copy-search-assets.mjs",
+    "bundle": "node scripts/bundle-extension.mjs && node scripts/copy-webview-assets.mjs && node scripts/copy-search-assets.mjs && node scripts/copy-tree-sitter-assets.mjs",
     "build": "npm run compile && npm run bundle",
     "watch": "tsc -p . --watch",
     "lint": "eslint src test --ext .ts",
     "benchmark": "npm run compile && node scripts/benchmark-large-workspace.mjs",
+    "benchmark:builtin": "npm run build && node scripts/benchmark-builtin-index.mjs",
     "benchmark:observe": "npm run compile && C_INSIGHT_BENCHMARK_STRICT=0 node scripts/benchmark-large-workspace.mjs",
     "acceptance:ffmpeg": "node scripts/acceptance-ffmpeg.mjs",
     "docs:commands": "node scripts/generate-command-reference.mjs && node scripts/localize-chinese-guide-terms.mjs",
@@ -121,6 +124,7 @@
     "test:e2e:project-files": "npm run build && xvfb-run -a node dist/test/e2e/runProjectFilesTest.js",
     "test:e2e:combined": "npm run build && xvfb-run -a node dist/test/e2e/runCombinedViewTest.js",
     "test:e2e:text-search": "npm run build && xvfb-run -a node dist/test/e2e/runTextSearchTest.js",
+    "test:e2e:builtin": "npm run build && xvfb-run -a node dist/test/e2e/runBuiltinEngineTest.js",
     "check": "npm run lint && npm run test && npm run l10n:check && npm run ids:check && npm run docs:commands:check && npm run docs:terms:check && npm run docs:prose:check && npm run docs:links:check && npm run release:notes:check && npm run third-party:check && npm run build",
     "package": "npm run check && npx @vscode/vsce package --no-dependencies",
     "package:release": "npm run check && node scripts/package-release.mjs",
@@ -133,7 +137,10 @@
     "iconv-lite": "0.7.3",
     "ignore": "7.0.14",
     "minimatch": "11.0.5",
-    "vscode-languageclient": "^10.1.0"
+    "tree-sitter-c": "0.24.1",
+    "tree-sitter-cpp": "0.23.4",
+    "vscode-languageclient": "^10.1.0",
+    "web-tree-sitter": "0.27.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -1898,14 +1905,29 @@
           "type": "string",
           "enum": [
             "clangd",
-            "microsoft"
+            "microsoft",
+            "tree-sitter"
           ],
           "enumDescriptions": [
             "%configuration.cInsight.engine.enumDescription.0%",
-            "%configuration.cInsight.engine.enumDescription.1%"
+            "%configuration.cInsight.engine.enumDescription.1%",
+            "%configuration.cInsight.engine.enumDescription.2%"
           ],
           "default": "clangd",
           "description": "%configuration.cInsight.engine.description%"
+        },
+        "cInsight.builtin.maximumFileSize": {
+          "type": "integer", "default": 2, "minimum": 1, "maximum": 16,
+          "description": "%configuration.cInsight.builtin.maximumFileSize.description%"
+        },
+        "cInsight.builtin.maximumIndexSize": {
+          "type": "integer", "default": 256, "minimum": 16, "maximum": 1024,
+          "description": "%configuration.cInsight.builtin.maximumIndexSize.description%"
+        },
+        "cInsight.builtin.exclude": {
+          "type": "array", "items": { "type": "string" },
+          "default": ["**/.git/**", "**/node_modules/**"],
+          "description": "%configuration.cInsight.builtin.exclude.description%"
         },
         "cInsight.microsoft.callersMode": {
           "type": "string",

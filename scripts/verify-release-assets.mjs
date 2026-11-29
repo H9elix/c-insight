@@ -49,7 +49,12 @@ export async function verifyReleaseAssets({root = repositoryRoot, outDir, suffix
     const packaged = JSON.parse(await entry("extension/package.json").async("string"));
     for (const key of ["name", "version", "publisher"]) assert.equal(packaged[key], manifest[key], `${name}: incorrect ${key}`);
     // vsce canonicalizes the root README and license names inside the archive.
-    for (const file of ["dist/extension.js", "dist/textSearchWorker.js", "dist/codicons/codicon.css", "dist/codicons/codicon.ttf", "LICENSE.txt", "readme.md", "README.zh-CN.md", "THIRD_PARTY_NOTICES.md"]) entry(`extension/${file}`);
+    for (const file of ["dist/extension.js", "dist/textSearchWorker.js", "dist/builtinIndexWorker.js", "dist/codicons/codicon.css", "dist/codicons/codicon.ttf", "LICENSE.txt", "readme.md", "README.zh-CN.md", "THIRD_PARTY_NOTICES.md"]) entry(`extension/${file}`);
+    for (const file of ["web-tree-sitter.wasm", "tree-sitter-c.wasm", "tree-sitter-cpp.wasm"]) {
+      const wasm = await entry(`extension/dist/tree-sitter/${file}`).async("nodebuffer");
+      assert.deepEqual([...wasm.subarray(0, 8)], [0, 97, 115, 109, 1, 0, 0, 0], `${name}: invalid WASM header`);
+      assert.equal(sha256(wasm), sha256(await readFile(resolve(root, "dist/tree-sitter", file))), `${name}: changed WASM asset`);
+    }
     const prefix = "extension/dist/ripgrep/";
     const nativeFiles = entries.filter(file => file.name.startsWith(prefix) && file.name !== `${prefix}LICENSE`);
     const expected = (binary ? [binary] : universalBinaries).map(binaryFile).sort();

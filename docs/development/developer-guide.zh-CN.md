@@ -4,10 +4,11 @@
 
 ## 1. 技术栈与运行边界
 
-C Insight 是 TypeScript 编写的 VS Code 扩展，生产入口为 `src/extension.ts`，通过 esbuild 打包为单个 `dist/extension.js`。它支持两种分析引擎：
+C Insight 是 TypeScript 编写的 VS Code 扩展，生产入口为 `src/extension.ts`，通过 esbuild 打包为 `dist/extension.js`，解析和搜索使用独立工作线程。它支持三种分析后端：
 
 - **clangd**：扩展自行启动一个 clangd 进程，通过 `vscode-languageclient` 直接发送 LSP 请求，并将标准语言能力注册给 VS Code。
 - **Microsoft C/C++ language service (cpptools)**：不启动或控制 cpptools 进程，而是调用 VS Code 公开的定义（Definition）、引用（References）、调用层次（Call Hierarchy）等提供程序（Provider） API。
+- **Tree-sitter 内置源码索引**：使用随包提供的 WASM 运行库和 C/C++ 语法，在工作线程维护源码关系及工作区私有快照；不调用外部语言提供程序，语法关系与编译语义有明确区别。
 
 扩展不会运行 CMake、编译器或工程构建命令。工作区不受信任时不得启动 clangd。包含层次（Include Hierarchy）只读取源码、编译数据库和工作区文件。
 
@@ -28,7 +29,8 @@ Repository（缓存、懒加载、方向状态）
 AnalysisService（调度、计时、统一结果）
        │
        ├── ClangdManager → NavigationLanguageClient → clangd
-       └── MicrosoftSemanticProvider → VS Code Provider API → cpptools
+       ├── MicrosoftSemanticProvider → VS Code Provider API → cpptools
+       └── BuiltinService → Worker → Tree-sitter WASM / BuiltinIndex
 ```
 
 纯数据规则应尽量放在模型（Model）或 `src/utils` 中，不依赖 `vscode`，以便单元测试。浏览器/提供程序（Explorer/Provider）负责 VS Code 状态和交互；仓库（Repository）负责可复用语义请求、缓存及原始协议对象。不要让 Webview 直接读取文件或请求语言服务。
@@ -39,7 +41,7 @@ AnalysisService（调度、计时、统一结果）
 2. `runtimeInitialization.ts` 发布初始上下文键（Context Keys），并启动选定引擎。
 3. `ViewLifecycle` 注册共享结果树和代码预览（Code Preview） Webview，记录实时可见性；接入、布局边界与回归范围见[自绘结果树交互与维护](custom-result-trees.zh-CN.md)。
 4. `ContextController` 监听活动编辑器和光标，经过防抖后根据可见窗口生成查询需求。
-5. `AnalysisService` 将请求交给 `RequestScheduler`，然后路由至 clangd 或 Microsoft 提供程序（Provider），并统一转换位置、符号和调用节点。
+5. `AnalysisService` 将请求交给 `RequestScheduler`，然后路由至 clangd、Microsoft 提供程序（Provider）或内置索引，并统一转换位置、符号和调用节点。
 6. 返回结果携带查询 generation；过期 generation 的结果被丢弃，不能覆盖新光标。
 7. `ViewRegistry` 将上下文、文档符号（Document Symbols）和调用关系分发给各自状态所有者；代码预览、引用（References）、调用者（Callers）/被调用者（Callees）分别执行自己的固定（Pin）/锁定（Lock）更新策略。
 
@@ -99,6 +101,10 @@ AnalysisService（调度、计时、统一结果）
 | `enginePresentation.ts` | 引擎正式名称、状态栏和编译数据库变更操作的展示文案模型。 |
 
 新增一种引擎时，优先扩展 `AnalysisService` 的稳定接口，而不是在每个 Explorer 中添加引擎分支。引擎不支持的能力应显式抛出 `UnsupportedEngineFeatureError`，不能返回伪造的空结果。
+
+### 4.2.1 内置源码索引 `src/builtin`
+
+`model.ts` 定义可序列化源码模型，`parser.ts` 提取 Tree-sitter 语法与位置，`index.ts` 管理符号绑定和引用/调用查询，`codec.ts` 使用文件级字符串表和数值数组压缩模型，`indexWorker.ts` 串行处理后台解析与快照，`builtinService.ts` 负责 VS Code 文件发现、取消、未保存缓冲区与线程生命周期。内置后端通过 `AnalysisBackend` 接入统一查询入口，不调用语言提供程序；类型层次明确报不支持，代码预览使用词法着色。`scripts/copy-tree-sitter-assets.mjs` 只复制运行时需要的三个 WASM 文件，不把语法生成工具、原生模块或调试文件放入 VSIX。配置与边界见[内置索引指南](../user/tree-sitter.zh-CN.md)。测试入口为 `builtinIndex.test.ts`、`builtinWorker.test.ts` 和 `npm run test:e2e:builtin`。
 
 ### 4.3 clangd 生命周期层 `src/clangd`
 

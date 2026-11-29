@@ -1,4 +1,6 @@
 import { includeSearchPaths, shellSplit } from "../includeHierarchy/includeModel";
+import type { BuiltinIndexStats } from "../builtin/model";
+import { analysisEngineDisplayName } from "../analysis/enginePresentation";
 
 export interface CompilationDatabaseEntry {
   directory: string;
@@ -23,7 +25,8 @@ export interface ProjectDiagnosticsReport {
   schemaVersion: 1;
   generatedAt: string;
   workspaceTrusted: boolean;
-  analysisEngine?: "clangd" | "microsoft";
+  analysisEngine?: "clangd" | "microsoft" | "tree-sitter";
+  sourceIndex?: BuiltinIndexStats;
   microsoftProvider?: {
     state: string;
     extensionInstalled: boolean;
@@ -117,7 +120,7 @@ export interface ProjectDiagnosticsReport {
       providerActivationDurationMs: number;
       last?: {
         method: string;
-        engine: "clangd" | "microsoft";
+        engine: "clangd" | "microsoft" | "tree-sitter";
         outcome: "completed" | "failed" | "cancelled";
         durationMs: number;
         providerActivationDurationMs?: number;
@@ -222,13 +225,14 @@ export function renderProjectDiagnosticsText(
   }
   lines.push(
     "",
-    `${report.analysisEngine === "microsoft" ? "Microsoft C/C++ language service (cpptools)" : "clangd"}: ${report.clangd.state}`,
+    `${analysisEngineDisplayName(report.analysisEngine ?? "clangd")}: ${report.clangd.state}`,
     `Executable: ${report.clangd.executable}`,
     `Version: ${report.clangd.version ?? "unknown"}`,
     `${report.analysisEngine === "microsoft" ? "Provider index" : "Background index"}: ${report.clangd.indexStatus}${report.clangd.indexProgress ? ` (${report.clangd.indexProgress})` : ""}`,
     "",
-    `Compilation database: ${report.compilationDatabase.path ?? "not found"}`,
+    `Compilation database: ${report.analysisEngine === "tree-sitter" ? "not used" : report.compilationDatabase.path ?? "not found"}`,
   );
+  if (report.sourceIndex) lines.push(`Source index: ${report.sourceIndex.files} files, ${report.sourceIndex.symbols} symbols, ${report.sourceIndex.occurrences} occurrences; parsed ${report.sourceIndex.parsed}, reused ${report.sourceIndex.reused}, skipped ${report.sourceIndex.skipped}; ${report.sourceIndex.parseErrorFiles} files with syntax recovery.`);
   if (report.microsoftProvider) {
     lines.push(
       `Microsoft C/C++ status: ${report.microsoftProvider.state}`,
@@ -350,6 +354,7 @@ export function redactProjectDiagnosticsReport(
     return structuredClone(report);
   }
   const redacted = structuredClone(report);
+  if (redacted.sourceIndex?.detail) redacted.sourceIndex.detail = "<redacted-source-index-detail>";
   redacted.clangd.executable = redactPath(redacted.clangd.executable);
   if (redacted.compilationDatabase.path) {
     redacted.compilationDatabase.path = "<redacted-path>";
