@@ -48,6 +48,7 @@ import { initializeContextKeys, startAnalysisEngine } from "./activation/runtime
 
 let manager: ClangdManager | undefined;
 let workspaceSession: WorkspaceSessionManager | undefined;
+let builtinService: BuiltinService | undefined;
 
 export async function activate(
   context: vscode.ExtensionContext,
@@ -66,6 +67,7 @@ export async function activate(
   );
   const engine = configuredAnalysisEngine();
   const builtin = engine === "tree-sitter" ? new BuiltinService(context, output) : undefined;
+  builtinService = builtin;
   if (builtin) context.subscriptions.push(builtin);
   const analysis = new AnalysisService(manager, output, engine, builtin);
   const callRepository = new CallHierarchyRepository(analysis);
@@ -1054,6 +1056,9 @@ async function showAnalysisEngineStartupFailure(
 
 export async function deactivate(): Promise<void> {
   await workspaceSession?.save();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { await Promise.race([builtinService?.flush().catch(() => undefined), new Promise(resolve => { timer = setTimeout(resolve, 2000); })]); }
+  finally { clearTimeout(timer); }
   await manager?.stop();
 }
 

@@ -13,12 +13,20 @@ const item = (symbol: IndexedSymbol) => ({ name: symbol.name, kind: symbol.kind,
 export class BuiltinIndex {
   readonly files = new Map<string, IndexedFile>();
   private readonly symbols = new Map<string, IndexedSymbol>();
-  private readonly names = new Map<string, IndexedSymbol[]>();
+  private readonly names = new Map<string, Map<string, IndexedSymbol[]>>();
+  private readonly nameCache = new Map<string, IndexedSymbol[]>();
   private readonly fileNames = new Map<string, Map<string, IndexedSymbol[]>>();
   private readonly scopeMaps = new WeakMap<IndexedFile, Map<string, IndexedFile["scopes"][number]>>();
   private readonly memberResolutions = new Map<string, IndexedSymbol[]>();
-  private readonly occurrences = new Map<string, { files: IndexedFile[]; indexes: number[] }>();
+  private readonly occurrences = new Map<string, Map<IndexedFile, number[]>>();
+  private readonly occurrenceNames = new WeakMap<IndexedFile, string[]>();
+  private occurrenceCount = 0;
+  private recoveryFileCount = 0;
   private readonly resolutions = new Map<string, IndexedSymbol[]>();
+
+  get statistics(): { files: number; symbols: number; occurrences: number; parseErrorFiles: number } {
+    return { files: this.files.size, symbols: this.symbols.size, occurrences: this.occurrenceCount, parseErrorFiles: this.recoveryFileCount };
+  }
 
   replace(files: Iterable<IndexedFile>): void {
     this.files.clear();
@@ -34,22 +42,21 @@ export class BuiltinIndex {
   remove(uri: string): void {
     const previous = this.files.get(uri); if (!previous) return;
     for (const symbol of previous.symbols) this.symbols.delete(symbol.id);
-    for (const name of new Set(previous.symbols.map(symbol => symbol.name))) {
-      const group = (this.names.get(name) ?? []).filter(symbol => symbol.uri !== uri);
-      if (group.length) this.names.set(name, group); else this.names.delete(name);
+    for (const name of this.fileNames.get(uri)?.keys() ?? []) {
+      const group = this.names.get(name)!; group.delete(uri); this.nameCache.delete(name);
+      if (!group.size) this.names.delete(name);
     }
-    for (const name of new Set(previous.occurrences.map(occurrence => occurrence.name))) {
-      const previous = this.occurrences.get(name);
-      if (!previous) continue;
-      const group = { files: [] as IndexedFile[], indexes: [] as number[] };
-      for (let i = 0; i < previous.files.length; i++) if (previous.files[i].uri !== uri) { group.files.push(previous.files[i]); group.indexes.push(previous.indexes[i]); }
-      if (group.files.length) this.occurrences.set(name, group); else this.occurrences.delete(name);
+    for (const name of this.occurrenceNames.get(previous) ?? []) {
+      const group = this.occurrences.get(name)!; group.delete(previous);
+      if (!group.size) this.occurrences.delete(name);
     }
+    this.occurrenceCount -= previous.occurrences.length; this.recoveryFileCount -= Number(previous.errors > 0);
     this.files.delete(uri); this.fileNames.delete(uri); this.resolutions.clear(); this.memberResolutions.clear();
   }
 
   private rebuild(): void {
-    this.symbols.clear(); this.names.clear(); this.fileNames.clear(); this.occurrences.clear(); this.resolutions.clear(); this.memberResolutions.clear();
+    this.symbols.clear(); this.names.clear(); this.nameCache.clear(); this.fileNames.clear(); this.occurrences.clear(); this.resolutions.clear(); this.memberResolutions.clear();
+    this.occurrenceCount = 0; this.recoveryFileCount = 0;
     for (const file of this.files.values()) this.add(file);
   }
 
@@ -58,19 +65,36 @@ export class BuiltinIndex {
       this.fileNames.set(file.uri, local);
       for (const symbol of file.symbols) {
         this.symbols.set(symbol.id, symbol);
-        const group = this.names.get(symbol.name) ?? []; group.push(symbol); this.names.set(symbol.name, group);
         const fileGroup = local.get(symbol.name) ?? []; fileGroup.push(symbol); local.set(symbol.name, fileGroup);
       }
+      for (const [name, symbols] of local) {
+        const group = this.names.get(name) ?? new Map<string, IndexedSymbol[]>(); group.set(file.uri, symbols); this.names.set(name, group); this.nameCache.delete(name);
+      }
+      const positions = new Map<string, number[]>();
       for (let i = 0; i < file.occurrences.length; i++) {
         const name = file.occurrences[i].name;
-        const group = this.occurrences.get(name) ?? { files: [], indexes: [] };
-        group.files.push(file); group.indexes.push(i); this.occurrences.set(name, group);
+        const group = positions.get(name) ?? []; group.push(i); positions.set(name, group);
       }
+      for (const [name, indexes] of positions) {
+        const group = this.occurrences.get(name) ?? new Map<IndexedFile, number[]>(); group.set(file, indexes); this.occurrences.set(name, group);
+      }
+      this.occurrenceNames.set(file, [...positions.keys()]);
+      this.occurrenceCount += file.occurrences.length; this.recoveryFileCount += Number(file.errors > 0);
+  }
+
+  private symbolsNamed(name: string): IndexedSymbol[] {
+    let result = this.nameCache.get(name);
+    if (!result) {
+      result = [...(this.names.get(name)?.values() ?? [])].flat();
+      if (this.nameCache.size >= 4096) this.nameCache.clear();
+      this.nameCache.set(name, result);
+    }
+    return result;
   }
 
   private canonical(symbol: IndexedSymbol): IndexedSymbol[] {
     if (symbol.local || symbol.definition) return [symbol];
-    const definitions = (this.names.get(symbol.name) ?? []).filter(candidate => candidate.definition &&
+    const definitions = this.symbolsNamed(symbol.name).filter(candidate => candidate.definition &&
       candidate.qualifiedName === symbol.qualifiedName && !candidate.local &&
       (callable(symbol) ? callable(candidate) : candidate.kind === symbol.kind) &&
       (!candidate.fileLocal && !symbol.fileLocal || candidate.uri === symbol.uri));
@@ -78,7 +102,7 @@ export class BuiltinIndex {
   }
 
   private functionLikeMacros(name: string): IndexedSymbol[] {
-    return (this.names.get(name) ?? []).filter(symbol => {
+    return this.symbolsNamed(name).filter(symbol => {
       if (symbol.kind !== 14) return false;
       const file = this.files.get(symbol.uri); if (!file) return false;
       let scopes = this.scopeMaps.get(file);
@@ -89,7 +113,7 @@ export class BuiltinIndex {
   }
 
   private lexical(file: IndexedFile, occurrence: IndexedOccurrence): IndexedSymbol[] {
-    const candidates = this.names.get(occurrence.name) ?? [];
+    const candidates = this.symbolsNamed(occurrence.name);
     const ancestors: string[] = [];
     let current: string | undefined = occurrence.scope;
     let scopes = this.scopeMaps.get(file);
@@ -113,11 +137,11 @@ export class BuiltinIndex {
     const cacheKey = `${type}:${name}`;
     if (depth === 0 && this.memberResolutions.has(cacheKey)) return this.memberResolutions.get(cacheKey)!;
     const shortName = type.split("::").at(-1)!;
-    const owners = (this.names.get(shortName) ?? []).filter(symbol => types.has(symbol.kind) &&
+    const owners = this.symbolsNamed(shortName).filter(symbol => types.has(symbol.kind) &&
       (!type.includes("::") || symbol.qualifiedName === type));
     const result: IndexedSymbol[] = [];
     for (const owner of owners) {
-      const members = (this.names.get(name) ?? []).filter(symbol => symbol.container === owner.id);
+      const members = this.symbolsNamed(name).filter(symbol => symbol.container === owner.id);
       result.push(...members);
       if (owner.kind === 26 && owner.typeName !== owner.name) result.push(...this.members(owner.typeName, name, depth + 1));
     }
@@ -148,7 +172,7 @@ export class BuiltinIndex {
       result = owners.flatMap(owner => this.members(owner.typeName, occurrence.name));
       // Preserve ambiguous candidates; never claim a spelling-only fallback is
       // a proven same-instance/type relation.
-      if (!result.length) result = (this.names.get(occurrence.name) ?? []).filter(symbol => symbol.kind === 8 || symbol.kind === 6);
+      if (!result.length) result = this.symbolsNamed(occurrence.name).filter(symbol => symbol.kind === 8 || symbol.kind === 6);
     } else result = this.lexical(file, occurrence);
     result = [...new Map(result.map(symbol => [symbol.id, symbol])).values()];
     if (this.resolutions.size >= 50000) this.resolutions.clear();
@@ -171,7 +195,7 @@ export class BuiltinIndex {
       for (const { file, occurrence } of this.occurrencesOf(name)) {
         if (this.resolve(file, occurrence).some(symbol => ids.has(symbol.id))) result.push({ uri: file.uri, range: occurrence.range });
       }
-      if (includeDeclaration) for (const symbol of this.names.get(name) ?? []) {
+      if (includeDeclaration) for (const symbol of this.symbolsNamed(name)) {
         if (this.canonical(symbol).some(symbol => ids.has(symbol.id))) result.push(location(symbol));
       }
     }
@@ -184,7 +208,7 @@ export class BuiltinIndex {
     if (method === "textDocument/definition") return symbols.map(location);
     if (method === "textDocument/declaration") {
       const ids = new Set(symbols.map(symbol => symbol.id));
-      return symbols.flatMap(symbol => (this.names.get(symbol.name) ?? []).filter(candidate =>
+      return symbols.flatMap(symbol => this.symbolsNamed(symbol.name).filter(candidate =>
         this.canonical(candidate).some(target => ids.has(target.id)) && !candidate.definition).map(location));
     }
     if (method === "textDocument/references") return this.references(symbols, Boolean(params.context?.includeDeclaration));
@@ -238,6 +262,6 @@ export class BuiltinIndex {
 
   private *occurrencesOf(name: string): Iterable<{ file: IndexedFile; occurrence: IndexedOccurrence }> {
     const group = this.occurrences.get(name); if (!group) return;
-    for (let i = 0; i < group.files.length; i++) yield { file: group.files[i], occurrence: group.files[i].occurrences[group.indexes[i]] };
+    for (const [file, indexes] of group) for (const index of indexes) yield { file, occurrence: file.occurrences[index] };
   }
 }

@@ -89,6 +89,20 @@ describe("project-local snapshot persistence and legacy migration", () => {
     } finally { denied.mock.restore(); }
     await cache.save(true, "fixture", maximum, stream()); assert.equal(cache.status.cacheMigrated, true);
   });
+  it("retains the previous snapshot and legacy cache when an active write is superseded", async () => {
+    const location = await fixture("superseded"), old = join(temporary, "superseded-old.gz");
+    const initial = new SnapshotCache(location); await initial.save(true, "previous", maximum, stream("previous"));
+    await writeFile(old, gzipSync(json("previous")));
+    const cache = new SnapshotCache(location, old); await cache.load(maximum, "previous");
+    let current = true;
+    await cache.save(true, "obsolete", maximum, async function* () { yield json("obsolete"); current = false; }, () => current);
+    assert.equal(gunzipSync(await readFile(location.cacheFile!)).toString(), json("previous"));
+    assert(await stat(old)); assert(!(await readdir(join(location.projectRoot!, ".c-insight/index"))).some(file => file.endsWith(".tmp")));
+    await cache.save(true, "latest", maximum, stream("latest"));
+    assert.equal(gunzipSync(await readFile(location.cacheFile!)).toString(), json("latest"));
+    await assert.rejects(stat(old), { code: "ENOENT" });
+  });
+
   it("refuses a symlinked cache container rather than writing outside the project", { skip: process.platform === "win32" }, async () => {
     const location = await fixture("symlink"), outside = join(temporary, "outside"); await mkdir(outside);
     await symlink(outside, join(location.projectRoot!, ".c-insight"));

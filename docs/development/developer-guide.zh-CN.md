@@ -104,7 +104,13 @@ AnalysisService（调度、计时、统一结果）
 
 ### 4.2.1 内置源码索引 `src/builtin`
 
-`model.ts` 定义可序列化源码模型，`parser.ts` 提取 Tree-sitter 语法与位置，`index.ts` 管理符号绑定和引用/调用查询，`codec.ts` 使用文件级字符串表和数值数组压缩模型，`indexWorker.ts` 串行处理后台解析与快照，`builtinService.ts` 负责 VS Code 文件发现、取消、未保存缓冲区与线程生命周期。`cachePolicy.ts` 按工作区根列表选择第一个目录下的 `.c-insight/index/`，并为工程文件、搜索与文件事件提供内部缓存排除规则；`snapshotCache.ts` 管理快照读取、唯一临时文件、原子替换、专用忽略文件、旧缓存校验后清理和内存降级。根目录变化通过串行同步切换缓存目标，配置变化使模型校验键失效；不提供跨机器复用，也不将写入失败回退到扩展私有目录。内置后端通过 `AnalysisBackend` 接入统一查询入口，不调用语言提供程序；类型层次明确报不支持，代码预览使用词法着色。`scripts/copy-tree-sitter-assets.mjs` 只复制运行时需要的三个 WASM 文件，不把语法生成工具、原生模块或调试文件放入 VSIX。配置与边界见[内置索引指南](../user/tree-sitter.zh-CN.md)。测试入口为 `builtinIndex.test.ts`、`builtinCachePolicy.test.ts`、`builtinSnapshotCache.test.ts`、`builtinWorker.test.ts` 和 `npm run test:e2e:builtin`。
+`model.ts` 定义可序列化模型，`parser.ts` 提取语法和位置，`codec.ts` 使用文件级字符串表及数值数组压缩模型。`index.ts` 按名称、文件维护符号及出现点分桶，更新时只替换该文件贡献，聚合统计增减维护；跨文件绑定结果缓存随模型替换失效。`builtinService.ts` 负责 VS Code 文件发现、缓冲区、取消和线程生命周期；`changeJournal.ts` 合并文件通知、隔离已取批次和后来事件，配置/根变化用代次取消旧发现结果。首次、显式刷新和必要回退完整核对，普通保存限定到变化路径并保留 VS Code 排除规则，通知积压超过 10,000 路径时回退完整核对。
+
+`indexWorker.ts` 串行处理前台模型同步和查询，维护候选、跳过原因及模型字节账本；释放预算后重试预算跳过项。`snapshotScheduler.ts` 独立调度后台写入，默认 750 ms 合并等待，同一时刻一个写入任务，只保留最新待写代次。开始写入时固定磁盘条目引用，编码约每 4 ms 让出事件循环，并在前台任务执行时等待；`snapshotCache.ts` 在原子替换前再次检查代次，过期任务清理自己的临时文件。后台保存不占前台消息链，正常停用尽力刷写、最多等待 2 秒。`BuiltinService.flush()` 与线程 `flush` 供停用及测试使用，不启动未使用过的索引。工程诊断通过 `persistence`、`updateMode`、`checked` 区分查询可用、待保存和已保存；`cacheSaved` 只在最新磁盘代次提交后成立。
+
+快照开始捕获前须确认没有进行中的前台事务，再同步固定条目引用；不能在等待文件 I/O 的半批更新中捕获。服务端缓冲区版本记录则在磁盘同步确认后失效，以覆盖此前通过查询门控、但在发现阶段才送来覆盖层的并发请求。`builtinSaveOverlap.ts` 使用受控时序守卫该边界，避免移动清空位置后丢失未保存模型。
+
+`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/`，并提供内部文件排除规则。快照仍采用原有格式，不承诺跨机器复用；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用词法着色。WASM 复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/tree-sitter.zh-CN.md)。
 
 ### 4.3 clangd 生命周期层 `src/clangd`
 

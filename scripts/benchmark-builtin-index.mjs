@@ -43,8 +43,10 @@ try {
     const indexMs = Math.round(performance.now() - started);
     const queryStarted = performance.now();
     const result = await active.send("query", { method: "workspace/symbol", params: { query: "main" }, documents: [], openUris: [], maximumFileSize: 2 * 1024 * 1024 });
-    console.log(JSON.stringify({ pass, inputFiles: files.length, maximumIndexMiB: maximumBytes / 1024 / 1024, indexMs, stats,
-      symbolQueryMs: Math.round(performance.now() - queryStarted), matches: result.result.length,
+    const symbolQueryMs = Math.round(performance.now() - queryStarted), checkpointStarted = performance.now();
+    const saved = await active.send("flush", {});
+    console.log(JSON.stringify({ pass, inputFiles: files.length, maximumIndexMiB: maximumBytes / 1024 / 1024, indexMs, stats: {...stats, ...saved.stats},
+      symbolQueryMs, checkpointWaitMs: Math.round(performance.now() - checkpointStarted), matches: result.result.length,
       cacheBytes: (await stat(cacheFile)).size, processRssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024) }));
     await active.worker.terminate(); active = undefined;
   }

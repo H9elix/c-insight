@@ -178,6 +178,18 @@ describe("Tree-sitter standalone source index", () => {
     index.remove(models["change.c"].uri); assert.deepEqual(index.query("workspace/symbol", { query: "" }), []);
   });
 
+  it("maintains exact aggregate statistics while replacing only one file contribution", () => {
+    const { index, models } = fixture({ "a.c": "int value;\n", "b.c": "void run(void) { value++; }\n" });
+    const expected = () => ({ files: index.files.size, symbols: [...index.files.values()].reduce((sum, file) => sum + file.symbols.length, 0),
+      occurrences: [...index.files.values()].reduce((sum, file) => sum + file.occurrences.length, 0), parseErrorFiles: [...index.files.values()].filter(file => file.errors).length });
+    assert.deepEqual(index.statistics, expected());
+    index.update(parser.parse(models["a.c"].uri, "int replaced;\nvoid changed(void) { replaced++; }\n"));
+    assert.deepEqual(index.statistics, expected());
+    assert.equal((index.query("workspace/symbol", { query: "value" }) as any[]).length, 0);
+    index.remove(models["b.c"].uri); assert.deepEqual(index.statistics, expected());
+    index.replace([]); assert.deepEqual(index.statistics, { files: 0, symbols: 0, occurrences: 0, parseErrorFiles: 0 });
+  });
+
   it("retains callback/address references with their actual source owner", () => {
     const text = "void callback(void) {}\nvoid (*registration)(void) = callback;\n";
     const { query, index } = fixture({ "callback.c": text });

@@ -94,6 +94,7 @@
     "lint": "eslint src test --ext .ts",
     "benchmark": "npm run compile && node scripts/benchmark-large-workspace.mjs",
     "benchmark:builtin": "npm run build && node scripts/benchmark-builtin-index.mjs",
+    "benchmark:builtin:update": "npm run build && node scripts/benchmark-builtin-update.mjs",
     "benchmark:observe": "npm run compile && C_INSIGHT_BENCHMARK_STRICT=0 node scripts/benchmark-large-workspace.mjs",
     "acceptance:ffmpeg": "node scripts/acceptance-ffmpeg.mjs",
     "docs:commands": "node scripts/generate-command-reference.mjs && node scripts/localize-chinese-guide-terms.mjs",

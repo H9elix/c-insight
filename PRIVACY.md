@@ -8,6 +8,8 @@ In Tree-sitter mode, bundled WASM parses source in a worker in that same extensi
 
 Project Diagnostics reports may contain filesystem paths, compile commands, include paths, macro definitions, diagnostics, software versions, and aggregate runtime counters. Before copying or exporting a report, configure `cInsight.diagnostics.reportRedaction` as needed and inspect the result.
 
+Tree-sitter disk snapshots are saved asynchronously after in-memory updates. Pending writes coalesce and capture one disk-model generation; unsaved overlays are excluded. An unfinished or superseded write does not replace the previous complete snapshot. Normal deactivation attempts a bounded flush, and reopening reconciles cached models against source files.
+
 Workspace Session Restore stores bounded browsing state in VS Code workspace storage. Bookmarks are also stored in VS Code workspace storage. Explicit exports are written to the location selected by the user.
 
 VS Code, Remote extensions, clangd, the operating system, and any separately installed extensions have their own data-handling behavior and are outside the C Insight privacy boundary.

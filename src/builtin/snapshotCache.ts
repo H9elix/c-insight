@@ -28,6 +28,8 @@ export class SnapshotCache {
       cacheWarning: this.warning, cacheMigrated: this.migrated, cacheSaved: this.saved };
   }
 
+  get needsMigration(): boolean { return this.legacyStamp !== undefined; }
+
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }
@@ -38,12 +40,13 @@ export class SnapshotCache {
     return this.legacyStamp && this.legacyFile ? this.read(this.legacyFile, maximumBytes, expectedKey) : undefined;
   }
 
-  async save(changed: boolean, key: string, maximumBytes: number, snapshot: () => AsyncIterable<string>): Promise<void> {
+  async save(changed: boolean, key: string, maximumBytes: number, snapshot: () => AsyncIterable<string>, current: () => boolean = () => true): Promise<void> {
     const file = this.location.cacheFile;
     if (!file) return;
     let temporary: string | undefined;
     let migrating = false;
     try {
+      if (!current()) return;
       await this.checkDirectory(true);
       // Never replace user-maintained ignore rules, including an existing symlink.
       if (this.location.projectRoot) await writeFile(join(dirname(file), ".gitignore"), "*\n", { flag: "wx" }).catch(error => {
@@ -53,6 +56,7 @@ export class SnapshotCache {
         this.saved = false;
         temporary = `${file}.${randomUUID()}.tmp`;
         await pipeline(Readable.from(snapshot()), createGzip(), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
+        if (!current()) return;
         await rename(temporary, file); temporary = undefined;
       }
       this.saved = true; this.warning = undefined;
@@ -60,10 +64,10 @@ export class SnapshotCache {
         migrating = true;
         // Read back only during migration, not on every warm query or ordinary save.
         if (!await this.read(file, maximumBytes, key)) { this.saved = false; throw new Error("Snapshot verification failed"); }
-        if (await this.stamp(this.legacyFile) === this.legacyStamp) {
+        if (current() && await this.stamp(this.legacyFile) === this.legacyStamp) {
           await unlink(this.legacyFile); this.migrated = true;
         }
-        this.legacyStamp = undefined;
+        if (current()) this.legacyStamp = undefined;
       }
     } catch {
       if (this.saved && migrating) this.warning = "Project index is saved, but the legacy index could not be verified or removed; the legacy file was retained.";

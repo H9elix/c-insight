@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { before, after, describe, it } from "node:test";
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,25 +20,33 @@ before(async () => {
 });
 after(async () => { if (temporary) await rm(temporary, { recursive: true, force: true }); });
 
-function client() {
-  const worker = new Worker(bundle); let id = 0;
+function client(bundlePath = bundle) {
+  const worker = new Worker(bundlePath); let id = 0, paused = false;
+  let pauseObserver: (() => void) | undefined;
   const waiting = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();
   worker.on("message", message => {
+    if (message.snapshotPaused) { paused = true; pauseObserver?.(); }
     if (!message.id) return;
     const pending = waiting.get(message.id); waiting.delete(message.id);
     if (message.error) pending?.reject(new Error(message.error)); else pending?.resolve(message);
   });
   worker.on("error", error => { for (const pending of waiting.values()) pending.reject(error); waiting.clear(); });
-  return {
-    send: (method: string, params: unknown): Promise<{ result: any; stats: BuiltinIndexStats }> => {
+  const send = (method: string, params: unknown): Promise<{ result: any; stats: BuiltinIndexStats }> => {
       const key = ++id;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => { waiting.delete(key); reject(new Error(`Worker timed out: ${method}`)); }, 20000);
         waiting.set(key, { resolve: result => { clearTimeout(timer); resolve(result); }, reject: error => { clearTimeout(timer); reject(error); } });
         worker.postMessage({ id: key, method, params });
       });
-    },
-    stop: () => worker.terminate(),
+  };
+  return { send,
+    waitForSnapshotPause: () => new Promise<void>((resolve, reject) => {
+      if (paused) { resolve(); return; }
+      const timer = setTimeout(() => reject(new Error("Snapshot pause timed out")), 15000);
+      pauseObserver = () => { clearTimeout(timer); resolve(); };
+    }),
+    releaseSnapshot: () => worker.postMessage({ releaseSnapshot: true }),
+    stop: async () => { await send("flush", {}).catch(() => undefined); return worker.terminate(); },
   };
 }
 
@@ -52,7 +61,11 @@ describe("bundled Tree-sitter worker and persistent index", () => {
     try {
       await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
       const cold = await connection.send("sync", sync);
-      assert.equal(cold.stats.parsed, 1); assert.equal(cold.stats.cacheSaved, true);
+      assert.equal(cold.stats.parsed, 1); assert.equal(cold.stats.cacheSaved, false); assert.equal(cold.stats.persistence, "pending");
+      assert.equal((await connection.send("flush", {})).stats.cacheSaved, true);
+      const duplicate = await connection.send("sync", { ...sync, mode: "incremental" });
+      assert.equal(duplicate.stats.checked, 1); assert.equal(duplicate.stats.parsed, 0);
+      assert.equal(duplicate.stats.cacheSaved, true); assert.equal(duplicate.stats.persistence, "idle");
       assert((await readFile(cacheFile)).length > 0);
       const dirty = [{ uri, text: "int unsaved_value;\n" }];
       assert.equal((await connection.send("query", query("unsaved_value", dirty, [uri]))).result.length, 1);
@@ -129,11 +142,13 @@ describe("bundled Tree-sitter worker and persistent index", () => {
     try {
       await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes });
       const migrated = await connection.send("sync", { ...sync, ...location, legacyCacheFile: old });
-      assert.equal(migrated.stats.parsed, 0); assert.equal(migrated.stats.reused, 1); assert.equal(migrated.stats.cacheMigrated, true);
+      assert.equal(migrated.stats.parsed, 0); assert.equal(migrated.stats.reused, 1);
+      assert.equal((await connection.send("flush", {})).stats.cacheMigrated, true);
       assert.equal(migrated.stats.cacheFile, location.cacheFile); await assert.rejects(stat(old), { code: "ENOENT" });
       const query = { method: "workspace/symbol", params: { query: "project_symbol" }, documents: [], openUris: [], maximumFileSize: 1024 };
       const blocked = path.join(temporary, "blocked"); await writeFile(blocked, "file, not directory");
-      const memory = await connection.send("sync", { ...sync, cacheFile: path.join(blocked, "index.gz") });
+      await connection.send("sync", { ...sync, cacheFile: path.join(blocked, "index.gz") });
+      const memory = await connection.send("flush", {});
       assert.equal(memory.stats.cacheMode, "memory"); assert.match(memory.stats.cacheWarning!, /memory only/);
       assert.equal((await connection.send("query", query)).result.length, 1);
       const restored = await connection.send("sync", { ...sync, ...location });
@@ -142,6 +157,109 @@ describe("bundled Tree-sitter worker and persistent index", () => {
       const noFolder = await connection.send("sync", { ...sync, cacheFile: undefined, memoryReason: "No project; memory only." });
       assert.equal(noFolder.stats.cacheFile, undefined); assert.equal(noFolder.stats.cacheSaved, false);
       assert.equal((await connection.send("query", query)).result.length, 1);
+    } finally { await connection.stop(); }
+  });
+
+  it("checks only changed files, incrementally reconciles creates/deletes/renames and persists the latest disk generation", async () => {
+    const root = path.join(temporary, "incremental"); await mkdir(root);
+    const files: Array<{ uri: string; path: string }> = [];
+    for (let i = 0; i < 100; i++) {
+      const file = path.join(root, `${i}.c`);
+      await writeFile(file, `${i === 0 ? "int shared;\n" : ""}void use_${i}(void) { shared++; }\n`);
+      files.push({ uri: pathToFileURL(file).href, path: file });
+    }
+    const cacheFile = path.join(root, "index.gz"), sync = { key: "incremental", maximumBytes: 16 * 1024 * 1024, maximumFileSize: 1024 };
+    let connection = client();
+    const query = (word: string, documents: any[] = []) => ({ method: "workspace/symbol", params: { query: word }, documents, openUris: documents.map(document => document.uri), maximumFileSize: 1024 });
+    try {
+      await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
+      const cold = await connection.send("sync", { ...sync, files }); assert.equal(cold.stats.checked, 100);
+      assert.equal(cold.stats.persistence, "pending");
+      await writeFile(files[50].path, "void renamed_50(void) { shared++; shared++; }\n");
+      const update = await connection.send("sync", { ...sync, mode: "incremental", files: [files[50]] });
+      assert.equal(update.stats.checked, 1); assert.equal(update.stats.parsed, 1); assert.equal(update.stats.reused, 99);
+      assert.equal(update.stats.updateMode, "incremental"); assert.equal(update.stats.cacheSaved, false);
+      assert.equal((await connection.send("query", query("use_50"))).result.length, 0);
+      assert.equal((await connection.send("query", query("renamed_50"))).result.length, 1);
+      const references = await connection.send("query", { method: "textDocument/references", params: { textDocument: { uri: files[0].uri }, position: { line: 0, character: 4 }, context: { includeDeclaration: false } }, documents: [], openUris: [] });
+      assert.equal(references.result.length, 101);
+      await rm(files[20].path);
+      const deleted = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [files[20].uri] });
+      assert.equal(deleted.stats.checked, 0); assert.equal(deleted.stats.files, 99);
+      assert.equal((await connection.send("query", query("use_20"))).result.length, 0);
+      const movedPath = path.join(root, "moved.c"), moved = { uri: pathToFileURL(movedPath).href, path: movedPath };
+      await rename(files[30].path, moved.path);
+      const renamed = await connection.send("sync", { ...sync, mode: "incremental", files: [moved], deleted: [files[30].uri] });
+      assert.equal(renamed.stats.checked, 1); assert.equal(renamed.stats.files, 99);
+      assert.equal((await connection.send("query", query("use_30"))).result[0].location.uri, moved.uri);
+      const dirty = [{ uri: files[50].uri, text: "int unsaved_symbol;\n" }];
+      assert.equal((await connection.send("query", query("unsaved_symbol", dirty))).result.length, 1);
+      assert.equal((await connection.send("flush", {})).stats.cacheSaved, true);
+      const snapshot = JSON.parse(gunzipSync(await readFile(cacheFile)).toString());
+      assert.equal(snapshot.files.length, 99); assert(snapshot.files.every(([uri]: [string]) => uri !== files[20].uri && uri !== files[30].uri));
+    } finally { await connection.stop(); }
+    connection = client();
+    try {
+      assert.equal((await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes })).stats.cacheLoaded, true);
+      const moved = { uri: pathToFileURL(path.join(root, "moved.c")).href, path: path.join(root, "moved.c") };
+      const warm = await connection.send("sync", { ...sync, files: [...files.filter((_, i) => i !== 20 && i !== 30), moved] });
+      assert.equal(warm.stats.parsed, 0); assert.equal(warm.stats.reused, 99);
+      assert.equal((await connection.send("query", query("unsaved_symbol"))).result.length, 0);
+      assert.equal((await connection.send("query", query("renamed_50"))).result.length, 1);
+      await writeFile(files[50].path, "x".repeat(2048));
+      const oversized = await connection.send("sync", { ...sync, mode: "incremental", files: [files[50]] });
+      assert.equal(oversized.stats.skipped, 1); assert.equal((await connection.send("query", query("renamed_50"))).result.length, 0);
+    } finally { await connection.stop(); }
+  });
+
+  it("answers current queries while persistence is paused and rejects the obsolete snapshot generation", async () => {
+    const slowBundle = path.join(temporary, "paused-worker.cjs");
+    await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: slowBundle, logLevel: "silent",
+      alias: { "web-tree-sitter": path.resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs") }, plugins: [{ name: "pause-persistence", setup(builder) {
+        builder.onLoad({ filter: /(?:indexWorker|snapshotCache)\.ts$/ }, async args => {
+          let source = await readFile(args.path, "utf8");
+          if (args.path.endsWith("indexWorker.ts")) source = source.replace('parentPort?.on("message", (message: WorkerMessage) => {', 'parentPort?.on("message", (message: WorkerMessage) => { if ((message as any).releaseSnapshot) return;');
+          else {
+            source = 'import { parentPort as fixturePort } from "node:worker_threads";\nlet firstFixtureWrite = true; let releaseFixture!: () => void;\nconst fixtureGate = new Promise<void>(resolve => { releaseFixture = resolve; });\nfixturePort?.on("message", message => { if (message.releaseSnapshot) releaseFixture(); });\n' + source;
+            const anchor = 'await pipeline(Readable.from(snapshot()), createGzip(), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));';
+            assert(source.includes(anchor));
+            source = source.replace(anchor, anchor + '\nif (firstFixtureWrite) { firstFixtureWrite = false; fixturePort?.postMessage({snapshotPaused: true}); await fixtureGate; }');
+          }
+          return { contents: source, loader: "ts" };
+        });
+      } }] });
+    const source = path.join(temporary, "paused.c"), uri = pathToFileURL(source).href, cacheFile = path.join(temporary, "paused.gz");
+    await writeFile(source, "int first_generation;\n");
+    const connection = client(slowBundle), sync = { key: "paused", maximumBytes: 1024 * 1024, maximumFileSize: 1024, files: [{ uri, path: source }] };
+    try {
+      await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
+      await connection.send("sync", sync); await connection.waitForSnapshotPause();
+      await writeFile(source, "int latest_generation;\n");
+      await connection.send("sync", { ...sync, mode: "incremental" });
+      const current = await connection.send("query", { method: "workspace/symbol", params: { query: "latest_generation" }, documents: [], openUris: [] });
+      assert.equal(current.result.length, 1, "A paused writer must not block fresh queries");
+      assert.equal(current.stats.cacheSaved, false); await assert.rejects(stat(cacheFile), { code: "ENOENT" });
+      connection.releaseSnapshot(); await connection.send("flush", {});
+      const snapshot = JSON.parse(gunzipSync(await readFile(cacheFile)).toString());
+      assert(snapshot.files[0][1].model.strings.includes("latest_generation"));
+      assert(!snapshot.files[0][1].model.strings.includes("first_generation"));
+    } finally { connection.releaseSnapshot(); await connection.stop(); }
+  });
+
+  it("retries budget-omitted files after an indexed file is deleted", async () => {
+    const source = ["budget-a", "budget-b"].map(name => ({ path: path.join(temporary, `${name}.c`), uri: pathToFileURL(path.join(temporary, `${name}.c`)).href }));
+    for (let i = 0; i < source.length; i++) await writeFile(source[i].path, `int budget_${i};\n`);
+    const cacheFile = path.join(temporary, "retry-budget.gz"), connection = client();
+    try {
+      await connection.send("initialize", { assets, cacheFile, maximumBytes: 1024 * 1024 });
+      await connection.send("sync", { key: "large", files: source, maximumBytes: 1024 * 1024, maximumFileSize: 1024 });
+      await connection.send("flush", {});
+      const saved = JSON.parse(gunzipSync(await readFile(cacheFile)).toString());
+      const maximumBytes = Math.max(...saved.files.map(([, entry]: [string, { modelBytes: number }]) => entry.modelBytes));
+      const sync = { key: "limited", maximumBytes, maximumFileSize: 1024 };
+      const limited = await connection.send("sync", { ...sync, files: source }); assert.equal(limited.stats.files, 1); assert.equal(limited.stats.skipped, 1);
+      const freed = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [source[0].uri] });
+      assert.equal(freed.stats.files, 1); assert.equal(freed.stats.skipped, 0); assert.equal(freed.stats.checked, 1);
     } finally { await connection.stop(); }
   });
 });

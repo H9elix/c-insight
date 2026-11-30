@@ -23,6 +23,8 @@ export interface BuiltinIndexStats {
   parsed: number; reused: number; skipped: number; parseErrorFiles: number;
   cacheLoaded: boolean; cacheSaved: boolean; detail?: string;
   cacheMode?: "project" | "memory"; cacheFile?: string; cacheWarning?: string; cacheMigrated?: boolean;
+  persistence?: "idle" | "pending" | "saving";
+  updateMode?: "full" | "incremental"; checked?: number; fullScans?: number;
 }
 export const emptyBuiltinStats = (): BuiltinIndexStats => ({
   state: "idle", files: 0, symbols: 0, occurrences: 0, parsed: 0, reused: 0,

@@ -12,6 +12,7 @@ import { DEFAULT_SEARCH_OPTIONS } from "../../../src/textSearch/searchModel";
 import { join } from "node:path";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { verifySaveOverlap } from "./builtinSaveOverlap";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -39,6 +40,7 @@ export async function run(): Promise<void> {
   const definitions = await analysis.definition(main.uri, position);
   assert.equal(definitions.length, 1); assert.equal(definitions[0].uri.toString(), vscode.Uri.joinPath(root, "api.c").toString());
   const expectedCache = builtinCacheLocation([{ uri: root.toString(), fsPath: root.fsPath }]);
+  await builtin.flush();
   assert.equal(builtin.status.cacheFile, expectedCache.cacheFile); assert.equal(builtin.status.cacheMode, "project");
   assert.equal((await vscode.workspace.fs.readFile(vscode.Uri.file(expectedCache.cacheFile!))).length > 0, true);
   const sentinel = vscode.Uri.joinPath(root, ".c-insight/index/internal.c");
@@ -121,12 +123,42 @@ export async function run(): Promise<void> {
   const edit = new vscode.WorkspaceEdit(); edit.replace(document.uri, new vscode.Range(0, 0, 0, document.lineAt(0).text.length), "int report(int value) { return value + 1; }");
   await vscode.workspace.applyEdit(edit);
   assert.equal((await analysis.definition(main.uri, position)).length, 1);
+  const fullScans = builtin.status.fullScans;
+  await document.save();
+  assert.equal((await analysis.definition(main.uri, position)).length, 1);
+  assert.equal(builtin.status.fullScans, fullScans, "Saving one source must not rediscover the workspace");
+  assert.equal(builtin.status.updateMode, "incremental"); assert.equal(builtin.status.checked, 1);
+  await verifySaveOverlap(builtin, analysis, root, document);
+  for (const name of ["saved[1].c", "saved{1}.c"]) {
+    const added = vscode.Uri.joinPath(root, name), moved = vscode.Uri.joinPath(root, `renamed-${name}`);
+    await vscode.workspace.fs.writeFile(added, Buffer.from("int incremental_created;\n"));
+    let locations: Awaited<ReturnType<AnalysisService["workspaceSymbols"]>> = [];
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      locations = await analysis.workspaceSymbols("incremental_created"); if (locations.length) break; await pause(50);
+    }
+    assert.equal(locations.length, 1, `Incremental discovery did not retain literal filename ${name}`);
+    await vscode.workspace.fs.rename(added, moved);
+    while (Date.now() < deadline) {
+      locations = await analysis.workspaceSymbols("incremental_created");
+      if (locations.length === 1 && locations[0].location.uri === moved.toString()) break;
+      await pause(50);
+    }
+    assert.equal(locations[0].location.uri, moved.toString());
+    await vscode.workspace.fs.delete(moved);
+    while (Date.now() < deadline) { locations = await analysis.workspaceSymbols("incremental_created"); if (!locations.length) break; await pause(50); }
+    assert.equal(locations.length, 0);
+  }
+  assert.equal(builtin.status.fullScans, fullScans, "Source create/delete/rename must remain incremental");
+  analysis.invalidateSourceIndex(); await analysis.workspaceSymbols("report");
+  assert.equal(builtin.status.fullScans, fullScans! + 1, "Explicit reconciliation must retain full scan capability");
+  console.log("TREE_SITTER_INCREMENTAL: save, literal filenames, create/delete/rename, cross-file queries and explicit full reconciliation passed.");
   const cancellation = new vscode.CancellationTokenSource(); cancellation.cancel();
   await assert.rejects(analysis.definition(main.uri, position, cancellation.token), /cancel/i); cancellation.dispose();
   assert.equal(manager.currentState, "stopped"); assert.equal(manager.languageClient, undefined, "No managed clangd may be created");
   assert.equal(vscode.extensions.getExtension("ms-vscode.cpptools")?.isActive ?? false, false);
   assert(analysis.requestTimingStats().byMethod["tree-sitter/textDocument/definition"]);
-  assert(builtin.status.files >= 3); assert(builtin.status.cacheSaved);
+  await builtin.flush(); assert(builtin.status.files >= 3); assert(builtin.status.cacheSaved);
   const secondRootDirectory = await mkdtemp(join(tmpdir(), "c-insight-second-root-"));
   try {
     await writeFile(join(secondRootDirectory, "extra.c"), "int extra_root_symbol;\n");

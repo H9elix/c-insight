@@ -129,6 +129,7 @@ export class AnalysisService {
   }
 
   get sourceIndexStatus() { return this.backend?.status; }
+  invalidateSourceIndex(): void { this.backend?.invalidate?.(); }
 
   async definition(
     uri: vscode.Uri,

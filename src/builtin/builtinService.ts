@@ -3,11 +3,13 @@ import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
 import { minimatch } from "minimatch";
 import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats } from "./model";
-import { builtinCacheLocation, isBuiltinCachePath } from "./cachePolicy";
+import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
+import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 
 export interface AnalysisBackend {
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
+  invalidate?(): void;
 }
 
 /** Only filesystem discovery and buffer capture run in the Extension Host. */
@@ -15,8 +17,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private worker?: Worker;
   private initialized?: Promise<void>;
   private indexing?: Promise<void>;
-  private dirty = true;
-  private revision = 0;
+  private readonly journal = new SourceChangeJournal();
+  private fullScans = 0;
   private nextId = 0;
   private disposed = false;
   private failure?: Error;
@@ -32,17 +34,31 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     const watcher = vscode.workspace.createFileSystemWatcher(BUILTIN_GLOB);
-    const invalidate = () => { this.dirty = true; this.revision++; this.invalidationEmitter.fire(); };
-    const sourceChanged = (uri: vscode.Uri) => { if (!isBuiltinCachePath(uri.path)) invalidate(); };
-    this.subscriptions.push(watcher, watcher.onDidCreate(sourceChanged), watcher.onDidChange(sourceChanged), watcher.onDidDelete(sourceChanged),
+    const sourceChanged = (uri: vscode.Uri, deleted = false) => {
+      if (uri.scheme !== "file" || isBuiltinCachePath(uri.path) || !BUILTIN_EXTENSIONS.test(uri.fsPath)) return;
+      this.journal.record({ uri: uri.toString(), path: uri.fsPath, deleted }); this.invalidationEmitter.fire();
+    };
+    const operation = (uri: vscode.Uri, deleted = false) => {
+      if (isBuiltinCacheEvent(uri.path)) return;
+      if (BUILTIN_EXTENSIONS.test(uri.fsPath)) sourceChanged(uri, deleted); else this.invalidate();
+    };
+    this.subscriptions.push(watcher, watcher.onDidCreate(uri => sourceChanged(uri)), watcher.onDidChange(uri => sourceChanged(uri)), watcher.onDidDelete(uri => sourceChanged(uri, true)),
+      vscode.workspace.onDidSaveTextDocument(document => sourceChanged(document.uri)),
+      vscode.workspace.onDidCreateFiles(event => event.files.forEach(uri => operation(uri))),
+      vscode.workspace.onDidDeleteFiles(event => event.files.forEach(uri => operation(uri, true))),
+      vscode.workspace.onDidRenameFiles(event => event.files.forEach(file => { operation(file.oldUri, true); operation(file.newUri); })),
       vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath) && !isBuiltinCachePath(event.document.uri.path)) this.invalidationEmitter.fire(); }),
-      vscode.workspace.onDidChangeWorkspaceFolders(invalidate), vscode.workspace.onDidChangeConfiguration(event => {
-        if (event.affectsConfiguration("cInsight.builtin") || event.affectsConfiguration("files.exclude")) invalidate();
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.invalidate()), vscode.workspace.onDidChangeConfiguration(event => {
+        if (event.affectsConfiguration("cInsight.builtin") || event.affectsConfiguration("files.exclude")) this.invalidate();
       }));
   }
 
-  get status(): BuiltinIndexStats { return { ...this.stats }; }
+  get status(): BuiltinIndexStats { return { ...this.stats, fullScans: this.fullScans }; }
+
+  invalidate(): void { this.journal.invalidate(); this.invalidationEmitter.fire(); }
+
+  async flush(): Promise<void> { if (this.worker && !this.disposed) { await this.indexing; await this.send("flush", {}); } }
 
   async request(method: string, params: any, token?: vscode.CancellationToken): Promise<unknown> {
     if (token?.isCancellationRequested) throw new vscode.CancellationError();
@@ -70,10 +86,10 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       this.initialized = this.initialize().catch(error => { this.initialized = undefined; throw error; });
     }
     await this.initialized;
-    while (this.dirty) {
+    while (this.journal.pending || this.indexing) {
       if (!this.indexing) {
-        const revision = this.revision;
-        this.indexing = this.synchronize().then(() => { this.dirty = this.revision !== revision; }).finally(() => { this.indexing = undefined; });
+        const batch = this.journal.take();
+        this.indexing = this.synchronize(batch).catch(error => { this.journal.retry(batch); throw error; }).finally(() => { this.indexing = undefined; });
       }
       await this.indexing;
     }
@@ -98,7 +114,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     });
     const failed = (error: Error) => {
       if (this.worker !== worker) return;
-      this.worker = undefined; this.initialized = undefined; this.dirty = true;
+      this.worker = undefined; this.initialized = undefined; this.journal.invalidate();
       this.failure = error;
       this.stats = { ...this.stats, state: "failed", detail: String(error) }; this.emitter.fire(this.status);
       for (const observer of this.pending.values()) observer.reject(error); this.pending.clear();
@@ -119,9 +135,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   private maximumFileSize(): number { return vscode.workspace.getConfiguration("cInsight.builtin").get<number>("maximumFileSize", 2) * 1024 * 1024; }
 
-  private async synchronize(): Promise<void> {
-    this.documentVersions.clear();
-    const revision = this.revision;
+  private async synchronize(batch: SourceChangeBatch): Promise<void> {
     const roots = vscode.workspace.workspaceFolders ?? [];
     const config = vscode.workspace.getConfiguration("cInsight.builtin");
     const exclude = config.get<string[]>("exclude", ["**/.git/**", "**/node_modules/**"]);
@@ -129,7 +143,21 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const location = builtinCacheLocation(roots.map(folder => ({ uri: folder.uri.toString(), fsPath: folder.uri.scheme === "file" ? folder.uri.fsPath : undefined })));
     const key = JSON.stringify({ roots: roots.map(folder => folder.uri.toString()), exclude,
       filesExclude: vscode.workspace.getConfiguration("files").get("exclude"), maximumFileSize: this.maximumFileSize(), maximumIndexSize: config.get<number>("maximumIndexSize", 256) });
-    const files = await vscode.workspace.findFiles(BUILTIN_GLOB);
+    let files: vscode.Uri[];
+    const deleted: string[] = [];
+    if (batch.full) { this.fullScans++; files = await vscode.workspace.findFiles(BUILTIN_GLOB); }
+    else {
+      files = [];
+      for (const change of batch.changes) {
+        const uri = vscode.Uri.parse(change.uri), folder = vscode.workspace.getWorkspaceFolder(uri);
+        if (!folder) { deleted.push(change.uri); continue; }
+        const relative = uri.path.slice(folder.uri.path.replace(/\/$/, "").length + 1);
+        // A literal relative pattern preserves VS Code's folder/conditional files.exclude rules.
+        const literal = relative.replace(/[?*\[\]{}]/g, character => `[${character}]`);
+        const found = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, literal), undefined, 1);
+        if (found.some(file => file.toString() === change.uri)) files.push(uri); else deleted.push(change.uri);
+      }
+    }
     // A root change during discovery must not persist a stale file list under the new root.
     const sourceFiles = files.filter(uri => {
       if (uri.scheme !== "file" || isBuiltinCachePath(uri.path)) return false;
@@ -137,11 +165,20 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       const relative = folder ? path.relative(folder.uri.fsPath, uri.fsPath).replaceAll("\\", "/") : uri.path;
       return !exclude.some(pattern => minimatch(relative, pattern, { dot: true }));
     }).map(uri => ({ uri: uri.toString(), path: uri.fsPath }));
-    if (revision !== this.revision) return;
-    await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
+    if (batch.epoch !== this.journal.currentEpoch) return;
+    try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
       legacyCacheFile: this.context.storageUri?.scheme === "file" ? vscode.Uri.joinPath(this.context.storageUri, "tree-sitter-index.json.gz").fsPath : undefined,
-      maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(), files: sourceFiles });
-    this.output.appendLine(`Tree-sitter index: ${this.stats.files} files, ${this.stats.symbols} symbols; parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
+      maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),
+      mode: batch.full ? "full" : "incremental", files: sourceFiles, deleted }); }
+    catch (error) {
+      this.documentVersions.clear();
+      if (String(error).includes("Full synchronization is required")) { this.invalidate(); return; }
+      throw error;
+    }
+    // Queries that passed ensureIndexed before this transaction may send overlays
+    // while discovery is awaiting I/O. Invalidate their versions after the sync ack.
+    this.documentVersions.clear();
+    this.output.appendLine(`Tree-sitter index (${this.stats.updateMode}): ${this.stats.files} files, ${this.stats.symbols} symbols; checked ${this.stats.checked}, parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
   }
 
   private send(method: string, params: unknown): Promise<unknown> {

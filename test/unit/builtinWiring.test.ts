@@ -42,4 +42,10 @@ describe("standalone source-index integration contracts", () => {
     assert.match(assets, /web-tree-sitter\.wasm/); assert.match(assets, /tree-sitter-cpp\.wasm/);
     assert.doesNotMatch(assets, /debug|\.node|\.tgz/);
   });
+  it("waits for an idle foreground transaction before capturing immutable snapshot entries", () => {
+    const source = readFileSync("src/builtin/indexWorker.ts", "utf8");
+    const snapshot = source.slice(source.indexOf("async function saveSnapshot("));
+    assert(snapshot.indexOf("while (foreground && current())") < snapshot.indexOf("const entries = [...disk.entries()]"));
+    assert.match(snapshot, /while \(foreground && current\(\)\)[^\n]+\n\s*if \(!current\(\)\) return;\n\s*\/\/[^\n]+\n\s*const entries/);
+  });
 });
