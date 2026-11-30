@@ -87,6 +87,65 @@ describe("Tree-sitter standalone source index", () => {
     assert(models["macros.c"].symbols.some(symbol => symbol.name === "second"));
   });
 
+  it("prioritizes direct function-like macro invocations over local variables without stealing bare variable references", () => {
+    const text = "void sink(int value);\n#define TRACE(x) sink(x)\nvoid a(void) { TRACE(1); }\nvoid b(void) { int TRACE = 0; TRACE(2); TRACE++; }\n";
+    const { index, models, query } = fixture({ "macro-shadow.c": text });
+    for (const use of [1, 3]) {
+      assert.deepEqual(query("textDocument/definition", "macro-shadow.c", "TRACE", use), [{ uri: models["macro-shadow.c"].uri, range: {
+        start: position(text, "TRACE", 0), end: { ...position(text, "TRACE", 0), character: position(text, "TRACE", 0).character + 5 },
+      } }]);
+      assert.match(query("textDocument/hover", "macro-shadow.c", "TRACE", use).contents.value, /#define TRACE\(x\)/);
+      assert.equal(query("textDocument/prepareCallHierarchy", "macro-shadow.c", "TRACE", use)[0].kind, 14);
+    }
+    const references = query("textDocument/references", "macro-shadow.c", "TRACE");
+    assert.deepEqual(references.map((entry: any) => entry.range.start), [position(text, "TRACE", 1), position(text, "TRACE", 3)]);
+    assert.equal(query("textDocument/references", "macro-shadow.c", "TRACE", 0, { context: { includeDeclaration: true } }).length, 3);
+    const macro = query("textDocument/prepareCallHierarchy", "macro-shadow.c", "TRACE")[0];
+    const callers = index.query("callHierarchy/incomingCalls", { item: macro }) as any[];
+    assert.deepEqual(callers.map(call => call.from.name), ["a", "b"]);
+    assert.deepEqual(callers.map(call => call.fromRanges[0].start), references.map((entry: any) => entry.range.start));
+    const b = query("textDocument/prepareCallHierarchy", "macro-shadow.c", "b")[0];
+    const callees = index.query("callHierarchy/outgoingCalls", { item: b }) as any[];
+    assert.deepEqual(callees.map(call => [call.to.name, call.to.kind]), [["TRACE", 14]]);
+    assert.deepEqual(query("textDocument/definition", "macro-shadow.c", "TRACE", 4)[0].range.start, position(text, "TRACE", 2));
+    assert.deepEqual(query("textDocument/references", "macro-shadow.c", "TRACE", 2).map((entry: any) => entry.range.start), [position(text, "TRACE", 4)]);
+  });
+
+  it("retains macro priority after a cross-file compact snapshot restore and leaves macro parameters lexical", () => {
+    const header = "#define TRACE(x) sink(x)\n#define EMPTY() sink(0)\n#define MANY(...) sink(__VA_ARGS__)\n#define APPLY(TRACE) TRACE(9)\n";
+    const text = '#include "macros.h"\nvoid run(int TRACE, int EMPTY, int MANY) { TRACE /* gap */ (1); EMPTY(); MANY(2); TRACE++; }\n';
+    const { index, models, query } = fixture({ "macros.h": header, "macro-user.c": text });
+    index.replace(Object.values(models).map(file => unpackFile(JSON.parse(JSON.stringify(packFile(file))))));
+    for (const name of ["TRACE", "EMPTY", "MANY"]) {
+      const definition = query("textDocument/definition", "macro-user.c", name, 1)[0];
+      assert.equal(definition.uri, models["macros.h"].uri);
+      const refs = query("textDocument/references", "macros.h", name);
+      assert.equal(refs.length, 1); assert.equal(refs[0].uri, models["macro-user.c"].uri);
+    }
+    assert.equal(query("textDocument/definition", "macro-user.c", "TRACE", 2)[0].uri, models["macro-user.c"].uri);
+    assert.deepEqual(query("textDocument/definition", "macros.h", "TRACE", 2)[0].range.start, position(header, "TRACE", 1));
+    assert.equal(query("textDocument/references", "macros.h", "TRACE", 1).length, 1, "A macro parameter keeps its replacement-text references");
+    index.remove(models["macros.h"].uri);
+    assert.equal(query("textDocument/definition", "macro-user.c", "TRACE", 1)[0].uri, models["macro-user.c"].uri, "Removing the macro invalidates cached invocation bindings");
+  });
+
+  it("recognizes function-like macro priority with C++ scopes and clears it when the definition changes", () => {
+    const text = "#define TRACE(x) sink(x)\nnamespace N { void run(int TRACE) { TRACE(1); } }\n";
+    const { index, models, query } = fixture({ "macro-shadow.cpp": text });
+    assert.equal(query("textDocument/definition", "macro-shadow.cpp", "TRACE", 2)[0].range.start.line, 0);
+    index.update(parser.parse(models["macro-shadow.cpp"].uri, text.replace("#define TRACE(x) sink(x)", "#define TRACE (sink)")));
+    assert.equal(query("textDocument/definition", "macro-shadow.cpp", "TRACE", 2)[0].range.start.line, 1,
+      "Object-like definitions must not inherit function-like invocation priority");
+  });
+
+  it("does not treat parenthesized function pointers or plain variables as macro invocations", () => {
+    const text = "#define TRACE(x) sink(x)\nvoid run(void (*TRACE)(int)) { (TRACE)(1); int value = 0; value++; }\n";
+    const { query } = fixture({ "macro-pointer.c": text });
+    assert.deepEqual(query("textDocument/definition", "macro-pointer.c", "TRACE", 2)[0].range.start, position(text, "TRACE", 1));
+    assert.equal(query("textDocument/references", "macro-pointer.c", "TRACE", 0).length, 0);
+    assert.equal(query("textDocument/references", "macro-pointer.c", "value", 0).length, 1);
+  });
+
   it("uses UTF-16 columns for Chinese and supplementary characters", () => {
     const text = "void target(void) {}\nvoid run(void) { /*中文😀*/ target(); }\n";
     const { query } = fixture({ "unicode.c": text });

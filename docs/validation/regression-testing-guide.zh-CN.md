@@ -1,6 +1,6 @@
 # C Insight 历史问题驱动测试指南
 
-本指南基于当前 `0.24.1` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `57` 条记录。
+本指南基于当前 `0.24.1` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `58` 条记录。
 
 本指南及案例库中的源码和测试链接面向 GitHub 或完整源码工作副本；从已安装扩展阅读时，请到项目仓库打开这些文件。
 
@@ -46,7 +46,7 @@
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
 | 预览定义、语义令牌与 HTML/CSS | 011–021、024、049 | `codePreview`、`previewHeader`、`previewColors`、`definitionLocation`、`previewClearGuard`、`previewOwnership`、`previewRange`；E2E 含真实原生／组合单行头部、加载状态、窄栏及受控配色回归，见[头部验证](code-preview-header.zh-CN.md)；编译宏原始定义与预览选择路径另查 049；主题、滚轮与空白双击人工检查 |
 | 结果树、导航、固定、节点投影 | 022–028、043、048 | `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`；真实导航历史 E2E |
-| 字段调用者、宏、引用分类 | 029–034、048–049 | `memberCallerScopeModel`、`memberCallerRepositoryWiring`、`macroCallerScopeModel`、`macroCallerRepositoryWiring`、`referenceModel`、`referenceExplorerWiring`；双引擎、宏仓库 E2E 与编译参数宏场景 |
+| 字段调用者、宏、引用分类 | 029–034、048–049、058 | `memberCallerScopeModel`、`memberCallerRepositoryWiring`、`macroCallerScopeModel`、`macroCallerRepositoryWiring`、`referenceModel`、`referenceExplorerWiring`；双引擎、宏仓库 E2E 与编译参数宏场景；Tree-sitter 函数式宏与同名变量优先级另查 `builtinIndex`、`builtinWorker` 和内置宿主回归 |
 | 自动刷新、资源、取消、包含层次 | 035–039、049 | `cursorRefreshModel`、`cursorSymbolEvidence`、`navigationDemand`、`requestScheduler`、`lruPromiseCache`、`includeModel`；计数、压力、按方向查询及宏证据共享验证 |
 | 会话、关系图、文档符号 | 040–042、056 | `graphSessionLifecycle`、`workspaceSession`、`callHierarchyViewState`、`documentSymbolFocusModel`、`documentSymbolSortModel`、`documentSymbolSearchWiring`、`resultTreeFollowController`；完整内存索引与浏览器筛选另查 `resultTreeModel`/`resultTreeClient`，宿主覆盖折叠符号激活、成功打开清空、焦点/锁定、排序和关闭跟随；收缩后的可见性修正另查 `combinedViewportFollow`；关闭/重开工程与切换引擎 |
 | 工程文件 | 022、024、037、042–043、056 | `projectFileModel`、`projectFileFollowModel`、`resultTreeFollowController`、`resultTreeClient`；隔离多根 `test:e2e:project-files`，检查搜索、焦点/锁定、居中定位、异步打开、标记、文件事件及可见性；组合收缩检查 `combinedViewportFollow`，详见[专项验证](project-files.zh-CN.md) |
@@ -149,6 +149,8 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 25. 收缩后的高亮可见性（CI-REG-056）：分别在文档符号和工程文件初始小视图跟随中部目标，再连续至少三轮悬停放大、上下滚动到高亮之外并移出组合。展开期间不拉回；每次缩回后若目标在可见区域外，尺寸稳定后只补一次平滑居中，不依赖点击搜索框或恢复窗口，也不能只检查首次收缩或未滚动场景。若仍可见则保持滚动。锁定、关闭跟随、窗口失焦或视图内搜索／菜单时不强制定位；滚轮、新目标／新输入及显式导航停止旧动画，减少动态效果时直接定位。检查动画中间位置、筛选词、分支展开、选择和焦点，同功能的其他显示实例不滚动，语义请求和文件扫描不增加。临时零高度恢复、原生分隔条、真实鼠标及 WSL/SSH 另作现场检查。
 
 26. 搜索与替换：输入、移动光标及编辑不自动扫描；Enter／按钮显式查询，单击预览、双击／Enter 导航。组合呈现共享查询与勾选，展开和滚动独立。文件筛选及搜索详情默认折叠，同会话各呈现独立记忆，重载恢复默认；隐藏的有效条件有摘要，错误／过期／部分结果不折叠。复选框随替换区域显示，收起保留勾选，展开后明确提示列表外勾选。默认只显示前 200 个匹配，不截断后台或替换范围；仅上方按钮打开只读大窗口，同轮复用、不同轮并存，完成／取消后固定。源变化后拒绝错误定位；旧窗口可见不维持新查询扫描，隐藏全部本轮呈现会取消。原生规则覆盖 Unicode／正则／跨行／忽略／编码／软链接，`search.maxResults: null` 不附加旧搜索上限；缺失原生程序明确报错。差异预览、信任／只读、内容／版本冲突、未保存编辑与跨文件撤销继续检查。实际原生界面对照与人工重点见[专项验证](text-search.zh-CN.md)。
+
+27. 函数式宏优先级（CI-REG-058）：在 Tree-sitter 模式下，定义 `TRACE(x)`，两个函数分别直接调用，其中一个函数有同名局部变量。定义跳转、预览、引用、调用者和被调用者均保持宏身份；变量声明和 `TRACE++` 仍属于变量，`(TRACE)(...)` 不被当作直接宏调用。覆盖跨文件宏、无参数/可变参数宏、宏参数同名、C++、未保存内容、暖快照及移除宏定义后重新绑定。真实鼠标自动刷新与目标 Remote 环境另验。
 
 预览自身历史、C Insight 导航历史和 VS Code 原生后退/前进是不同系统，必须说明操作的是哪一套。隐藏 C Insight 窗口不要求 clangd 的后台索引完全停止；源码编辑也仍可能触发文档符号重绘、预览局部更新及语言引擎自身同步，不得把它们都当成光标语义查询泄漏。
 

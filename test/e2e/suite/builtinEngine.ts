@@ -93,6 +93,29 @@ export async function run(): Promise<void> {
   assert.equal(macroCalls.macroScope?.name, "ALIAS");
   assert.equal(macroCalls.calls.length, 1); assert.equal(macroCalls.calls[0].from.name, "indirect");
   assert.equal(macroCalls.calls[0].fromRanges[0].start.line, 3);
+  const shadow = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "macro-shadow.c"));
+  const macroPosition = new vscode.Position(1, shadow.lineAt(1).text.indexOf("TRACE"));
+  const secondCall = new vscode.Position(3, shadow.lineAt(3).text.indexOf("TRACE(2)"));
+  const variableUse = new vscode.Position(3, shadow.lineAt(3).text.indexOf("TRACE++"));
+  const variableDefinition = new vscode.Position(3, shadow.lineAt(3).text.indexOf("TRACE"));
+  const shadowDefinitions = await analysis.definition(shadow.uri, secondCall);
+  assert.equal(shadowDefinitions.length, 1); assert(shadowDefinitions[0].range.start.isEqual(macroPosition));
+  assert.match((await analysis.hover(shadow.uri, secondCall))!, /#define TRACE\(x\)/);
+  const shadowReferences = await analysis.references(shadow.uri, macroPosition, false);
+  assert.deepEqual(shadowReferences.map(reference => reference.range.start.line), [2, 3]);
+  const shadowRoots = await callRepository.prepare(shadow.uri, secondCall, undefined, { macroCallers: true });
+  const shadowCallers = await callRepository.incomingResult(shadowRoots[0]);
+  assert.equal(shadowCallers.macroScope?.name, "TRACE");
+  assert.deepEqual(shadowCallers.calls.map(call => call.from.name).sort(), ["first", "second"]);
+  const rootAtDefinition = await callRepository.prepare(shadow.uri, macroPosition, undefined, { macroCallers: true });
+  assert.equal((await callRepository.incomingResult(rootAtDefinition[0])).calls.length, 2);
+  const secondRoot = await analysis.prepareCallHierarchy(shadow.uri, new vscode.Position(3, shadow.lineAt(3).text.indexOf("second")));
+  assert.deepEqual((await analysis.outgoingCalls(secondRoot[0])).map(call => [call.to.name, call.to.kind]), [["TRACE", 14]]);
+  assert((await analysis.definition(shadow.uri, variableUse))[0].range.start.isEqual(variableDefinition));
+  assert.equal((await analysis.references(shadow.uri, variableDefinition, false)).length, 1);
+  await views.preview.showLocation(shadowDefinitions[0], "definition", "TRACE");
+  assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
+  console.log("TREE_SITTER_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));
   const edit = new vscode.WorkspaceEdit(); edit.replace(document.uri, new vscode.Range(0, 0, 0, document.lineAt(0).text.length), "int report(int value) { return value + 1; }");
@@ -104,13 +127,13 @@ export async function run(): Promise<void> {
   assert.equal(vscode.extensions.getExtension("ms-vscode.cpptools")?.isActive ?? false, false);
   assert(analysis.requestTimingStats().byMethod["tree-sitter/textDocument/definition"]);
   assert(builtin.status.files >= 3); assert(builtin.status.cacheSaved);
-  const secondRoot = await mkdtemp(join(tmpdir(), "c-insight-second-root-"));
+  const secondRootDirectory = await mkdtemp(join(tmpdir(), "c-insight-second-root-"));
   try {
-    await writeFile(join(secondRoot, "extra.c"), "int extra_root_symbol;\n");
+    await writeFile(join(secondRootDirectory, "extra.c"), "int extra_root_symbol;\n");
     let added = false;
     const adding = vscode.workspace.onDidChangeWorkspaceFolders(() => { added = true; });
     try {
-      assert(vscode.workspace.updateWorkspaceFolders(1, 0, { uri: vscode.Uri.file(secondRoot) }));
+      assert(vscode.workspace.updateWorkspaceFolders(1, 0, { uri: vscode.Uri.file(secondRootDirectory) }));
       await waitFor(() => added, "Workspace folder addition event did not arrive");
     } finally { adding.dispose(); }
     await waitFor(() => vscode.workspace.workspaceFolders?.length === 2, "Second workspace folder was not added");
@@ -127,7 +150,7 @@ export async function run(): Promise<void> {
     await waitFor(() => vscode.workspace.workspaceFolders?.length === 1, "Second workspace folder was not removed");
     assert.equal((await analysis.workspaceSymbols("extra_root_symbol")).length, 0);
     assert.equal(builtin.status.cacheFile, expectedCache.cacheFile);
-  } finally { await rm(secondRoot, { recursive: true, force: true }); }
+  } finally { await rm(secondRootDirectory, { recursive: true, force: true }); }
   await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
   console.log("TREE_SITTER: real Extension Host, bundled WASM, lazy startup, standalone queries, call-site ranges, project-local snapshots, root changes, cache discovery/watch/search exclusions, dirty buffers, cancellation and external-engine isolation passed.");
 }

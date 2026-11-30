@@ -77,6 +77,17 @@ export class BuiltinIndex {
     return definitions.length ? definitions : [symbol];
   }
 
+  private functionLikeMacros(name: string): IndexedSymbol[] {
+    return (this.names.get(name) ?? []).filter(symbol => {
+      if (symbol.kind !== 14) return false;
+      const file = this.files.get(symbol.uri); if (!file) return false;
+      let scopes = this.scopeMaps.get(file);
+      if (!scopes) { scopes = new Map(file.scopes.map(scope => [scope.id, scope])); this.scopeMaps.set(file, scopes); }
+      // Function-like macro scopes are already preserved by the parser and snapshot codec.
+      return scopes.has(`macro:${symbol.start}`);
+    });
+  }
+
   private lexical(file: IndexedFile, occurrence: IndexedOccurrence): IndexedSymbol[] {
     const candidates = this.names.get(occurrence.name) ?? [];
     const ancestors: string[] = [];
@@ -121,7 +132,11 @@ export class BuiltinIndex {
     const key = `${file.uri}:${occurrence.start}`;
     const cached = this.resolutions.get(key); if (cached) return cached;
     let result: IndexedSymbol[];
-    if (occurrence.member) {
+    // A direct MACRO(...) invocation takes precedence over ordinary lexical variables.
+    // Bare names, parenthesized callees and opaque macro-parameter text keep lexical binding.
+    const macros = occurrence.call && !occurrence.member && !occurrence.qualifier ? this.functionLikeMacros(occurrence.name) : [];
+    if (macros.length) result = macros;
+    else if (occurrence.member) {
       const [base, ...fields] = occurrence.member;
       let owners = this.lexical(file, { ...occurrence, name: base, member: undefined, qualifier: undefined });
       if (base === "this") {

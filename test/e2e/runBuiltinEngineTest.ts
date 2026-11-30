@@ -23,6 +23,7 @@ async function main(): Promise<void> {
       "main.c": '#include "api.h"\nint main(void) { report(1); report(2); return 0; }\n',
       "excluded.c": "int hidden_from_index;\n",
       "macros.c": "void target(void) {}\n#define ALIAS target\nvoid direct(void) { target(); }\nvoid indirect(void) { ALIAS(); }\n",
+      "macro-shadow.c": "void sink(int value);\n#define TRACE(x) sink(x)\nvoid first(void) { TRACE(1); }\nvoid second(void) { int TRACE = 0; TRACE(2); TRACE++; }\n",
     })) await writeFile(path.join(temporary, name), text);
     await runTests({ version: process.env.C_INSIGHT_VSCODE_TEST_VERSION ?? "1.130.0", vscodeExecutablePath: process.env.C_INSIGHT_VSCODE_EXECUTABLE_PATH || undefined,
       extensionDevelopmentPath: project, extensionTestsPath: path.join(__dirname, "suite/builtinEngine.js"), launchArgs: [...isolatedTestLaunchArgs(workspace), "--disable-workspace-trust"] });

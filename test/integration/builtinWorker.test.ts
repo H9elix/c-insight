@@ -78,6 +78,28 @@ describe("bundled Tree-sitter worker and persistent index", () => {
     } finally { await connection.stop(); }
   });
 
+  it("keeps function-like macro priority in cold, warm and dirty-buffer worker queries", async () => {
+    const source = path.join(temporary, "macro-shadow.c"), uri = pathToFileURL(source).href, cacheFile = path.join(temporary, "macro-shadow.gz");
+    const text = "#define TRACE(x) sink(x)\nvoid a(void) { TRACE(1); }\nvoid b(void) { int TRACE = 0; TRACE(2); TRACE++; }\n";
+    await writeFile(source, text);
+    const sync = { key: "macro-shadow", files: [{ uri, path: source }], maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    const invocation = { line: 2, character: text.split("\n")[2].indexOf("TRACE(2)") };
+    for (const warm of [false, true]) {
+      const connection = client();
+      const query = (method: string, position = invocation, documents: any[] = []) => connection.send("query", {
+        method, params: { textDocument: { uri }, position, context: { includeDeclaration: false } }, documents, openUris: [uri], maximumFileSize: 1024,
+      });
+      try {
+        assert.equal((await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes })).stats.cacheLoaded, warm);
+        const indexed = await connection.send("sync", sync); assert.equal(indexed.stats.reused, warm ? 1 : 0);
+        assert.equal((await query("textDocument/definition")).result[0].range.start.line, 0);
+        assert.equal((await query("textDocument/references", { line: 0, character: 8 })).result.length, 2);
+        const dirty = text.replace("TRACE(2)", "TRACE(3)");
+        assert.equal((await query("textDocument/definition", invocation, [{ uri, text: dirty }])).result[0].range.start.line, 0);
+      } finally { await connection.stop(); }
+    }
+  });
+
   it("rebuilds a damaged snapshot and explicitly reports excluded-size, non-UTF8 and budget skips", async () => {
     const source = path.join(temporary, "budget.c"), invalid = path.join(temporary, "invalid.c"), cacheFile = path.join(temporary, "damaged.gz");
     await writeFile(cacheFile, "not a snapshot"); await writeFile(source, "int candidate;\n"); await writeFile(invalid, Buffer.from([0xff, 0xfe, 0x80]));
