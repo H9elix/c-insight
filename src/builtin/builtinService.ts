@@ -5,6 +5,7 @@ import { minimatch } from "minimatch";
 import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats } from "./model";
 import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
 import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
+import type { SourceEncodingPolicy } from "./sourceEncoding";
 
 export interface AnalysisBackend {
   readonly status?: BuiltinIndexStats;
@@ -50,7 +51,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath) && !isBuiltinCachePath(event.document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.invalidate()), vscode.workspace.onDidChangeConfiguration(event => {
-        if (event.affectsConfiguration("cInsight.builtin") || event.affectsConfiguration("files.exclude")) this.invalidate();
+        if (["cInsight.builtin", "files.exclude", "files.encoding", "files.autoGuessEncoding", "files.candidateGuessEncodings"].some(section => event.affectsConfiguration(section))) this.invalidate();
       }));
   }
 
@@ -164,7 +165,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       const folder = vscode.workspace.getWorkspaceFolder(uri);
       const relative = folder ? path.relative(folder.uri.fsPath, uri.fsPath).replaceAll("\\", "/") : uri.path;
       return !exclude.some(pattern => minimatch(relative, pattern, { dot: true }));
-    }).map(uri => ({ uri: uri.toString(), path: uri.fsPath }));
+    }).map(uri => {
+      const filesConfig = vscode.workspace.getConfiguration("files", uri);
+      const encodingPolicy: SourceEncodingPolicy = { encoding: filesConfig.get<string>("encoding", "utf8"), autoGuessEncoding: filesConfig.get<boolean>("autoGuessEncoding", false),
+        candidateGuessEncodings: filesConfig.get<string[]>("candidateGuessEncodings", []) };
+      return { uri: uri.toString(), path: uri.fsPath, encodingPolicy };
+    });
     if (batch.epoch !== this.journal.currentEpoch) return;
     try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
       legacyCacheFile: this.context.storageUri?.scheme === "file" ? vscode.Uri.joinPath(this.context.storageUri, "tree-sitter-index.json.gz").fsPath : undefined,

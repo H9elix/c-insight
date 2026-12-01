@@ -135,6 +135,7 @@
     "@eslint-community/regexpp": "4.12.2",
     "@vscode/codicons": "^0.0.46-24",
     "@vscode/ripgrep-universal": "1.18.0",
+    "chardet": "2.1.1",
     "iconv-lite": "0.7.3",
     "ignore": "7.0.14",
     "minimatch": "11.0.5",

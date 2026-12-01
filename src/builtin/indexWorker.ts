@@ -4,18 +4,20 @@ import { createHash } from "node:crypto";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
-import { BUILTIN_SCHEMA, emptyBuiltinStats, type IndexedFile } from "./model";
+import { BUILTIN_SCHEMA, emptyBuiltinStats, type IndexedFile, type BuiltinSkipReason } from "./model";
+import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
 import { SnapshotCache } from "./snapshotCache";
 import { SnapshotScheduler } from "./snapshotScheduler";
 import type { BuiltinCacheLocation } from "./cachePolicy";
 
-interface SourceFile { uri: string; path: string }
-interface DiskEntry { mtime: number; ctime: number; size: number; modelBytes: number; model: IndexedFile }
+interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy }
+interface DiskEntry { mtime: number; ctime: number; size: number; modelBytes: number; model: IndexedFile; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
 interface WorkerMessage { id: number; method: string; params: any }
 interface SnapshotJob { cache: SnapshotCache; key: string; maximumBytes: number; revision: number; changed: boolean }
 const parser = new BuiltinParser(), index = new BuiltinIndex();
 let disk = new Map<string, DiskEntry>(), candidates = new Map<string, SourceFile>();
-const skipped = new Map<string, "budget" | "source">();
+const skipped = new Map<string, BuiltinSkipReason>();
+let encodings: Record<string, number> = {}, encodingFallbacks = 0, guessedFiles = 0;
 let diskBytes = 0, revision = 0, persistedRevision = -1, foreground = 0;
 let stats = emptyBuiltinStats();
 let cache = new SnapshotCache({}), cacheIdentity = "", initialized = false;
@@ -77,7 +79,7 @@ async function synchronize(params: any): Promise<unknown> {
   publishPersistence();
   for (const uri of overlays) restoreOverlay(uri);
   let changed = key !== params.key;
-  if (changed) { disk.clear(); candidates.clear(); skipped.clear(); diskBytes = 0; index.replace([]); }
+  if (changed) { disk.clear(); candidates.clear(); skipped.clear(); diskBytes = 0; resetEncodingStats(); index.replace([]); }
   const beforeBytes = diskBytes;
   if (full) {
     candidates = new Map((params.files as SourceFile[]).map(file => [file.uri, file]));
@@ -101,8 +103,10 @@ async function synchronize(params: any): Promise<unknown> {
   }
   key = params.key;
   stats.reused = Math.max(0, disk.size - stats.parsed); stats.skipped = skipped.size;
+  stats.skipReasons = {};
+  for (const reason of skipped.values()) stats.skipReasons[reason] = (stats.skipReasons[reason] ?? 0) + 1;
   if ([...skipped.values()].includes("budget")) stats.detail = "Index size budget reached; increase cInsight.builtin.maximumIndexSize to include more files.";
-  else if (skipped.size) stats.detail = "Some files exceed the source limit or could not be read or parsed as supported UTF-8 source files.";
+  else if (skipped.size) stats.detail = "Some source files were skipped; check skip reasons and files.encoding / files.autoGuessEncoding.";
   refreshStats();
   if (changed) revision++;
   if (cache.location.cacheFile && (changed || !cache.status.cacheSaved || cache.needsMigration)) {
@@ -114,25 +118,29 @@ async function synchronize(params: any): Promise<unknown> {
 async function updateFile(file: SourceFile, maximumFileSize: number, notified = false): Promise<boolean> {
   stats.checked = (stats.checked ?? 0) + 1;
   const previous = disk.get(file.uri);
+  const policy = encodingFingerprint(file.encodingPolicy);
+  let stage: BuiltinSkipReason = "read";
   try {
     const info = await stat(file.path);
-    if (!info.isFile() || info.size > maximumFileSize) { skipped.set(file.uri, "source"); return removeDisk(file.uri); }
+    if (!info.isFile() || info.size > maximumFileSize) { skipped.set(file.uri, info.isFile() ? "size" : "read"); return removeDisk(file.uri); }
     const sameMetadata = previous && previous.mtime === info.mtimeMs && previous.ctime === info.ctimeMs && previous.size === info.size;
-    if (sameMetadata && !notified) { skipped.delete(file.uri); return false; }
+    if (sameMetadata && previous.encodingPolicy === policy && !notified) { skipped.delete(file.uri); return false; }
     const buffer = await readFile(file.path);
-    if (buffer.includes(0)) { skipped.set(file.uri, "source"); return removeDisk(file.uri); }
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+    const decoded = decodeSource(buffer, file.encodingPolicy), { text } = decoded;
     const same = previous?.model.hash === createHash("sha256").update(text).digest("hex");
-    if (same && sameMetadata) { skipped.delete(file.uri); return false; }
+    if (same && sameMetadata && previous.encodingPolicy === policy) { skipped.delete(file.uri); return false; }
+    stage = "parse";
     const model = same ? previous.model : unpackFile(packFile(parser.parse(file.uri, text)));
     const modelBytes = same ? previous.modelBytes : Buffer.byteLength(JSON.stringify(packFile(model)));
     if (diskBytes - (previous?.modelBytes ?? 0) + modelBytes > maximumBytes) { skipped.set(file.uri, "budget"); return removeDisk(file.uri); }
     diskBytes += modelBytes - (previous?.modelBytes ?? 0);
-    disk.set(file.uri, { mtime: info.mtimeMs, ctime: info.ctimeMs, size: info.size, modelBytes, model }); skipped.delete(file.uri);
+    if (previous) countEncoding(previous, -1);
+    const entry: DiskEntry = { mtime: info.mtimeMs, ctime: info.ctimeMs, size: info.size, modelBytes, model, encodingPolicy: policy, encoding: decoded.encoding, origin: decoded.origin, fallback: decoded.fallback };
+    disk.set(file.uri, entry); countEncoding(entry, 1); skipped.delete(file.uri);
     if (!same) { index.update(model); stats.parsed++; }
     return true;
   } catch (error) {
-    skipped.set(file.uri, "source");
+    skipped.set(file.uri, error instanceof SourceDecodingError ? error.reason : stage);
     if (skipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${String(error)}` });
     return removeDisk(file.uri);
   }
@@ -140,14 +148,22 @@ async function updateFile(file: SourceFile, maximumFileSize: number, notified = 
 
 function removeDisk(uri: string): boolean {
   const entry = disk.get(uri); if (!entry) return false;
+  countEncoding(entry, -1);
   diskBytes -= entry.modelBytes; disk.delete(uri); index.remove(uri); return true;
 }
+function countEncoding(entry: DiskEntry, delta: number): void {
+  const count = (encodings[entry.encoding] ?? 0) + delta;
+  if (count) encodings[entry.encoding] = count; else delete encodings[entry.encoding];
+  if (entry.fallback) encodingFallbacks += delta;
+  if (entry.origin === "guess") guessedFiles += delta;
+}
+function resetEncodingStats(): void { encodings = {}; encodingFallbacks = 0; guessedFiles = 0; }
 function restoreOverlay(uri: string): void {
   const saved = disk.get(uri)?.model;
   if (saved) index.update(saved); else index.remove(uri);
   overlays.delete(uri); overlayBytes -= overlaySizes.get(uri) ?? 0; overlaySizes.delete(uri);
 }
-function refreshStats(): void { Object.assign(stats, index.statistics, { state: "ready" }); }
+function refreshStats(): void { Object.assign(stats, index.statistics, { state: "ready", encodings: { ...encodings }, encodingFallbacks, guessedFiles }); }
 function publishPersistence(): void {
   const persistence = writer.state;
   Object.assign(stats, cache.status, { persistence, cacheSaved: persistence === "idle" && persistedRevision === revision && cache.status.cacheSaved });
@@ -183,6 +199,7 @@ async function configureCache(params: BuiltinCacheLocation & { legacyCacheFile?:
   if (identity === cacheIdentity) return;
   writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params, params.legacyCacheFile);
   disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayBytes = 0; diskBytes = 0;
+  resetEncodingStats();
   key = ""; stats.cacheLoaded = false; index.replace([]); revision++; persistedRevision = -1;
   const saved = await cache.load(maximumBytes, params.key);
   if (saved) {
@@ -192,6 +209,7 @@ async function configureCache(params: BuiltinCacheLocation & { legacyCacheFile?:
         return [uri, { ...entry, model, modelBytes }] as const;
       });
       disk = new Map(decoded); diskBytes = decoded.reduce((bytes, [, entry]) => bytes + entry.modelBytes, 0);
+      for (const [, entry] of decoded) countEncoding(entry, 1);
       key = saved.key; stats.cacheLoaded = true; index.replace(decoded.map(([, entry]) => entry.model));
       if (cache.status.cacheSaved) persistedRevision = revision;
     } catch { disk.clear(); diskBytes = 0; /* Invalid models are rebuilt from source. */ }

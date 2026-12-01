@@ -77,6 +77,8 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 选择 `"cInsight.engine": "tree-sitter"` 并重新加载窗口，可直接浏览源码而不安装其他工具。内置索引支持基础 C/C++ 定义、声明、符号、引用与调用关系，首次查询时在工作线程建立索引，默认缓存到工程的 `.c-insight/index/`；多根工作区集中存入第一个目录。工程不可写时仅使用内存，不向其他位置保存。它保留条件编译分支，不执行完整宏展开、重载或模板语义分析；代码预览使用词法着色，不请求外部语义令牌，类型层次暂不支持。配置、旧缓存迁移、清理和准确性说明见 [Tree-sitter 内置源码索引](tree-sitter.zh-CN.md)。
 
+磁盘源码沿用资源级 `files.encoding`，启用 `files.autoGuessEncoding` 后按 `files.candidateGuessEncodings` 尝试识别，支持 UTF-8、GBK、GB18030、UTF-16 等，不要求先打开头文件。BOM 和 UTF-16 特征优先，猜测不确定时回退配置编码；已知 GBK 工程可设置 `"files.encoding": "gbk"` 并关闭自动猜测。编码设置变化会在下次查询核对已有模型，工程诊断提供编码分布、猜测/回退数量和分类跳过原因。解码不修改源码文件，具体规则及混合编码示例见内置索引指南。
+
 内置索引中，已识别的函数式宏以 `MACRO(...)` 直接调用时优先于同名局部变量；变量声明、普通读写及 `(MACRO)(...)` 形式的函数指针调用仍按变量作用域关联。该规则保持宏自身身份，不执行宏展开或条件分支求值。
 
 保存源码后按文件增量更新内存索引，查询不等待完整缓存落盘；工程诊断区分待保存、保存中与已保存，并显示更新方式及检查文件数。首次加载、工作区/配置变化和显式“C Insight：刷新”仍完整核对，详细触发及后台保存规则见[扫描与缓存](tree-sitter.zh-CN.md#4-扫描与缓存)。
@@ -1435,7 +1437,7 @@ C Insight 有两类查询。
 | 配置 | 类型 | 默认值 | 可用值/范围 | 含义 |
 | --- | --- | --- | --- | --- |
 | `cInsight.engine` | string | `"clangd"` | `"clangd"`、`"microsoft"`、`"tree-sitter"` | 选择分析后端；修改后必须 Reload Window |
-| `cInsight.builtin.maximumFileSize` | integer | `2` | 1–16 | 内置索引的单个 UTF-8 文件或缓冲区上限，单位 MiB |
+| `cInsight.builtin.maximumFileSize` | integer | `2` | 1–16 | 内置索引单个磁盘文件字节数或缓冲区 UTF-8 大小上限，单位 MiB |
 | `cInsight.builtin.maximumIndexSize` | integer | `256` | 16–1024 | 内置索引序列化磁盘模型预算，单位 MiB；不是内存上限，跳过数量见工程诊断 |
 | `cInsight.builtin.exclude` | array | `["**/.git/**","**/node_modules/**"]` | glob 字符串数组 | 在 files.exclude 之外排除内置索引扫描文件，按各工作区根解释；下次查询生效 |
 | `cInsight.microsoft.callersMode` | string | `"references"` | `"references"`、`"native"`、`"disabled"` | Microsoft 模式的调用者（Callers）展开实现：引用（References）近似回退、cpptools 原生传入调用（Incoming Calls）或禁用；不影响 clangd |

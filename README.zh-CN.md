@@ -107,7 +107,7 @@ VS Code 本身已经支持移动、归组和手动调整视图尺寸。组合视
 | --- | --- | --- |
 | 托管 clangd | 默认引擎，使用完整的 C Insight 协议路径 | 推荐；完整调用层次建议使用 clangd 20 或更高版本 |
 | Microsoft C/C++ language service (cpptools) | 通过 `cInsight.engine` 明确选择后启用 | 适合已经依赖 cpptools 的工程；性能和可用证据可能与 clangd 不同 |
-| Tree-sitter 内置源码索引 | 设置 `cInsight.engine` 为 `tree-sitter`，使用随包提供的 C/C++ 语法模块，缓存集中存入工程的 `.c-insight/index/` | 无需编译器或编译数据库；关系可能有歧义，并包含未生效的条件分支，详见[使用说明](docs/user/tree-sitter.zh-CN.md) |
+| Tree-sitter 内置源码索引 | 设置 `cInsight.engine` 为 `tree-sitter`，使用随包提供的 C/C++ 语法模块，缓存集中存入工程的 `.c-insight/index/`；沿用 VS Code 编码设置，支持 UTF-8、GBK 等混合源码 | 无需编译器或编译数据库；关系可能有歧义，并包含未生效的条件分支，详见[使用说明](docs/user/tree-sitter.zh-CN.md) |
 
 修改 `cInsight.engine` 后需要执行 **开发人员：重新加载窗口**。C Insight 会在更改工作区范围配置前报告已知的活动语义提供程序冲突。
 

@@ -59,6 +59,8 @@ describe("project-local snapshot persistence and legacy migration", () => {
     await cache.save(true, "fixture", maximum, stream());
     assert.equal(await readFile(join(location.projectRoot!, ".c-insight/index/.gitignore"), "utf8"), "custom\n");
     assert.equal(await new SnapshotCache(location).load(maximum, "different-workspace"), undefined);
+    await writeFile(location.cacheFile!, gzipSync(JSON.stringify({ schema: "c-insight-tree-sitter-v3-c0.24.1-cpp0.23.4", key: "fixture", files: [] })));
+    assert.equal(await new SnapshotCache(location).load(maximum, "fixture"), undefined, "Snapshots without encoding metadata require rebuilding");
   });
   it("falls back to memory for an unwritable directory without touching private storage", async () => {
     // A regular file in place of the directory fails consistently even under privileged test users.

@@ -21,12 +21,15 @@ try {
   const source = file => Array.from({length: 8}, (_, fn) => `int f_${file}_${fn}(int value) { int local = value + ${fn}; for (int i=0; i<4; i++) local += i; return local; }`).join("\n") + "\n";
   for (const baseline of values.baseline ? [true, false] : [false]) {
     for (let i = 0; i < files.length; i++) await writeFile(files[i].path, source(i));
-    let worker;
+    let worker, baselineIncremental = false;
     if (baseline) {
       const result = await build({entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, write: false, platform: "node", format: "cjs", logLevel: "silent",
         alias: {"web-tree-sitter": resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs")}, plugins: [{name: "baseline-source", setup(builder) {
-          builder.onLoad({filter: /[\\/]src[\\/]builtin[\\/].*\.ts$/}, args => ({loader: "ts",
-            contents: execFileSync("git", ["show", `${values.baseline}:${relative(process.cwd(), args.path).replaceAll("\\", "/")}`], {encoding: "utf8"})}));
+          builder.onLoad({filter: /[\\/]src[\\/]builtin[\\/].*\.ts$/}, args => {
+            const contents = execFileSync("git", ["show", `${values.baseline}:${relative(process.cwd(), args.path).replaceAll("\\", "/")}`], {encoding: "utf8"});
+            if (args.path.endsWith("indexWorker.ts")) baselineIncremental = contents.includes('params.mode !== "incremental"');
+            return {loader: "ts", contents};
+          });
         }}]});
       worker = new Worker(result.outputFiles[0].text, {eval: true});
     } else worker = new Worker(resolve("dist/builtinIndexWorker.js"));
@@ -49,7 +52,8 @@ try {
     for (const pass of ["cold", "single-file-save", "single-file-save-again"]) {
       if (pass !== "cold") await writeFile(files[0].path, (await readFile(files[0].path, "utf8")) + `/* ${pass} */\n`);
       const started = performance.now();
-      const {stats} = await send("sync", {...sync, files: baseline || pass === "cold" ? files : [files[0]], mode: baseline || pass === "cold" ? "full" : "incremental"});
+      const full = pass === "cold" || baseline && !baselineIncremental;
+      const {stats} = await send("sync", {...sync, files: full ? files : [files[0]], mode: full ? "full" : "incremental"});
       const foregroundMs = performance.now() - started, queryStarted = performance.now();
       const queried = await send("query", {method: "workspace/symbol", params: {query: "f_0_0"}, documents: [], openUris: [], maximumFileSize: sync.maximumFileSize});
       assert.equal(stats.files, count); assert.equal(stats.skipped, 0); assert.equal(queried.result.length, 1);
@@ -57,7 +61,7 @@ try {
       console.log(JSON.stringify({engine: baseline ? values.baseline : "working-tree", pass, files: stats.files, symbols: stats.symbols, occurrences: stats.occurrences,
         checked: stats.checked, parsed: stats.parsed, reused: stats.reused, foregroundMs: Math.round(foregroundMs), queryMs: Math.round(performance.now() - queryStarted), persistence: stats.persistence}));
     }
-    if (!baseline) await send("flush", {});
+    if (!baseline || baselineIncremental) await send("flush", {});
     const saved = JSON.parse(gunzipSync(await readFile(cacheFile)).toString());
     assert.equal(saved.files.length, count);
     assert.equal(saved.files.find(([uri]) => uri === files[0].uri)[1].model.hash, createHash("sha256").update(await readFile(files[0].path)).digest("hex"));

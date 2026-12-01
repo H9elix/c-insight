@@ -235,6 +235,8 @@ export function renderProjectDiagnosticsText(
   if (report.sourceIndex) lines.push(`Source index: ${report.sourceIndex.files} files, ${report.sourceIndex.symbols} symbols, ${report.sourceIndex.occurrences} occurrences; parsed ${report.sourceIndex.parsed}, reused ${report.sourceIndex.reused}, skipped ${report.sourceIndex.skipped}; ${report.sourceIndex.parseErrorFiles} files with syntax recovery.`);
   if (report.sourceIndex?.cacheMode) lines.push(`Source index storage: ${report.sourceIndex.cacheMode}${report.sourceIndex.cacheFile ? ` (${report.sourceIndex.cacheFile})` : ""}`);
   if (report.sourceIndex?.updateMode) lines.push(`Source index update: ${report.sourceIndex.updateMode}; checked ${report.sourceIndex.checked ?? 0}; persistence ${report.sourceIndex.persistence ?? "idle"}`);
+  if (report.sourceIndex?.encodings) lines.push(`Source encodings: ${Object.entries(report.sourceIndex.encodings).map(([encoding, count]) => `${encoding}=${count}`).join(", ")}; guessed ${report.sourceIndex.guessedFiles ?? 0}; configured fallback ${report.sourceIndex.encodingFallbacks ?? 0}`);
+  if (report.sourceIndex?.skipReasons) lines.push(`Source index skips: ${Object.entries(report.sourceIndex.skipReasons).map(([reason, count]) => `${reason}=${count}`).join(", ") || "none"}`);
   if (report.sourceIndex?.cacheWarning) lines.push(`Source index cache warning: ${report.sourceIndex.cacheWarning}`);
   if (report.microsoftProvider) {
     lines.push(

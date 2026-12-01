@@ -25,11 +25,14 @@ export interface BuiltinIndexStats {
   cacheMode?: "project" | "memory"; cacheFile?: string; cacheWarning?: string; cacheMigrated?: boolean;
   persistence?: "idle" | "pending" | "saving";
   updateMode?: "full" | "incremental"; checked?: number; fullScans?: number;
+  encodings?: Record<string, number>; encodingFallbacks?: number; guessedFiles?: number;
+  skipReasons?: Partial<Record<BuiltinSkipReason, number>>;
 }
+export type BuiltinSkipReason = "encoding" | "binary" | "size" | "read" | "budget" | "parse";
 export const emptyBuiltinStats = (): BuiltinIndexStats => ({
   state: "idle", files: 0, symbols: 0, occurrences: 0, parsed: 0, reused: 0,
   skipped: 0, parseErrorFiles: 0, cacheLoaded: false, cacheSaved: false,
 });
 export const BUILTIN_EXTENSIONS = /\.(?:c|h|cc|cpp|cxx|hpp|hh|hxx|inl|inc)$/i;
 export const BUILTIN_GLOB = "**/*.{c,h,cc,cpp,cxx,hpp,hh,hxx,inl,inc,C,H,CPP,HPP}";
-export const BUILTIN_SCHEMA = "c-insight-tree-sitter-v3-c0.24.1-cpp0.23.4";
+export const BUILTIN_SCHEMA = "c-insight-tree-sitter-v4-encoding-c0.24.1-cpp0.23.4";

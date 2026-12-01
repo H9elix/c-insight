@@ -10,9 +10,11 @@ import { builtinCacheLocation } from "../../../src/builtin/cachePolicy";
 import { WorkspaceTextSearch, DEFAULT_SEARCH_BUDGET, type SearchRequest, type SearchFile } from "../../../src/textSearch/workspaceSearch";
 import { DEFAULT_SEARCH_OPTIONS } from "../../../src/textSearch/searchModel";
 import { join } from "node:path";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import iconv from "iconv-lite";
 import { tmpdir } from "node:os";
 import { verifySaveOverlap } from "./builtinSaveOverlap";
+import { verifyEncoding } from "./builtinEncoding";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -118,6 +120,7 @@ export async function run(): Promise<void> {
   await views.preview.showLocation(shadowDefinitions[0], "definition", "TRACE");
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("TREE_SITTER_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
+  await verifyEncoding(builtin, analysis, root);
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));
   const edit = new vscode.WorkspaceEdit(); edit.replace(document.uri, new vscode.Range(0, 0, 0, document.lineAt(0).text.length), "int report(int value) { return value + 1; }");
@@ -161,7 +164,9 @@ export async function run(): Promise<void> {
   await builtin.flush(); assert(builtin.status.files >= 3); assert(builtin.status.cacheSaved);
   const secondRootDirectory = await mkdtemp(join(tmpdir(), "c-insight-second-root-"));
   try {
-    await writeFile(join(secondRootDirectory, "extra.c"), "int extra_root_symbol;\n");
+    await mkdir(join(secondRootDirectory, ".vscode"));
+    await writeFile(join(secondRootDirectory, ".vscode/settings.json"), JSON.stringify({ "files.encoding": "gbk" }));
+    await writeFile(join(secondRootDirectory, "extra.c"), iconv.encode("/* 中文注释：第二个目录的独立编码。 */\nint extra_root_symbol;\n", "gbk"));
     let added = false;
     const adding = vscode.workspace.onDidChangeWorkspaceFolders(() => { added = true; });
     try {

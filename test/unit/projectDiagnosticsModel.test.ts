@@ -249,6 +249,9 @@ describe("project diagnostics model", () => {
     assert.equal(paths.sourceIndex?.cacheFile, "<redacted-path>");
     assert(!JSON.stringify(paths.sourceIndex).includes("/private"));
     assert.match(renderProjectDiagnosticsText(report), /Source index storage: memory/);
+    const encodingReport = { ...report, sourceIndex: { ...report.sourceIndex, encodings: { gbk: 2 }, guessedFiles: 1, encodingFallbacks: 1, skipReasons: { encoding: 3, binary: 1 } } };
+    assert.match(renderProjectDiagnosticsText(encodingReport), /Source encodings: gbk=2; guessed 1; configured fallback 1/);
+    assert.match(renderProjectDiagnosticsText(encodingReport), /Source index skips: encoding=3, binary=1/);
     assert.equal(paths.currentFile?.path, "<redacted-path>");
     assert.equal(
       paths.currentFile?.command?.includePaths[0],

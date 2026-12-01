@@ -108,7 +108,7 @@ Download the VSIX matching your extension host's OS and architecture, together w
 | --- | --- | --- |
 | managed clangd | Default engine with the complete C Insight protocol path | Recommended; use clangd 20 or newer for full Call Hierarchy support |
 | Microsoft C/C++ language service (cpptools) | Explicit opt-in through `cInsight.engine` | Useful when the project already relies on cpptools; performance and available evidence may differ |
-| Tree-sitter source index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `tree-sitter`; caches stay under the project's `.c-insight/index/` | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
+| Tree-sitter source index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `tree-sitter`; project-local caches; VS Code encoding settings support mixed UTF-8, GBK and other source | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
 
 Changing `cInsight.engine` requires **Developer: Reload Window**. C Insight reports conflicting active semantic providers before changing workspace-scoped settings.
 

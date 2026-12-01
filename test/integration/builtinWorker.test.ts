@@ -7,6 +7,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
+import iconv from "iconv-lite";
 import type { BuiltinIndexStats } from "../../src/builtin/model";
 import { builtinCacheLocation } from "../../src/builtin/cachePolicy";
 
@@ -51,6 +52,75 @@ function client(bundlePath = bundle) {
 }
 
 describe("bundled Tree-sitter worker and persistent index", () => {
+  it("indexes unopened GBK macro headers and rechecks encoding policy without source changes", async () => {
+    const header = path.join(temporary, "encoded-guard.h"), source = path.join(temporary, "encoded-caller.c");
+    const headerText = "/* 中文注释：检查参数并返回错误，保留原始编码。 */\r\n#define CI_ASSERT_RET(c, r) if (!(c)) return (r)\r\n";
+    const sourceText = '/* 中文注释：测试跨文件宏查询。 */\r\n#include "encoded-guard.h"\r\nint caller(int n) { CI_ASSERT_RET(n, -1); return n; }\r\n';
+    await writeFile(header, iconv.encode(headerText, "gbk")); await writeFile(source, iconv.encode(sourceText, "gbk"));
+    const files = [header, source].map(file => ({ uri: pathToFileURL(file).href, path: file }));
+    const options = { encoding: "gbk", autoGuessEncoding: false, candidateGuessEncodings: [] };
+    const sync = { key: "encoded", maximumBytes: 1024 * 1024, maximumFileSize: 1024 * 1024 };
+    const cacheFile = path.join(temporary, "encoded.gz");
+    const query = (connection: ReturnType<typeof client>, method: string, params: any) => connection.send("query", { method, params, documents: [], openUris: [] });
+    for (const warm of [false, true]) {
+      const connection = client();
+      try {
+        await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
+        const indexed = await connection.send("sync", { ...sync, files: files.map(file => ({ ...file, encodingPolicy: options })) });
+        assert.equal(indexed.stats.files, 2); assert.equal(indexed.stats.skipped, 0); assert.equal(indexed.stats.parsed, warm ? 0 : 2);
+        assert.deepEqual(indexed.stats.encodings, { gbk: 2 });
+        const params = { textDocument: { uri: files[1].uri }, position: { line: 2, character: sourceText.split("\r\n")[2].indexOf("CI_ASSERT_RET") }, context: { includeDeclaration: false } };
+        const definitions = await query(connection, "textDocument/definition", params);
+        assert.equal(definitions.result[0].uri, files[0].uri); assert.equal(definitions.result[0].range.start.line, 1);
+        assert.equal((await query(connection, "textDocument/references", params)).result.length, 1);
+        const roots = (await query(connection, "textDocument/prepareCallHierarchy", params)).result;
+        const callers = (await query(connection, "callHierarchy/incomingCalls", { item: roots[0] })).result;
+        assert.equal(callers[0].from.name, "caller"); assert.equal(callers[0].fromRanges[0].start.character, params.position.character);
+        if (!warm) continue;
+        const wrong = await connection.send("sync", { ...sync, files });
+        assert.equal(wrong.stats.files, 0); assert.equal(wrong.stats.skipped, 2);
+        assert.deepEqual(wrong.stats.skipReasons, { encoding: 2 }); assert.deepEqual(wrong.stats.encodings, {});
+        const detected = await connection.send("sync", { ...sync, files: files.map(file => ({ ...file, encodingPolicy: { ...options, encoding: "utf8", autoGuessEncoding: true, candidateGuessEncodings: ["utf8", "gbk"] } })) });
+        assert.equal(detected.stats.files, 2); assert.equal(detected.stats.skipped, 0);
+        assert.equal(detected.stats.guessedFiles, 2);
+        assert.equal((await query(connection, "textDocument/references", params)).result.length, 1);
+      } finally { await connection.stop(); }
+    }
+  });
+
+  it("keeps UTF-16 positions, incremental metadata and skip reasons for mixed encodings", async () => {
+    const text = "/* 中文𠀀 */ int ci_value;\r\n/* 中文𠀀 */ void use(void) { ci_value++; }\r\n";
+    const files = [];
+    for (const encoding of ["utf8", "gb18030", "utf16le", "utf16be"]) {
+      const source = path.join(temporary, `mixed-${encoding}.c`);
+      await writeFile(source, iconv.encode(text, encoding, { addBOM: encoding.startsWith("utf16") }));
+      files.push({ uri: pathToFileURL(source).href, path: source, encodingPolicy: { encoding, autoGuessEncoding: false, candidateGuessEncodings: [] } });
+    }
+    const invalid = path.join(temporary, "mixed-invalid.c"), binary = path.join(temporary, "mixed-binary.c"), large = path.join(temporary, "mixed-large.c");
+    await writeFile(invalid, Buffer.from([0xc3])); await writeFile(binary, Buffer.from([0, 0, 1, 2])); await writeFile(large, "x".repeat(2048));
+    const extras = [invalid, binary, large, path.join(temporary, "mixed-missing.c")].map(file => ({ uri: pathToFileURL(file).href, path: file }));
+    const connection = client(), sync = { key: "mixed", maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    try {
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes });
+      const cold = await connection.send("sync", { ...sync, files: [...files, ...extras] });
+      assert.equal(cold.stats.files, 4); assert.deepEqual(cold.stats.skipReasons, { encoding: 1, binary: 1, size: 1, read: 1 });
+      for (const file of files) {
+        const params = { textDocument: { uri: file.uri }, position: { line: 1, character: text.split("\r\n")[1].indexOf("ci_value") } };
+        const result = await connection.send("query", { method: "textDocument/definition", params, documents: [], openUris: [] });
+        const own = result.result.find((location: any) => location.uri === file.uri);
+        assert.equal(own.range.start.character, text.indexOf("ci_value"));
+      }
+      await writeFile(files[1].path, iconv.encode(text + "int saved_gbk;\r\n", "gb18030"));
+      const saved = await connection.send("sync", { ...sync, mode: "incremental", files: [files[1]] });
+      assert.equal(saved.stats.checked, 1); assert.equal(saved.stats.parsed, 1); assert.equal(saved.stats.reused, 3);
+      assert.equal(saved.stats.encodings?.gb18030, 1);
+      const removed = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [files[1].uri] });
+      assert.equal(removed.stats.encodings?.gb18030, undefined);
+      const limited = await connection.send("sync", { ...sync, key: "new-budget", maximumBytes: 1, files });
+      assert.equal(limited.stats.skipReasons?.budget, 4); assert.deepEqual(limited.stats.encodings, {});
+    } finally { await connection.stop(); }
+  });
+
   it("persists disk models, reuses warm snapshots, isolates dirty buffers and reconciles deletions", async () => {
     const source = path.join(temporary, "persistent.c"), cacheFile = path.join(temporary, "index.gz");
     const uri = pathToFileURL(source).href;

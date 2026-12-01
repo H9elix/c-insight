@@ -53,7 +53,7 @@ export function evaluateReliability(
   const issues: ReliabilityIssue[] = [];
   if (inputs.syntaxOnly) {
     issues.push({ code: "syntax-index", message: "Tree-sitter source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
-    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check size budgets, exclusions and UTF-8 encoding.` });
+    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check skip reasons, size budgets and source encoding settings.` });
     if (inputs.sourceIndexCacheWarning) issues.push({ code: "source-index-cache", message: inputs.sourceIndexCacheWarning });
   }
   const unavailable = ["stopped", "locating", "starting", "restarting", "failed"]

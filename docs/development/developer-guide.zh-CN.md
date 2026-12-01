@@ -110,7 +110,9 @@ AnalysisService（调度、计时、统一结果）
 
 快照开始捕获前须确认没有进行中的前台事务，再同步固定条目引用；不能在等待文件 I/O 的半批更新中捕获。服务端缓冲区版本记录则在磁盘同步确认后失效，以覆盖此前通过查询门控、但在发现阶段才送来覆盖层的并发请求。`builtinSaveOverlap.ts` 使用受控时序守卫该边界，避免移动清空位置后丢失未保存模型。
 
-`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/`，并提供内部文件排除规则。快照仍采用原有格式，不承诺跨机器复用；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用词法着色。WASM 复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/tree-sitter.zh-CN.md)。
+`sourceEncoding.ts` 归一化资源级编码策略，按 BOM、UTF-16 特征、受候选约束的 `chardet` 检测和配置编码解码。猜测最多采样 64 KiB，最低置信度 20/100；实际文本使用原生严格 Unicode 解码或经验证的 `iconv-lite` 解码。磁盘条目保存编码策略指纹和实际编码，策略变化不能走时间戳复用。编码分布及猜测/回退数量随文件贡献增减维护，不在每次查询重扫模型。跳过原因区分读取、编码、二进制、大小、解析及预算。
+
+`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/`，并提供内部文件排除规则。快照 schema `v4-encoding` 包含编码元数据，旧格式在下次索引时自动重建；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用词法着色。WASM 复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/tree-sitter.zh-CN.md)。
 
 ### 4.3 clangd 生命周期层 `src/clangd`
 
