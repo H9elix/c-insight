@@ -15,6 +15,7 @@ export type GraphRelation =
   | "defines";
 
 export interface GraphNode {
+  cInsightSource?: { uri: string; hash: string; generation: number };
   id: string;
   kind: GraphNodeKind;
   name: string;

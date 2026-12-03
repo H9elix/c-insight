@@ -27,6 +27,7 @@ export interface BuiltinIndexStats {
   updateMode?: "full" | "incremental"; checked?: number; fullScans?: number;
   encodings?: Record<string, number>; encodingFallbacks?: number; guessedFiles?: number;
   skipReasons?: Partial<Record<BuiltinSkipReason, number>>;
+  available?: boolean; generation?: number; updating?: boolean; updateError?: string; pendingChanges?: boolean;
 }
 export type BuiltinSkipReason = "encoding" | "binary" | "size" | "read" | "budget" | "parse";
 export const emptyBuiltinStats = (): BuiltinIndexStats => ({

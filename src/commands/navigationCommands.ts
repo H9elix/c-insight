@@ -15,6 +15,7 @@ import {
 import type { TreeNode } from "../views/treeNode";
 import { ContextController } from "../context/contextController";
 import { RegisterCommand } from "./commandRegistrar";
+import { assertSourceLocation } from "../utils/sourceLocationGuard";
 
 export type ActivePosition = () => { uri: vscode.Uri; position: vscode.Position } | undefined;
 
@@ -36,11 +37,12 @@ export function registerNavigationCommands(
       ? { uri: candidate.includeFileUri, range: new vscode.Range(0, 0, 0, 0) }
       : "location" in candidate && candidate.location ? candidate.location : candidate;
     if (!location?.uri || !location.range) return;
+    const document = await vscode.workspace.openTextDocument(location.uri);
+    assertSourceLocation(document, location.range);
     if (candidate.contextValue !== "historyLocation") {
       history.record(location, candidate.previewMode ?? "reference",
         candidate.previewTitle ?? candidate.label ?? "Location", "selection");
     }
-    const document = await vscode.workspace.openTextDocument(location.uri);
     await showEditorLocation(document, location.range);
   });
   register(INTERNAL_COMMANDS.ACTIVATE_TREE_LOCATION, async (

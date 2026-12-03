@@ -15,6 +15,7 @@ import iconv from "iconv-lite";
 import { tmpdir } from "node:os";
 import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
+import { verifyNonblocking } from "./builtinNonblocking";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -121,6 +122,7 @@ export async function run(): Promise<void> {
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("TREE_SITTER_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root);
+  await verifyNonblocking(builtin, analysis, views, root);
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));
   const edit = new vscode.WorkspaceEdit(); edit.replace(document.uri, new vscode.Range(0, 0, 0, document.lineAt(0).text.length), "int report(int value) { return value + 1; }");
@@ -129,6 +131,7 @@ export async function run(): Promise<void> {
   const fullScans = builtin.status.fullScans;
   await document.save();
   assert.equal((await analysis.definition(main.uri, position)).length, 1);
+  await builtin.whenIdle();
   assert.equal(builtin.status.fullScans, fullScans, "Saving one source must not rediscover the workspace");
   assert.equal(builtin.status.updateMode, "incremental"); assert.equal(builtin.status.checked, 1);
   await verifySaveOverlap(builtin, analysis, root, document);
@@ -153,7 +156,7 @@ export async function run(): Promise<void> {
     assert.equal(locations.length, 0);
   }
   assert.equal(builtin.status.fullScans, fullScans, "Source create/delete/rename must remain incremental");
-  analysis.invalidateSourceIndex(); await analysis.workspaceSymbols("report");
+  await analysis.refreshSourceIndex(); await analysis.workspaceSymbols("report");
   assert.equal(builtin.status.fullScans, fullScans! + 1, "Explicit reconciliation must retain full scan capability");
   console.log("TREE_SITTER_INCREMENTAL: save, literal filenames, create/delete/rename, cross-file queries and explicit full reconciliation passed.");
   const cancellation = new vscode.CancellationTokenSource(); cancellation.cancel();

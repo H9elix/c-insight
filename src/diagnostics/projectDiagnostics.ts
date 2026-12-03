@@ -194,6 +194,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
       syntaxOnly: this.engine === "tree-sitter",
       sourceIndexSkipped: sourceIndex?.skipped,
       sourceIndexCacheWarning: sourceIndex?.cacheWarning,
+      sourceIndexUpdating: Boolean(sourceIndex?.available && sourceIndex?.updating && !sourceIndex?.updateError),
+      sourceIndexUpdateError: Boolean(sourceIndex?.updateError),
       indexPercentage: this.manager.currentIndexProgress.percentage,
       hasCompilationDatabase:
         config.engine === "microsoft" ? true : Boolean(database),
@@ -249,6 +251,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...Object.entries(sourceIndex?.skipReasons ?? {}).map(([reason, count]) => detail(`Skipped: ${reason}`, String(count), "warning")),
               detail("Syntax recovery files", String(sourceIndex?.parseErrorFiles ?? 0), "info"),
               detail("Update / checked files", `${sourceIndex?.updateMode ?? "idle"} / ${sourceIndex?.checked ?? 0}`, "sync"),
+              detail("Committed generation / available", `${sourceIndex?.generation ?? 0} / ${Boolean(sourceIndex?.available)}`, "database"),
+              detail("Background update", sourceIndex?.updateError ? "Failed; previous index retained" : sourceIndex?.updating ? "Updating; previous index available" : sourceIndex?.pendingChanges ? "Pending" : "Idle", "sync"),
+              ...(sourceIndex?.updateError ? [detail("Update error", sourceIndex.updateError, "warning")] : []),
               detail("Cache", sourceIndex?.persistence === "pending" ? "Pending" : sourceIndex?.persistence === "saving" ? "Saving" : sourceIndex?.cacheSaved ? "Saved" : sourceIndex?.cacheLoaded ? "Loaded" : "Not loaded", "database"),
               detail("Cache storage", sourceIndex?.cacheMode === "project" ? "Project directory" : "Memory only", "database"),
               ...(sourceIndex?.cacheFile ? [detail("Cache file", sourceIndex.cacheFile, "file")] : []),

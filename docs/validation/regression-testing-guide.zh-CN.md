@@ -44,7 +44,7 @@
 | Tree-sitter 编码和缓存策略 | 058–060 | `builtinEncoding`、`builtinWorker` 检查混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
 | Tree-sitter 内置源码索引 | 006、029、031–032、035–038 | `builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、迁移校验后删除、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
-| Tree-sitter 保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、增删改名、预算回填、未保存隔离，以及受控暂停写入时仍可查询最新结果；`builtinSnapshotCache` 检查废弃代次不提交。内置宿主检查无全工程发现、特殊文件名及显式完整刷新；性能入口为 `benchmark:builtin:update`，实际工程 UI 仍需对照 |
+| Tree-sitter 保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、暖缓存先查询、受控暂停构建时查询旧代次、批次统一提交、失败重试、范围隔离及覆盖层；`builtinSnapshotCache` 检查废弃代次不提交。`builtinProvenance` 和内置宿主 `builtinNonblocking` 检查来源、旧位置拒绝、提交零额外查询/重绘与失败锁存；原增删改名、预算、特殊文件名和显式完整刷新继续覆盖。性能入口为 `benchmark:builtin:update`，实际工程 UI 与峰值内存另测 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
 | 预览定义、语义令牌与 HTML/CSS | 011–021、024、049 | `codePreview`、`previewHeader`、`previewColors`、`definitionLocation`、`previewClearGuard`、`previewOwnership`、`previewRange`；E2E 含真实原生／组合单行头部、加载状态、窄栏及受控配色回归，见[头部验证](code-preview-header.zh-CN.md)；编译宏原始定义与预览选择路径另查 049；主题、滚轮与空白双击人工检查 |
 | 结果树、导航、固定、节点投影 | 022–028、043、048 | `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`；真实导航历史 E2E |
@@ -154,11 +154,13 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 
 27. 函数式宏优先级（CI-REG-058）：在 Tree-sitter 模式下，定义 `TRACE(x)`，两个函数分别直接调用，其中一个函数有同名局部变量。定义跳转、预览、引用、调用者和被调用者均保持宏身份；变量声明和 `TRACE++` 仍属于变量，`(TRACE)(...)` 不被当作直接宏调用。覆盖跨文件宏、无参数/可变参数宏、宏参数同名、C++、未保存内容、暖快照及移除宏定义后重新绑定。真实鼠标自动刷新与目标 Remote 环境另验。
 
-28. 保存后的索引更新（CI-REG-059）：先完成 Tree-sitter 索引，只保存一个源码文件后查询最新定义和引用；工程诊断应显示增量更新、检查文件数通常为 1，而不是整个工程。连续保存合并落盘，Pending/Saving 时最新内存结果仍可用；旧代次不能覆盖新快照，未保存内容不得进入磁盘缓存。增删改名、包含括号/花括号的文件名、排除规则、预算回填、根/配置变化和显式完整刷新另测。关闭重开校验最近持久化状态；真实 Remote 延迟及 UI 等待仍需现场确认，不把合成工作线程的毫秒数当成端到端承诺。
+28. 保存后的索引更新（CI-REG-059）：先完成 Tree-sitter 索引，只保存一个源码文件；工程诊断应显示增量更新、检查文件数通常为 1，而不是整个工程。普通查询在构建期间返回已提交结果，完成后不主动重绘、重查或重置预览；下一次实际语义查询使用新代次。手动刷新须等待更新；首次无索引及根/编码/排除/预算变化不得错用旧上下文，暖缓存可先查后核对。批量更新时观察不到半新半旧的批次，错误保留旧索引、停止自动重试并可由新变化或刷新恢复。未保存覆盖层跨提交保留，干净覆盖层在相应磁盘更新后失效；快照只含已提交磁盘模型。修改旧结果所在文件后再单击预览、双击跳转或展开旧调用节点，应提示刷新而非错误定位或显示没有调用者。固定、隐藏、滚动和筛选状态保留。增删改名、特殊文件名、预算回填、连续自动保存和关闭重开另测；记录真实 Remote 延迟、CPU 和内存，不把合成工作线程的毫秒数当成端到端承诺。
 
 预览自身历史、C Insight 导航历史和 VS Code 原生后退/前进是不同系统，必须说明操作的是哪一套。隐藏 C Insight 窗口不要求 clangd 的后台索引完全停止；源码编辑也仍可能触发文档符号重绘、预览局部更新及语言引擎自身同步，不得把它们都当成光标语义查询泄漏。
 
 29. 内置索引编码（CI-REG-060）：关闭 GBK 宏头文件，查询其在另一文件中的定义、引用和调用者；混合 UTF-8/GBK/GB18030/UTF-16 时，中文及补充平面字符后的定位仍与编辑器一致。切换编码、自动猜测及候选设置后，不改源码时间戳也应重新核对；重载检查暖缓存，保存仍只更新变化文件。核对编码分布、回退计数及编码/二进制/大小/读取/解析/预算原因，不批量打开文档。目标 Windows GBK 工程与实际编辑器自动猜测差异需人工验收。
+
+30. 后台提交后的调用分支（关联 CI-REG-059）：先加载一条调用分支，修改其调用文件并等待后台提交；已有内容和固定/描述重绘保持不变。折叠后再次展开才重新查询，新结果替换旧子树；同代次反复展开仍使用缓存。至少连续三轮修改/提交/再展开，核对节点数不累加、不误报上限，其他分支保留的同名节点仍正确识别重复。若调用节点自身文件变化，应要求刷新根；双击和普通单击不改变展开状态。
 
 ## 7. 新问题登记模板与维护流程
 

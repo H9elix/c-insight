@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { copySourceProof } from "../builtin/sourceProvenance";
 import { SymbolInformation, SymbolKind } from "vscode-languageclient/node";
 import { AnalysisService } from "../analysis/analysisService";
 import { VIEWS } from "../ids";
@@ -379,17 +380,14 @@ export class SymbolSearchExplorer
 
   private node(symbol: WorkspaceSymbolRecord): TreeNode {
     const uri = vscode.Uri.parse(symbol.uri);
+    const range = new vscode.Range(symbol.line, symbol.character, symbol.line, symbol.character + symbol.name.length);
+    copySourceProof(symbol, range);
     return {
       id: `workspace-symbol:${symbolSearchId(symbol)}`,
       label: symbol.name,
       location: {
         uri,
-        range: new vscode.Range(
-          symbol.line,
-          symbol.character,
-          symbol.line,
-          symbol.character + symbol.name.length,
-        ),
+        range,
       },
       previewMode: "definition",
       previewTitle: symbol.name,
@@ -447,7 +445,7 @@ function symbolSearchId(symbol: WorkspaceSymbolRecord): string {
 }
 
 function toRecord(symbol: SymbolInformation): WorkspaceSymbolRecord {
-  return {
+  const record = {
     name: symbol.name,
     kind: symbol.kind,
     kindLabel: symbolKindLabel(symbol.kind),
@@ -456,6 +454,8 @@ function toRecord(symbol: SymbolInformation): WorkspaceSymbolRecord {
     line: symbol.location.range.start.line,
     character: symbol.location.range.start.character,
   };
+  copySourceProof(symbol.location.range, record);
+  return record;
 }
 
 function distinctKinds(

@@ -1,70 +1,87 @@
 import { parentPort } from "node:worker_threads";
-import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, type IndexedFile, type BuiltinSkipReason } from "./model";
-import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
+import { SourceBuilder, installSourceBuilder, isSourceBuilder, type SourceFile, type SourceMetadata } from "./sourceBuilder";
 import { SnapshotCache } from "./snapshotCache";
 import { SnapshotScheduler } from "./snapshotScheduler";
 import type { BuiltinCacheLocation } from "./cachePolicy";
+import { tagSourceResult } from "./sourceProvenance";
 
-interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy }
-interface DiskEntry { mtime: number; ctime: number; size: number; modelBytes: number; model: IndexedFile; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
+interface DiskEntry extends SourceMetadata { model: IndexedFile }
 interface WorkerMessage { id: number; method: string; params: any }
 interface SnapshotJob { cache: SnapshotCache; key: string; maximumBytes: number; revision: number; changed: boolean }
-const parser = new BuiltinParser(), index = new BuiltinIndex();
-let disk = new Map<string, DiskEntry>(), candidates = new Map<string, SourceFile>();
-const skipped = new Map<string, BuiltinSkipReason>();
+const parser = new BuiltinParser();
+let index = new BuiltinIndex(), disk = new Map<string, DiskEntry>(), candidates = new Map<string, SourceFile>();
+let skipped = new Map<string, BuiltinSkipReason>();
 let encodings: Record<string, number> = {}, encodingFallbacks = 0, guessedFiles = 0;
-let diskBytes = 0, revision = 0, persistedRevision = -1, foreground = 0;
-let stats = emptyBuiltinStats();
-let cache = new SnapshotCache({}), cacheIdentity = "", initialized = false;
+let diskBytes = 0, revision = 0, persistedRevision = -1, foreground = 0, epoch = 0, generation = 0;
+let stats = emptyBuiltinStats(), available = false;
+let cache = new SnapshotCache({}), cacheIdentity = "", initialized = false, assets = "";
+let builder: SourceBuilder | undefined;
 let key = "", maximumBytes = 128 * 1024 * 1024;
-const overlays = new Set<string>(), overlaySizes = new Map<string, number>();
+const overlays = new Map<string, IndexedFile>(), overlaySizes = new Map<string, number>();
+const overlayDirty = new Map<string, boolean>();
 let overlayBytes = 0, pending: Promise<unknown> = Promise.resolve();
 const writer = new SnapshotScheduler<SnapshotJob>(saveSnapshot, publishPersistence, 750, error => {
   parentPort?.postMessage({ warning: `Snapshot writer failed: ${String(error)}` });
 });
 
-parentPort?.on("message", (message: WorkerMessage) => {
-  pending = pending.then(async () => {
-    const busy = message.method !== "flush" && message.method !== "stats";
+if (isSourceBuilder) installSourceBuilder();
+else parentPort?.on("message", (message: WorkerMessage) => {
+  const run = async () => {
+    const busy = message.method === "query";
     if (busy) foreground++;
-    try { parentPort?.postMessage({ id: message.id, result: await handle(message.method, message.params), stats }); }
+    try { parentPort?.postMessage({ id: message.id, result: await handle(message.method, message.params), stats, generation }); }
     catch (error) {
-      if (message.method === "sync" || message.method === "initialize") { stats.state = "failed"; stats.detail = String(error); }
+      if ((message.method === "sync" || message.method === "initialize") && !String(error).includes("superseded")) {
+        stats.state = available ? "ready" : "failed"; stats.updating = false; stats.updateError = String(error);
+        builder?.dispose(); builder = undefined;
+      }
       parentPort?.postMessage({ id: message.id, error: String(error), stats });
     } finally { if (busy) foreground--; }
-  });
+  };
+  // A build awaits a different CPU thread. Queries and invalidation never queue behind it.
+  if (["query", "stats", "invalidate"].includes(message.method)) void run();
+  else pending = pending.then(run);
 });
 
 async function handle(method: string, params: any): Promise<unknown> {
   if (method === "initialize") {
-    maximumBytes = params.maximumBytes;
-    await parser.initialize(params.assets);
+    maximumBytes = params.maximumBytes; assets = params.assets;
+    await parser.initialize(assets);
     if ("cacheFile" in params) await configureCache(params);
-    initialized = true; return true;
+    initialized = true; refreshStats(); return true;
   }
   if (!initialized) throw new Error("Tree-sitter worker is not initialized");
+  if (method === "invalidate") {
+    epoch++; builder?.dispose(); builder = undefined;
+    if (params.blockQueries) { available = false; stats.state = "indexing"; }
+    stats.updating = false; refreshStats(); return true;
+  }
   if (method === "sync") return synchronize(params);
   if (method === "flush") { await writer.flush(); publishPersistence(); return stats; }
   if (method === "query") {
-    // Dirty buffers remain a separate in-memory layer; snapshots capture disk entries only.
+    if (!available) throw new Error("Source index is not ready for this workspace");
     for (const document of params.documents ?? []) {
       if (Buffer.byteLength(document.text) > params.maximumFileSize) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
       if (index.files.get(document.uri)?.hash !== createHash("sha256").update(document.text).digest("hex")) {
         const packed = packFile(parser.parse(document.uri, document.text)), size = Buffer.byteLength(JSON.stringify(packed));
         const bytes = overlayBytes - (overlaySizes.get(document.uri) ?? 0) + size;
         if (bytes > maximumBytes) throw new Error("Unsaved source models exceed cInsight.builtin.maximumIndexSize");
-        index.update(unpackFile(packed)); overlays.add(document.uri); overlayBytes = bytes; overlaySizes.set(document.uri, size);
+        const model = unpackFile(packed);
+        index.update(model); overlays.set(document.uri, model); overlayBytes = bytes; overlaySizes.set(document.uri, size);
       }
+      if (overlays.has(document.uri)) overlayDirty.set(document.uri, document.dirty !== false);
     }
     const open = new Set<string>(params.openUris);
-    for (const uri of overlays) if (!open.has(uri)) restoreOverlay(uri);
+    for (const uri of overlays.keys()) if (!open.has(uri)) restoreOverlay(uri);
+    const proof = params.params.item?.data?.cInsightSource;
+    if (proof && proof.hash !== index.files.get(params.params.item.uri)?.hash) throw new Error("Source index item is stale; refresh the result before expanding it");
     refreshStats();
-    return index.query(params.method, params.params);
+    return tagSourceResult(index.query(params.method, params.params), index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method);
   }
   if (method === "stats") return stats;
   throw new Error(`Unknown Tree-sitter worker operation: ${method}`);
@@ -73,84 +90,99 @@ async function handle(method: string, params: any): Promise<unknown> {
 async function synchronize(params: any): Promise<unknown> {
   maximumBytes = params.maximumBytes;
   if ("cacheFile" in params) await configureCache(params);
+  const transaction = epoch;
+  const current = () => { if (transaction !== epoch) throw new Error("Source build superseded"); };
   const full = params.mode !== "incremental";
   if (!full && key !== params.key) throw new Error("Full synchronization is required after an index configuration change");
-  stats = { ...emptyBuiltinStats(), state: "indexing", cacheLoaded: stats.cacheLoaded, updateMode: full ? "full" : "incremental", checked: 0 };
+  if (key && key !== params.key) available = false;
+  stats = { ...stats, state: available ? "ready" : "indexing", updating: true, updateError: undefined, updateMode: full ? "full" : "incremental", checked: 0, parsed: 0 };
   publishPersistence();
-  for (const uri of overlays) restoreOverlay(uri);
-  let changed = key !== params.key;
-  if (changed) { disk.clear(); candidates.clear(); skipped.clear(); diskBytes = 0; resetEncodingStats(); index.replace([]); }
-  const beforeBytes = diskBytes;
-  if (full) {
-    candidates = new Map((params.files as SourceFile[]).map(file => [file.uri, file]));
-    for (const uri of disk.keys()) if (!candidates.has(uri)) changed = removeDisk(uri) || changed;
-    for (const uri of skipped.keys()) if (!candidates.has(uri)) skipped.delete(uri);
-  } else {
-    for (const uri of params.deleted ?? []) { candidates.delete(uri); skipped.delete(uri); changed = removeDisk(uri) || changed; }
-    for (const file of params.files as SourceFile[]) candidates.set(file.uri, file);
-  }
-  const files: SourceFile[] = full ? [...candidates.values()] : params.files;
+  const changes = new Map<string, DiskEntry | undefined>();
+  const nextSkipped = full ? new Map<string, BuiltinSkipReason>() : new Map(skipped);
+  const nextCandidates = full ? new Map<string, SourceFile>((params.files as SourceFile[]).map(file => [file.uri, file])) : candidates;
+  let bytes = full ? 0 : diskBytes;
+  const fullEntries = new Map<string, DiskEntry>();
+  const change = (uri: string, entry: DiskEntry | undefined) => {
+    const previous = full ? fullEntries.get(uri) : changes.has(uri) ? changes.get(uri) : disk.get(uri);
+    bytes += (entry?.modelBytes ?? 0) - (previous?.modelBytes ?? 0);
+    if (full) { if (entry) fullEntries.set(uri, entry); else fullEntries.delete(uri); }
+    if (entry !== disk.get(uri)) changes.set(uri, entry); else changes.delete(uri);
+  };
+  if (full) { for (const uri of disk.keys()) if (!nextCandidates.has(uri)) change(uri, undefined); }
+  else for (const uri of params.deleted ?? []) { change(uri, undefined); nextSkipped.delete(uri); }
+  builder ??= new SourceBuilder(__filename, assets, maximumBytes);
+  const prepare = async (file: SourceFile, notified: boolean) => {
+    current(); stats.checked = (stats.checked ?? 0) + 1;
+    const previous = disk.get(file.uri);
+    const metadata = previous && { mtime: previous.mtime, ctime: previous.ctime, size: previous.size, modelBytes: previous.modelBytes, encodingPolicy: previous.encodingPolicy,
+      encoding: previous.encoding, origin: previous.origin, fallback: previous.fallback, hash: previous.model.hash };
+    const result = await builder!.prepare(file, metadata, params.maximumFileSize, notified);
+    current();
+    if (result.kind === "skip") {
+      nextSkipped.set(file.uri, result.reason); change(file.uri, undefined);
+      if (result.warning && nextSkipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${result.warning}` });
+      return;
+    }
+    const entry = result.kind === "reuse" ? previous! : { ...result.metadata, model: result.model ? unpackFile(result.model) : previous!.model };
+    const allocated = full ? fullEntries.get(file.uri) : changes.has(file.uri) ? changes.get(file.uri) : previous;
+    if (bytes - (allocated?.modelBytes ?? 0) + entry.modelBytes > maximumBytes) {
+      nextSkipped.set(file.uri, "budget"); change(file.uri, undefined); return;
+    }
+    nextSkipped.delete(file.uri); change(file.uri, entry);
+    if (entry.model !== previous?.model) stats.parsed++;
+  };
+  const files: SourceFile[] = params.files;
   for (let i = 0; i < files.length; i++) {
-    changed = await updateFile(files[i], params.maximumFileSize, !full) || changed;
-    if (i % 32 === 0) { parentPort?.postMessage({ stats: { ...stats, files: disk.size } }); await turn(); }
+    await prepare(files[i], !full);
+    if (i % 32 === 0) publishPersistence();
   }
-  // Only a released budget requires revisiting previously omitted candidates.
-  if (!full && diskBytes < beforeBytes) {
-    const checked = new Set(files.map(file => file.uri));
-    for (const [uri, reason] of skipped) if (reason === "budget" && !checked.has(uri) && candidates.has(uri)) {
-      changed = await updateFile(candidates.get(uri)!, params.maximumFileSize) || changed;
+  if (!full && bytes < diskBytes) {
+    const checked = new Set(files.map(file => file.uri)), deleted = new Set<string>(params.deleted ?? []);
+    for (const [uri, reason] of nextSkipped) if (reason === "budget" && !checked.has(uri) && !deleted.has(uri) && candidates.has(uri)) await prepare(candidates.get(uri)!, false);
+  }
+  // Large reconciliations build new posting tables cooperatively, sharing immutable models.
+  // Small changes never enumerate/rebuild the full index.
+  let draft: BuiltinIndex | undefined;
+  if (changes.size > 32) {
+    draft = new BuiltinIndex(); let started = performance.now();
+    const models = function* () {
+      for (const [uri, entry] of disk) if (!changes.has(uri)) yield entry.model;
+      for (const entry of changes.values()) if (entry) yield entry.model;
+    };
+    for (const model of models()) {
+      draft.update(model);
+      if (performance.now() - started >= 4) { await turn(); current(); started = performance.now(); }
     }
   }
-  key = params.key;
-  stats.reused = Math.max(0, disk.size - stats.parsed); stats.skipped = skipped.size;
-  stats.skipReasons = {};
+  current();
+  const changed = key !== params.key || changes.size > 0 || !available;
+  for (const [uri, entry] of changes) {
+    const previous = disk.get(uri); if (previous) countEncoding(previous, -1);
+    if (entry) { disk.set(uri, entry); countEncoding(entry, 1); } else disk.delete(uri);
+    if (overlays.has(uri) && overlayDirty.get(uri) === false) {
+      overlays.delete(uri); overlayDirty.delete(uri); overlayBytes -= overlaySizes.get(uri) ?? 0; overlaySizes.delete(uri);
+    }
+    if (!draft) {
+      const model = overlays.get(uri) ?? entry?.model;
+      if (model) index.update(model); else index.remove(uri);
+    }
+  }
+  if (draft) { for (const model of overlays.values()) draft.update(model); index = draft; }
+  diskBytes = bytes; skipped = nextSkipped;
+  if (full) candidates = nextCandidates;
+  else { for (const uri of params.deleted ?? []) candidates.delete(uri); for (const file of files) candidates.set(file.uri, file); }
+  key = params.key; available = true;
+  stats.updating = false; stats.reused = Math.max(0, disk.size - stats.parsed); stats.skipped = skipped.size; stats.skipReasons = {};
   for (const reason of skipped.values()) stats.skipReasons[reason] = (stats.skipReasons[reason] ?? 0) + 1;
-  if ([...skipped.values()].includes("budget")) stats.detail = "Index size budget reached; increase cInsight.builtin.maximumIndexSize to include more files.";
-  else if (skipped.size) stats.detail = "Some source files were skipped; check skip reasons and files.encoding / files.autoGuessEncoding.";
+  stats.detail = skipped.size ? "Some source files were skipped; check skip reasons, source encoding and size budgets." : undefined;
+  if (changed) { revision++; generation++; }
   refreshStats();
-  if (changed) revision++;
-  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved || cache.needsMigration)) {
-    writer.schedule({ cache, key, maximumBytes, revision, changed: revision !== persistedRevision });
-  }
-  publishPersistence(); return stats;
+  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved || cache.needsMigration)) writer.schedule({ cache, key, maximumBytes, revision, changed: revision !== persistedRevision });
+  publishPersistence();
+  if (changed) parentPort?.postMessage({ committed: generation, stats });
+  return stats;
 }
 
-async function updateFile(file: SourceFile, maximumFileSize: number, notified = false): Promise<boolean> {
-  stats.checked = (stats.checked ?? 0) + 1;
-  const previous = disk.get(file.uri);
-  const policy = encodingFingerprint(file.encodingPolicy);
-  let stage: BuiltinSkipReason = "read";
-  try {
-    const info = await stat(file.path);
-    if (!info.isFile() || info.size > maximumFileSize) { skipped.set(file.uri, info.isFile() ? "size" : "read"); return removeDisk(file.uri); }
-    const sameMetadata = previous && previous.mtime === info.mtimeMs && previous.ctime === info.ctimeMs && previous.size === info.size;
-    if (sameMetadata && previous.encodingPolicy === policy && !notified) { skipped.delete(file.uri); return false; }
-    const buffer = await readFile(file.path);
-    const decoded = decodeSource(buffer, file.encodingPolicy), { text } = decoded;
-    const same = previous?.model.hash === createHash("sha256").update(text).digest("hex");
-    if (same && sameMetadata && previous.encodingPolicy === policy) { skipped.delete(file.uri); return false; }
-    stage = "parse";
-    const model = same ? previous.model : unpackFile(packFile(parser.parse(file.uri, text)));
-    const modelBytes = same ? previous.modelBytes : Buffer.byteLength(JSON.stringify(packFile(model)));
-    if (diskBytes - (previous?.modelBytes ?? 0) + modelBytes > maximumBytes) { skipped.set(file.uri, "budget"); return removeDisk(file.uri); }
-    diskBytes += modelBytes - (previous?.modelBytes ?? 0);
-    if (previous) countEncoding(previous, -1);
-    const entry: DiskEntry = { mtime: info.mtimeMs, ctime: info.ctimeMs, size: info.size, modelBytes, model, encodingPolicy: policy, encoding: decoded.encoding, origin: decoded.origin, fallback: decoded.fallback };
-    disk.set(file.uri, entry); countEncoding(entry, 1); skipped.delete(file.uri);
-    if (!same) { index.update(model); stats.parsed++; }
-    return true;
-  } catch (error) {
-    skipped.set(file.uri, error instanceof SourceDecodingError ? error.reason : stage);
-    if (skipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${String(error)}` });
-    return removeDisk(file.uri);
-  }
-}
-
-function removeDisk(uri: string): boolean {
-  const entry = disk.get(uri); if (!entry) return false;
-  countEncoding(entry, -1);
-  diskBytes -= entry.modelBytes; disk.delete(uri); index.remove(uri); return true;
-}
 function countEncoding(entry: DiskEntry, delta: number): void {
   const count = (encodings[entry.encoding] ?? 0) + delta;
   if (count) encodings[entry.encoding] = count; else delete encodings[entry.encoding];
@@ -162,20 +194,19 @@ function restoreOverlay(uri: string): void {
   const saved = disk.get(uri)?.model;
   if (saved) index.update(saved); else index.remove(uri);
   overlays.delete(uri); overlayBytes -= overlaySizes.get(uri) ?? 0; overlaySizes.delete(uri);
+  overlayDirty.delete(uri);
 }
-function refreshStats(): void { Object.assign(stats, index.statistics, { state: "ready", encodings: { ...encodings }, encodingFallbacks, guessedFiles }); }
+function refreshStats(): void { Object.assign(stats, index.statistics, { state: available ? "ready" : stats.state, available, generation, encodings: { ...encodings }, encodingFallbacks, guessedFiles }); }
 function publishPersistence(): void {
   const persistence = writer.state;
-  Object.assign(stats, cache.status, { persistence, cacheSaved: persistence === "idle" && persistedRevision === revision && cache.status.cacheSaved });
+  Object.assign(stats, cache.status, { persistence, available, generation, cacheSaved: persistence === "idle" && persistedRevision === revision && cache.status.cacheSaved });
   if (persistence !== "idle" && cache.location.cacheFile) stats.cacheMode = "project";
   parentPort?.postMessage({ stats });
 }
 async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<void> {
-  // A delayed job may start in the middle of an async foreground synchronization.
-  // Capture only after that transaction finishes; recheck the generation without another await.
   while (foreground && current()) await new Promise(resolve => setTimeout(resolve, 2));
   if (!current()) return;
-  // Entries/models are immutable. Capturing references once prevents mixed-generation snapshots.
+  // Capture committed immutable entries only; builder drafts never enter this map.
   const entries = [...disk.entries()];
   await job.cache.save(job.changed, job.key, job.maximumBytes, async function* () {
     yield `{"schema":${JSON.stringify(BUILTIN_SCHEMA)},"key":${JSON.stringify(job.key)},"files":[`;
@@ -198,9 +229,8 @@ async function configureCache(params: BuiltinCacheLocation & { legacyCacheFile?:
   const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason, params.legacyCacheFile]);
   if (identity === cacheIdentity) return;
   writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params, params.legacyCacheFile);
-  disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayBytes = 0; diskBytes = 0;
-  resetEncodingStats();
-  key = ""; stats.cacheLoaded = false; index.replace([]); revision++; persistedRevision = -1;
+  available = false; disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayDirty.clear(); overlayBytes = 0; diskBytes = 0;
+  resetEncodingStats(); key = ""; stats.cacheLoaded = false; index.replace([]); revision++; persistedRevision = -1;
   const saved = await cache.load(maximumBytes, params.key);
   if (saved) {
     try {
@@ -210,9 +240,9 @@ async function configureCache(params: BuiltinCacheLocation & { legacyCacheFile?:
       });
       disk = new Map(decoded); diskBytes = decoded.reduce((bytes, [, entry]) => bytes + entry.modelBytes, 0);
       for (const [, entry] of decoded) countEncoding(entry, 1);
-      key = saved.key; stats.cacheLoaded = true; index.replace(decoded.map(([, entry]) => entry.model));
+      key = saved.key; stats.cacheLoaded = true; index.replace(decoded.map(([, entry]) => entry.model)); available = true; generation++;
       if (cache.status.cacheSaved) persistedRevision = revision;
-    } catch { disk.clear(); diskBytes = 0; /* Invalid models are rebuilt from source. */ }
+    } catch { disk.clear(); diskBytes = 0; resetEncodingStats(); }
   }
   Object.assign(stats, cache.status);
 }

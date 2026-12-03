@@ -52,7 +52,7 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
   const d = dependencies;
   registerViewCommands(register, d.viewDiscovery);
   registerCombinedCommands(register, d.combinedViews);
-  registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => d.analysis.invalidateSourceIndex());
+  registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => d.analysis.refreshSourceIndex());
   registerNavigationCommands(
     register,
     d.analysis,

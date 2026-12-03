@@ -1,5 +1,5 @@
 export class HierarchyTreeState {
-  private readonly seen = new Set<string>();
+  private readonly seen = new Map<string, number>();
   private count = 0;
 
   get loadedNodes(): number {
@@ -23,8 +23,18 @@ export class HierarchyTreeState {
 
   observe(key: string, recursive: boolean): boolean {
     const duplicate = !recursive && this.seen.has(key);
-    this.seen.add(key);
+    this.seen.set(key, (this.seen.get(key) ?? 0) + 1);
     return duplicate;
+  }
+
+  /** Release exactly one loaded branch's contribution before replacing it. */
+  release(count: number, keys: readonly string[]): void {
+    this.count = Math.max(0, this.count - Math.max(0, count));
+    for (const key of keys) {
+      const remaining = (this.seen.get(key) ?? 0) - 1;
+      if (remaining > 0) this.seen.set(key, remaining);
+      else this.seen.delete(key);
+    }
   }
 
   consume(count = 1): void {

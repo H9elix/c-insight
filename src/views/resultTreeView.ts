@@ -85,6 +85,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       roots: () => provider.getRoots(),
       describe: (node) => this.describe(node),
       children: (node) => provider.getChildren(node),
+      prepareExpansion: node => provider.prepareExpansion(node),
       parent: (node) => provider.getParent(node),
       loadedChildren: options.filterLoadedChildren ? node => node.children ?? [] : undefined,
     });

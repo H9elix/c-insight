@@ -29,4 +29,19 @@ describe("hierarchy tree state", () => {
     assert.equal(state.loadedNodes, 0);
     assert.equal(state.record("f", false).duplicate, false);
   });
+
+  it("releases replaced branches without forgetting keys still used by other branches", () => {
+    const state = new HierarchyTreeState();
+    state.record("root", false);
+    state.observe("shared", false); state.observe("only-old", false); state.consume(3);
+    state.observe("shared", false); state.consume(1);
+    state.release(3, ["shared", "only-old"]);
+    assert.equal(state.loadedNodes, 2);
+    assert.equal(state.observe("shared", false), true);
+    assert.equal(state.observe("only-old", false), false);
+    state.consume(3);
+    assert.equal(state.loadedNodes, 5);
+    state.release(3, ["shared", "only-old"]);
+    assert.equal(state.loadedNodes, 2, "Repeated reload must not accumulate node budget");
+  });
 });

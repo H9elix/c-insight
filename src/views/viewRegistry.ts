@@ -101,6 +101,7 @@ export class ViewRegistry implements vscode.Disposable {
     incoming: new HierarchyTreeState(),
     outgoing: new HierarchyTreeState(),
   };
+  private readonly callChildContributions = new WeakMap<TreeNode, { count: number; keys: string[] }>();
   private callRootSignature = "";
   private callRootDisplaySignature = "";
   private callExpansion?: vscode.CancellationTokenSource;
@@ -1527,10 +1528,11 @@ export class ViewRegistry implements vscode.Disposable {
         node.callPath === undefined ||
         (node.loadChildren === undefined && node.children === undefined) ||
         (node.callDepth ?? 0) >= depth ||
-        this.callTreeState[direction].atLimit(this.maximumCallNodes())
+        (this.callTreeState[direction].atLimit(this.maximumCallNodes()) && !(node.children && node.childrenRevision))
       ) {
         continue;
       }
+      provider.prepareExpansion(node);
       const children = await provider.getChildren(node);
       if (node.callPath) {
         this.expandedCallPaths[direction].add(node.callPath);
@@ -1918,13 +1920,13 @@ export class ViewRegistry implements vscode.Disposable {
         : vscode.TreeItemCollapsibleState.Collapsed,
     };
     if (!recursive && !atDepthLimit) {
-      root.loadChildren = () => this.loadCallChildren(
+      this.installCallChildren(root, () => this.loadCallChildren(
         root,
         node,
         direction,
         [...ancestors, node.key],
         depth + 1,
-      );
+      ), direction);
     }
     if (depth === 0 && presentation) {
       this.applyCallRootPresentation(root, presentation);
@@ -1935,6 +1937,39 @@ export class ViewRegistry implements vscode.Disposable {
       });
     }
     return root;
+  }
+
+  private installCallChildren(
+    owner: TreeNode,
+    load: () => Promise<TreeNode[]>,
+    direction: "incoming" | "outgoing",
+  ): void {
+    if (this.analysis.analysisEngine !== "tree-sitter") {
+      owner.loadChildren = load;
+      return;
+    }
+    owner.childrenRevision = () => this.analysis.sourceIndexStatus?.generation;
+    owner.loadChildren = () => {
+      if (owner.children) {
+        this.releaseCallChildren(owner, direction);
+        owner.callSymbolLocations = undefined;
+      }
+      return load();
+    };
+  }
+
+  private releaseCallChildren(
+    owner: TreeNode,
+    direction: "incoming" | "outgoing",
+  ): void {
+    const contribution = this.callChildContributions.get(owner);
+    if (contribution) {
+      this.callTreeState[direction].release(contribution.count, contribution.keys);
+      this.callChildContributions.delete(owner);
+    }
+    for (const child of owner.children ?? []) {
+      this.releaseCallChildren(child, direction);
+    }
   }
 
   private async loadCallChildren(
@@ -2013,6 +2048,7 @@ export class ViewRegistry implements vscode.Disposable {
           }),
         );
         const children = this.materializeCallOccurrences(
+          owner,
           occurrences,
           direction,
           ancestors,
@@ -2036,6 +2072,7 @@ export class ViewRegistry implements vscode.Disposable {
           incoming.memberScope.unresolvedVariable,
         );
         const sameChildren = this.materializeCallOccurrences(
+          owner,
           sameOccurrences,
           direction,
           ancestors,
@@ -2044,6 +2081,7 @@ export class ViewRegistry implements vscode.Disposable {
           "same-variable",
         );
         const otherChildren = this.materializeCallOccurrences(
+          owner,
           otherOccurrences,
           direction,
           ancestors,
@@ -2052,6 +2090,7 @@ export class ViewRegistry implements vscode.Disposable {
           "other-variable",
         );
         const unresolvedChildren = this.materializeCallOccurrences(
+          owner,
           unresolvedOccurrences,
           direction,
           ancestors,
@@ -2106,6 +2145,7 @@ export class ViewRegistry implements vscode.Disposable {
       }
       const occurrences = this.projectIncomingOccurrences(incoming.calls);
       const children = this.materializeCallOccurrences(
+        owner,
         occurrences,
         direction,
         ancestors,
@@ -2142,6 +2182,7 @@ export class ViewRegistry implements vscode.Disposable {
         calls.flatMap((call) => call.fromRanges),
       );
       const children = this.materializeCallOccurrences(
+        owner,
         occurrences,
         direction,
         ancestors,
@@ -2260,6 +2301,7 @@ export class ViewRegistry implements vscode.Disposable {
   }
 
   private materializeCallOccurrences(
+    owner: TreeNode,
     occurrences: CallOccurrence<CallNode>[],
     direction: "incoming" | "outgoing",
     ancestors: string[],
@@ -2301,6 +2343,13 @@ export class ViewRegistry implements vscode.Disposable {
       });
     }
     this.callTreeState[direction].consume(visible.length);
+    if (owner.childrenRevision) {
+      const previous = this.callChildContributions.get(owner);
+      this.callChildContributions.set(owner, {
+        count: (previous?.count ?? 0) + visible.length,
+        keys: [...(previous?.keys ?? []), ...states.keys()],
+      });
+    }
     const children = visible.map((candidate) =>
       candidate.kind === "additional"
         ? candidate.node
@@ -2402,13 +2451,13 @@ export class ViewRegistry implements vscode.Disposable {
         : vscode.TreeItemCollapsibleState.None,
     };
     if (expandable) {
-      node.loadChildren = () => this.loadCallChildren(
+      this.installCallChildren(node, () => this.loadCallChildren(
         node,
         occurrence.value,
         direction,
         [...ancestors, occurrence.semanticKey],
         depth + 1,
-      );
+      ), direction);
     }
     if (!occurrence.fallback) {
       node.resolveVisible = () => this.enrichCallOccurrenceNode(node);

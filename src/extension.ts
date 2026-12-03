@@ -937,6 +937,7 @@ export async function activate(
   );
 
   if (builtin) context.subscriptions.push(
+    builtin.onDidCommit(() => views.markCallHierarchyDirty()),
     builtin.onDidChange(() => scheduleProjectDiagnosticsRefresh(150)),
     builtin.onDidInvalidate(() => {
       views.markCallHierarchyDirty();

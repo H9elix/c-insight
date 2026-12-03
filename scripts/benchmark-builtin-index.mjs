@@ -31,15 +31,26 @@ function connection() {
     const id = ++next; pending.set(id, { resolve, reject }); worker.postMessage({ id, method, params });
   }) };
 }
-let active;
+let active, monitor;
 try {
   await discover(resolve(root)); paths.sort();
   const files = paths.map(path => ({ path, uri: pathToFileURL(path).href }));
   const cacheFile = join(temporary, "index.gz");
   for (const pass of ["cold", "warm"]) {
     active = connection(); const started = performance.now();
+    let peakRss = process.memoryUsage().rss, finished = false, queriesWhileUpdating = 0;
+    const queryLatencies = [];
+    monitor = setInterval(() => {peakRss = Math.max(peakRss, process.memoryUsage().rss);}, 10);
     await active.send("initialize", { assets: resolve("dist/tree-sitter"), cacheFile, maximumBytes });
-    const { stats } = await active.send("sync", { key: "read-only-benchmark", files, maximumBytes, maximumFileSize: 2 * 1024 * 1024 });
+    const syncing = active.send("sync", { key: "read-only-benchmark", files, maximumBytes, maximumFileSize: 2 * 1024 * 1024 }).finally(() => {finished = true;});
+    while (pass === "warm" && !finished) {
+      const queryStart = performance.now();
+      const result = await active.send("query", {method: "workspace/symbol", params: {query: "main"}, documents: [], openUris: [], maximumFileSize: 2 * 1024 * 1024});
+      queryLatencies.push(performance.now() - queryStart);
+      if (result.stats.updating) queriesWhileUpdating++;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const { stats } = await syncing;
     const indexMs = Math.round(performance.now() - started);
     const queryStarted = performance.now();
     const result = await active.send("query", { method: "workspace/symbol", params: { query: "main" }, documents: [], openUris: [], maximumFileSize: 2 * 1024 * 1024 });
@@ -47,9 +58,12 @@ try {
     const saved = await active.send("flush", {});
     console.log(JSON.stringify({ pass, inputFiles: files.length, maximumIndexMiB: maximumBytes / 1024 / 1024, indexMs, stats: {...stats, ...saved.stats},
       symbolQueryMs, checkpointWaitMs: Math.round(performance.now() - checkpointStarted), matches: result.result.length,
-      cacheBytes: (await stat(cacheFile)).size, processRssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024) }));
+      cacheBytes: (await stat(cacheFile)).size, processRssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      processPeakRssMiB: Math.round(peakRss / 1024 / 1024), queriesWhileUpdating, maximumConcurrentQueryMs: queryLatencies.length ? Math.round(Math.max(...queryLatencies)) : undefined }));
+    clearInterval(monitor);
     await active.worker.terminate(); active = undefined;
   }
 } finally {
+  clearInterval(monitor);
   if (active) await active.worker.terminate(); await rm(temporary, { recursive: true, force: true });
 }

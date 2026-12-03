@@ -8,7 +8,7 @@ interface Node {
   load?: () => Promise<Node[]>;
 }
 
-function fixture(initialRoots: Node[], filterLoadedChildren = false) {
+function fixture(initialRoots: Node[], filterLoadedChildren = false, prepareExpansion?: (node: Node) => void) {
   let roots = initialRoots;
   let loads = 0;
   const pending = new WeakMap<Node, Promise<Node[]>>();
@@ -28,6 +28,7 @@ function fixture(initialRoots: Node[], filterLoadedChildren = false) {
       return node.children ?? [];
     },
     parent: (node) => node.parent,
+    prepareExpansion,
     loadedChildren: filterLoadedChildren ? node => node.children ?? [] : undefined,
   };
   const model = new ResultTreeModel(source);
@@ -35,6 +36,24 @@ function fixture(initialRoots: Node[], filterLoadedChildren = false) {
 }
 
 describe("custom result tree model", () => {
+  it("prepares a lazy generation refresh only on explicit expansion, not painting or collapsing", async () => {
+    const root: Node = { key: "root", initial: true, children: [{ key: "child" }] };
+    let prepared = 0;
+    const f = fixture([root], false, node => { assert.equal(node, root); prepared++; });
+    await f.model.refresh();
+    const id = f.model.snapshot()[0].id;
+    f.model.updateDescription(root); await f.model.refresh();
+    assert.equal(prepared, 0);
+    await f.model.setExpanded(id, false);
+    assert.equal(prepared, 0);
+    await f.model.setExpanded(id, true);
+    assert.equal(prepared, 1);
+    await f.model.setExpanded(id, true); await f.model.refresh();
+    assert.equal(prepared, 1);
+    await f.model.collapseAll(); assert.equal(prepared, 1);
+    f.model.dispose();
+  });
+
   it("indexes collapsed materialized symbols without loading lazy children or changing expansion", async () => {
     const member: Node = { key: "read_frame" };
     const group: Node = { key: "Codec", children: [member] }; member.parent = group;

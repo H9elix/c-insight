@@ -31,6 +31,7 @@ export interface ResultTreeSource<T> {
   roots(): readonly T[];
   describe(node: T): ResultTreeDescription;
   children(node: T): Promise<readonly T[]>;
+  prepareExpansion?(node: T): void;
   parent(node: T): T | undefined;
   /** Optional, already-materialized children only; never hydrates lazy branches. */
   loadedChildren?(node: T): readonly T[];
@@ -133,6 +134,7 @@ export class ResultTreeModel<T extends object> {
   async setExpanded(id: string, expanded: boolean): Promise<void> {
     const row = this.row(id);
     if (!row?.expandable || row.expanded === expanded) return;
+    if (expanded) this.source.prepareExpansion?.(row.node);
     this.expansion.set(id, { expanded, initial: row.initiallyExpanded });
     row.expanded = expanded;
     row.loading = expanded;

@@ -110,6 +110,8 @@ Download the VSIX matching your extension host's OS and architecture, together w
 | Microsoft C/C++ language service (cpptools) | Explicit opt-in through `cInsight.engine` | Useful when the project already relies on cpptools; performance and available evidence may differ |
 | Tree-sitter source index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `tree-sitter`; project-local caches; VS Code encoding settings support mixed UTF-8, GBK and other source | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
 
+Tree-sitter queries can use the last committed index during background updates. New data is used on the next deliberate query, without automatically repainting existing views; explicit Refresh waits for fresh data.
+
 Changing `cInsight.engine` requires **Developer: Reload Window**. C Insight reports conflicting active semantic providers before changing workspace-scoped settings.
 
 ### 3. Provide real project configuration

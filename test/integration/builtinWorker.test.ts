@@ -21,8 +21,8 @@ before(async () => {
 });
 after(async () => { if (temporary) await rm(temporary, { recursive: true, force: true }); });
 
-function client(bundlePath = bundle) {
-  const worker = new Worker(bundlePath); let id = 0, paused = false;
+function client(bundlePath = bundle, workerData?: unknown) {
+  const worker = new Worker(bundlePath, { workerData }); let id = 0, paused = false;
   let pauseObserver: (() => void) | undefined;
   const waiting = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();
   worker.on("message", message => {
@@ -52,6 +52,99 @@ function client(bundlePath = bundle) {
 }
 
 describe("bundled Tree-sitter worker and persistent index", () => {
+  it("retires clean editor overlays when the saved disk model changes", async () => {
+    const source = path.join(temporary, "clean-overlay.c"), uri = pathToFileURL(source).href, connection = client();
+    const sync = { key: "clean-overlay", files: [{ uri, path: source }], maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    const query = (word: string, documents: any[] = []) => connection.send("query", { method: "workspace/symbol", params: { query: word }, documents, openUris: [uri], maximumFileSize: 1024 });
+    try {
+      await writeFile(source, "int disk_before;\n");
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes }); await connection.send("sync", sync);
+      assert.equal((await query("editor_before", [{ uri, text: "int editor_before;\n", dirty: false }])).result.length, 1);
+      await writeFile(source, "int disk_after;\n"); await connection.send("sync", { ...sync, mode: "incremental" });
+      assert.equal((await query("disk_after")).result.length, 1);
+      assert.equal((await query("editor_before")).result.length, 0);
+    } finally { await connection.stop(); }
+  });
+
+  it("publishes a coherent generation for a large replacement instead of partial file tables", async () => {
+    const files = [];
+    for (let i = 0; i < 60; i++) {
+      const source = path.join(temporary, `staged-${i}.c`); await writeFile(source, `int staged_old_${i};\n`);
+      files.push({ uri: pathToFileURL(source).href, path: source });
+    }
+    const connection = client(), sync = { key: "staged", files, maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    try {
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes }); await connection.send("sync", sync);
+      for (let i = 0; i < files.length; i++) await writeFile(files[i].path, `int staged_new_${i};\n`);
+      let finished = false, samples = 0;
+      const updating = connection.send("sync", sync).finally(() => { finished = true; });
+      while (!finished) {
+        const result = await connection.send("query", { method: "workspace/symbol", params: { query: "staged_" }, documents: [], openUris: [] });
+        assert.equal(result.result.length, 60);
+        const old = result.result.filter((symbol: any) => symbol.name.includes("_old_")).length;
+        assert(old === 0 || old === 60, "A query must not see partially replaced posting tables"); samples++;
+      }
+      await updating; assert(samples > 0);
+    } finally { await connection.stop(); }
+  });
+
+  it("serves committed queries while the CPU builder is paused, preserves overlays, and retains the index on failure", async () => {
+    const pausedBundle = path.join(temporary, "nonblocking-worker.cjs"), gate = new SharedArrayBuffer(8), flags = new Int32Array(gate);
+    Atomics.store(flags, 0, 1);
+    await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: pausedBundle, logLevel: "silent",
+      alias: { "web-tree-sitter": path.resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs") }, plugins: [{ name: "pause-source-builder", setup(builder) {
+        builder.onLoad({ filter: /sourceBuilder\.ts$/ }, async args => {
+          let source = await readFile(args.path, "utf8");
+          source = source.replace("cInsightSourceBuilder: true", "cInsightSourceBuilder: true, fixtureGate: workerData?.fixtureGate");
+          source = source.replace("const { file, previous } = params;", 'const gate = workerData?.fixtureGate && new Int32Array(workerData.fixtureGate);\nif (gate) { if (Atomics.load(gate, 0) === -1) throw new Error("injected source build failure"); if (Atomics.load(gate, 0) === 0) { Atomics.store(gate, 1, 1); Atomics.wait(gate, 0, 0); } }\nconst { file, previous } = params;');
+          return { contents: source, loader: "ts" };
+        });
+      } }] });
+    const source = path.join(temporary, "nonblocking.c"), uri = pathToFileURL(source).href, cacheFile = path.join(temporary, "nonblocking.gz");
+    const connection = client(pausedBundle, { fixtureGate: gate });
+    const sync = { key: "nonblocking", files: [{ uri, path: source }], maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    const query = (word: string, documents: any[] = [], openUris: string[] = []) => connection.send("query", { method: "workspace/symbol", params: { query: word }, documents, openUris, maximumFileSize: 1024 });
+    let updating: Promise<unknown> | undefined;
+    const release = () => { Atomics.store(flags, 0, 1); Atomics.notify(flags, 0); };
+    try {
+      await writeFile(source, "void previous_symbol(void) {}\n");
+      await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
+      const cold = await connection.send("sync", sync); await connection.send("flush", {});
+      const roots = (await connection.send("query", { method: "textDocument/prepareCallHierarchy", params: { textDocument: { uri }, position: { line: 0, character: 5 } }, documents: [], openUris: [] })).result;
+      await writeFile(source, "void current_symbol(void) {}\n");
+      Atomics.store(flags, 0, 0);
+      updating = connection.send("sync", { ...sync, mode: "incremental" });
+      const deadline = Date.now() + 5000;
+      while (!Atomics.load(flags, 1) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(Atomics.load(flags, 1), 1, "The builder must actually be CPU-blocked");
+      const before = await Promise.race([query("previous_symbol"), new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Query waited for paused CPU builder")), 1500))]);
+      assert.equal(before.result.length, 1); assert(before.stats.available); assert(before.stats.updating);
+      assert.equal((await query("current_symbol")).result.length, 0);
+      assert.equal((await query("unsaved_symbol", [{ uri, text: "int unsaved_symbol;\n", dirty: true }], [uri])).result.length, 1);
+      assert.equal(JSON.parse(gunzipSync(await readFile(cacheFile)).toString()).files[0][1].model.strings.includes("previous_symbol"), true);
+      release(); await updating;
+      assert.equal((await query("unsaved_symbol", [], [uri])).result.length, 1, "Commit must retain the newest dirty overlay");
+      const committed = await query("current_symbol"); assert.equal(committed.result.length, 1); assert(committed.stats.generation! > cold.stats.generation!);
+      await assert.rejects(connection.send("query", { method: "callHierarchy/incomingCalls", params: { item: roots[0] }, documents: [], openUris: [] }), /stale/);
+      Atomics.store(flags, 0, -1); await writeFile(source, "void failed_symbol(void) {}\n");
+      await assert.rejects(connection.send("sync", { ...sync, mode: "incremental" }), /injected source build failure/);
+      const retained = await query("current_symbol"); assert.equal(retained.result.length, 1); assert(retained.stats.available); assert(retained.stats.updateError);
+      release(); await connection.send("sync", { ...sync, mode: "incremental" });
+      assert.equal((await query("failed_symbol")).result.length, 1);
+      Atomics.store(flags, 1, 0); Atomics.store(flags, 0, 0);
+      await writeFile(source, "void obsolete_scope(void) {}\n");
+      updating = connection.send("sync", { ...sync, mode: "incremental" });
+      const obsolete = assert.rejects(updating, /superseded/);
+      const scopeDeadline = Date.now() + 5000;
+      while (!Atomics.load(flags, 1) && Date.now() < scopeDeadline) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(Atomics.load(flags, 1), 1);
+      await connection.send("invalidate", { blockQueries: true }); await obsolete;
+      await assert.rejects(query("failed_symbol"), /not ready/);
+      release(); await connection.send("sync", { ...sync, key: "new-scope" });
+      assert.equal((await query("obsolete_scope")).result.length, 1);
+    } finally { release(); await updating?.catch(() => undefined); await connection.stop(); }
+  });
+
   it("indexes unopened GBK macro headers and rechecks encoding policy without source changes", async () => {
     const header = path.join(temporary, "encoded-guard.h"), source = path.join(temporary, "encoded-caller.c");
     const headerText = "/* 中文注释：检查参数并返回错误，保留原始编码。 */\r\n#define CI_ASSERT_RET(c, r) if (!(c)) return (r)\r\n";
@@ -143,11 +236,18 @@ describe("bundled Tree-sitter worker and persistent index", () => {
       assert.equal((await connection.send("query", query("disk_value"))).result.length, 1, "Closing the dirty buffer restores disk contents");
       await connection.send("query", query("unsaved_value", dirty, [uri]));
     } finally { await connection.stop(); }
+    connection = client();
+    try {
+      const incompatible = await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes, key: "changed-encoding-or-exclusion" });
+      assert.equal(incompatible.stats.available, false, "An incompatible warm snapshot must not become queryable");
+      await assert.rejects(connection.send("query", query("disk_value")), /not ready/);
+    } finally { await connection.stop(); }
     await utimes(cacheFile, new Date(1000000000), new Date(1000000000));
     connection = client();
     try {
-      const initialized = await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
+      const initialized = await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes, key: sync.key });
       assert.equal(initialized.stats.cacheLoaded, true);
+      assert.equal((await connection.send("query", query("disk_value"))).result.length, 1, "A compatible warm snapshot must serve queries before reconciliation");
       const warm = await connection.send("sync", sync);
       assert.equal(warm.stats.parsed, 0); assert.equal(warm.stats.reused, 1);
       assert.equal((await stat(cacheFile)).mtimeMs, 1000000000, "An unchanged warm index must not rewrite the complete snapshot");

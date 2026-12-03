@@ -3,6 +3,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { writeExportWithinBudget } from "../utils/exportWriter";
 import { showEditorLocation } from "../utils/editorNavigation";
+import { copySourceProof, sourceProof } from "../builtin/sourceProvenance";
 import {
   DocumentSymbol,
   SymbolKind,
@@ -1957,6 +1958,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
         ? "method"
         : "function";
     return {
+      ...(sourceProof(raw.selectionRange) ? { cInsightSource: sourceProof(raw.selectionRange) } : {}),
       id: graphNodeId(kind, raw.uri, line, raw.name),
       kind,
       name: raw.name,
@@ -2193,9 +2195,11 @@ function nodeLocation(
   }
   const line = Math.max(0, (node.line ?? 1) - 1);
   const character = Math.max(0, node.character ?? 0);
+  const range = new vscode.Range(line, character, line, character);
+  copySourceProof(node, range);
   return new vscode.Location(
     vscode.Uri.parse(node.uri),
-    new vscode.Range(line, character, line, character),
+    range,
   );
 }
 

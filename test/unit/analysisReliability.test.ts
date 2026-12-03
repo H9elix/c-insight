@@ -6,6 +6,12 @@ import {
 } from "../../src/diagnostics/analysisReliability";
 
 describe("analysis reliability", () => {
+  it("keeps the committed source index available while updating or after a build failure", () => {
+    const state = { clangdState: "ready", indexStatus: "idle" as const, hasCompilationDatabase: false, currentSourceFile: true, hasCompileCommand: false, missingIncludes: 0, syntaxOnly: true };
+    assert.equal(evaluateReliability({ ...state, sourceIndexUpdating: true }).level, "limited");
+    assert(evaluateReliability({ ...state, sourceIndexUpdating: true }).issues.some(issue => issue.code === "source-index-updating"));
+    assert(evaluateReliability({ ...state, sourceIndexUpdateError: true }).issues.some(issue => issue.code === "source-index-update-failed"));
+  });
   it("reports reliable results when the project is ready and configured", () => {
     assert.deepEqual(
       evaluateReliability({

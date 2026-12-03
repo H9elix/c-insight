@@ -12,6 +12,8 @@ import type { PreviewSessionState } from "../session/workspaceSession";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import { sameDefinitionLocation } from "../utils/definitionLocation";
 import { showEditorLocation } from "../utils/editorNavigation";
+import { assertSourceLocation } from "../utils/sourceLocationGuard";
+import { sourceProof } from "../builtin/sourceProvenance";
 import {
   expandPreviewRange,
   initialPreviewRange,
@@ -81,7 +83,7 @@ export class CodePreviewProvider
   implements vscode.WebviewViewProvider, vscode.Disposable
 {
   private view?: vscode.WebviewView;
-  private readonly shared: { state?: PreviewState; locked: boolean; definitionGeneration: number; definitionCancellation?: vscode.CancellationTokenSource; definitionOwner?: CodePreviewProvider };
+  private readonly shared: { state?: PreviewState; locked: boolean; locationGeneration: number; definitionGeneration: number; definitionCancellation?: vscode.CancellationTokenSource; definitionOwner?: CodePreviewProvider };
   private get state(): PreviewState | undefined { return this.shared.state; }
   private set state(value: PreviewState | undefined) { this.shared.state = value; }
   private rendered?: RenderedDocument;
@@ -126,7 +128,7 @@ export class CodePreviewProvider
     private readonly navigationHistory: NavigationHistoryExplorer,
     private readonly owner?: CodePreviewProvider,
   ) {
-    this.shared = owner?.shared ?? { locked: false, definitionGeneration: 0 };
+    this.shared = owner?.shared ?? { locked: false, definitionGeneration: 0, locationGeneration: 0 };
     this.clearGuard = owner?.clearGuard ?? new PreviewClearGuard();
     this.ownership = owner?.ownership ?? new PreviewOwnership();
     this.semanticTokens = owner?.semanticTokens ?? new Map();
@@ -216,6 +218,12 @@ export class CodePreviewProvider
     title: string | undefined,
     source: NavigationSource,
   ): Promise<void> {
+    const generation = ++this.shared.locationGeneration;
+    if (sourceProof(location.range)) {
+      const document = await vscode.workspace.openTextDocument(location.uri);
+      if (generation !== this.shared.locationGeneration) return;
+      assertSourceLocation(document, location.range);
+    }
     const next: PreviewState = {
       location,
       mode,

@@ -252,6 +252,9 @@ describe("project diagnostics model", () => {
     const encodingReport = { ...report, sourceIndex: { ...report.sourceIndex, encodings: { gbk: 2 }, guessedFiles: 1, encodingFallbacks: 1, skipReasons: { encoding: 3, binary: 1 } } };
     assert.match(renderProjectDiagnosticsText(encodingReport), /Source encodings: gbk=2; guessed 1; configured fallback 1/);
     assert.match(renderProjectDiagnosticsText(encodingReport), /Source index skips: encoding=3, binary=1/);
+    const updateReport = { ...encodingReport, sourceIndex: { ...encodingReport.sourceIndex, generation: 4, available: true, updating: false, updateError: "failed at /private/source.c" } };
+    assert.match(renderProjectDiagnosticsText(updateReport), /generation: 4; available true/);
+    assert.equal(redactProjectDiagnosticsReport(updateReport, "paths").sourceIndex?.updateError, "<redacted-source-index-update-error>");
     assert.equal(paths.currentFile?.path, "<redacted-path>");
     assert.equal(
       paths.currentFile?.command?.includePaths[0],

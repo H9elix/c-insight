@@ -4,6 +4,10 @@ import { initialIndexProgress } from "../../src/clangd/indexProgress";
 import { reliabilityStatusPresentation } from "../../src/diagnostics/reliabilityStatusPresentation";
 
 describe("reliability status bar presentation", () => {
+  it("shows background source updates without marking the index unavailable", () => {
+    const result = reliabilityStatusPresentation({ level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));
+    assert.match(result.text, /Updating index/); assert.match(result.tooltip, /last committed/); assert.equal(result.severity, "warning");
+  });
   it("shows a compact ready state", () => {
     const result = reliabilityStatusPresentation(
       { level: "reliable", issues: [] },

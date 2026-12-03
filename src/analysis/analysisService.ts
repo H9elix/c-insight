@@ -29,6 +29,7 @@ import {
 import { MicrosoftSemanticProvider } from "./microsoftSemanticProvider";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import type { AnalysisBackend } from "../builtin/builtinService";
+import { copySourceProof } from "../builtin/sourceProvenance";
 
 export interface RequestTimingStats {
   measured: number;
@@ -130,6 +131,7 @@ export class AnalysisService {
 
   get sourceIndexStatus() { return this.backend?.status; }
   invalidateSourceIndex(): void { this.backend?.invalidate?.(); }
+  async refreshSourceIndex(): Promise<void> { await this.backend?.refresh?.(); }
 
   async definition(
     uri: vscode.Uri,
@@ -476,12 +478,14 @@ export class AnalysisService {
   }
 
   toVsRange(range: Range): vscode.Range {
-    return new vscode.Range(
+    const converted = new vscode.Range(
       range.start.line,
       range.start.character,
       range.end.line,
       range.end.character,
     );
+    copySourceProof(range, converted);
+    return converted;
   }
 
   private async request<T>(

@@ -43,6 +43,7 @@ export function reliabilityStatusPresentation(
     };
   }
   if (reliability.level === "limited") {
+    if (reliability.issues.some(issue => issue.code === "source-index-updating")) return { text: "$(sync~spin) C Insight: Updating index", tooltip: tooltipLines.join("\n"), severity: "warning" };
     return {
       text: `$(warning) C Insight: ${reliability.issues.length} issue${
         reliability.issues.length === 1 ? "" : "s"

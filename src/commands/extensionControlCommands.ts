@@ -13,7 +13,7 @@ export function registerExtensionControlCommands(
   manager: ClangdManager,
   controller: ContextController,
   views: ViewRegistry,
-  invalidateSourceIndex: () => void = () => {},
+  invalidateSourceIndex: () => void | Promise<void> = () => {},
 ): void {
   register(COMMANDS.ABOUT, async () => {
     const manifest = context.extension.packageJSON as {
@@ -49,7 +49,7 @@ export function registerExtensionControlCommands(
   register(COMMANDS.UNPIN_REFERENCES, () => { views.unpinReferences(); controller.refresh(); });
   register(COMMANDS.PIN_CALL_HIERARCHY, () => views.pinCallHierarchy());
   register(COMMANDS.UNPIN_CALL_HIERARCHY, () => { views.unpinCallHierarchy(); controller.refresh(); });
-  register(COMMANDS.REFRESH, () => { invalidateSourceIndex(); controller.refresh(true); });
+  register(COMMANDS.REFRESH, async () => { await invalidateSourceIndex(); controller.refresh(true); });
   register(COMMANDS.RESTART_CLANGD, async () => {
     if (engine === "tree-sitter") {
       void vscode.window.showInformationMessage(vscode.l10n.t("The Tree-sitter source index does not run clangd. Reload Window to reload the index."));

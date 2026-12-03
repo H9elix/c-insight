@@ -10,7 +10,9 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
   const originals = keys.map(key => config.inspect(key)?.workspaceValue);
   const header = vscode.Uri.joinPath(root, "encoding-guard.h"), source = vscode.Uri.joinPath(root, "encoding-caller.c");
   const text = '/* 中文注释：跨文件查询。 */\r\n#include "encoding-guard.h"\r\nint encoded_caller(int n) { CI_ENCODING_GUARD(n); return n; }\r\n';
+  const scopeKey = () => (builtin as unknown as { indexScope(): { key: string } }).indexScope().key;
   const set = async (key: string, value: unknown) => {
+    const previousScope = scopeKey();
     let changed = false;
     const listener = vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration(`files.${key}`, root)) changed = true; });
     try {
@@ -18,12 +20,14 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
       const deadline = Date.now() + 5000;
       while (!changed && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
       assert(changed, `Encoding configuration event missing: ${key}`);
+      assert.notEqual(scopeKey(), previousScope, `Warm snapshot compatibility must include files.${key}`);
     } finally { listener.dispose(); }
   };
   try {
     await vscode.workspace.fs.writeFile(header, iconv.encode("/* 中文注释：检查输入并返回。 */\r\n#define CI_ENCODING_GUARD(n) if (!(n)) return -1\r\n", "gbk"));
     await vscode.workspace.fs.writeFile(source, iconv.encode(text, "gbk"));
     builtin.invalidate();
+    await builtin.whenIdle();
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 0);
     assert((builtin.status.skipReasons?.encoding ?? 0) >= 2);
     await set("encoding", "gbk");

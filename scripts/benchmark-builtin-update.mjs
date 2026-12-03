@@ -31,7 +31,9 @@ try {
             return {loader: "ts", contents};
           });
         }}]});
-      worker = new Worker(result.outputFiles[0].text, {eval: true});
+      const baselineBundle = join(temporary, "baseline-worker.cjs");
+      await writeFile(baselineBundle, result.outputFiles[0].text);
+      worker = new Worker(baselineBundle);
     } else worker = new Worker(resolve("dist/builtinIndexWorker.js"));
     active = worker;
     let serial = 0; const pending = new Map();
@@ -60,6 +62,30 @@ try {
       if (!baseline && pass !== "cold") {assert.equal(stats.checked, 1); assert.equal(stats.parsed, 1); assert.equal(stats.reused, count - 1);}
       console.log(JSON.stringify({engine: baseline ? values.baseline : "working-tree", pass, files: stats.files, symbols: stats.symbols, occurrences: stats.occurrences,
         checked: stats.checked, parsed: stats.parsed, reused: stats.reused, foregroundMs: Math.round(foregroundMs), queryMs: Math.round(performance.now() - queryStarted), persistence: stats.persistence}));
+    }
+    // Rebuild many changed models while an unrelated browsing query remains active.
+    if (count > 1) {
+      for (let i = 0; i < files.length; i++) await writeFile(files[i].path, (await readFile(files[i].path, "utf8")) + "/* bulk-save */\n");
+      let finished = false, peakRss = process.memoryUsage().rss, oldGenerationQueries = 0;
+      const latencies = [], monitor = setInterval(() => {peakRss = Math.max(peakRss, process.memoryUsage().rss);}, 10);
+      const start = performance.now();
+      const updating = send("sync", {...sync, files, mode: baseline && !baselineIncremental ? "full" : "incremental"}).finally(() => {finished = true;});
+      try {
+        while (!finished) {
+          const queryStart = performance.now();
+          const queried = await send("query", {method: "workspace/symbol", params: {query: "f_0_0"}, documents: [], openUris: [], maximumFileSize: sync.maximumFileSize});
+          assert.equal(queried.result.length, 1); latencies.push(performance.now() - queryStart);
+          if (queried.stats.updating) oldGenerationQueries++;
+          await new Promise(resolve => setTimeout(resolve, 2));
+        }
+        const {stats} = await updating;
+        assert.equal(stats.files, count); assert.equal(stats.skipped, 0);
+        latencies.sort((a, b) => a - b);
+        console.log(JSON.stringify({engine: baseline ? values.baseline : "working-tree", pass: "bulk-save-with-queries", files: stats.files,
+          updateMs: Math.round(performance.now() - start), queries: latencies.length, oldGenerationQueries,
+          p95QueryMs: Math.round(latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * .95))]), maximumQueryMs: Math.round(latencies.at(-1)),
+          processPeakRssMiB: Math.round(peakRss / 1024 / 1024)}));
+      } finally {clearInterval(monitor); await updating;}
     }
     if (!baseline || baselineIncremental) await send("flush", {});
     const saved = JSON.parse(gunzipSync(await readFile(cacheFile)).toString());

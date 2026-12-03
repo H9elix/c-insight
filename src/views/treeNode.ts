@@ -26,6 +26,8 @@ export interface TreeNode {
   historyEntryId?: number;
   contextValue?: string;
   loadChildren?: () => Promise<TreeNode[]>;
+  /** Optional lazy cache generation; a change alone never emits a tree event. */
+  childrenRevision?: () => number | undefined;
   resolveVisible?: () => Promise<void>;
   command?: vscode.Command;
   callKey?: string;
@@ -76,6 +78,8 @@ export class MutableTreeProvider
   private roots: TreeNode[] = [];
   private interactionScope = "unregistered";
   private readonly pendingChildren = new WeakMap<TreeNode, Promise<TreeNode[]>>();
+  private readonly childrenRevisions = new WeakMap<TreeNode, number | undefined>();
+  private readonly reloadChildren = new WeakSet<TreeNode>();
   private readonly emitter = new vscode.EventEmitter<
     TreeNode | undefined | null | void
   >();
@@ -152,16 +156,22 @@ export class MutableTreeProvider
     if (!node) {
       return this.roots;
     }
-    if (node.loadChildren && !node.children) {
+    const revision = node.childrenRevision?.();
+    if (node.loadChildren && (!node.children || this.reloadChildren.has(node))) {
       let pending = this.pendingChildren.get(node);
       if (!pending) {
         const load = node.loadChildren;
-        pending = Promise.resolve().then(load);
+        pending = Promise.resolve().then(load).then(children => {
+          node.children = children;
+          this.reloadChildren.delete(node);
+          if (node.childrenRevision) this.childrenRevisions.set(node, revision);
+          else node.loadChildren = undefined;
+          return children;
+        });
         this.pendingChildren.set(node, pending);
       }
       try {
-        node.children = await pending;
-        node.loadChildren = undefined;
+        await pending;
       } finally {
         if (this.pendingChildren.get(node) === pending) this.pendingChildren.delete(node);
       }
@@ -171,6 +181,13 @@ export class MutableTreeProvider
       child.parent = node;
     }
     return children;
+  }
+
+  /** Called only by an actual expand action, not paint/description refreshes. */
+  prepareExpansion(node: TreeNode): void {
+    if (node.childrenRevision && this.childrenRevisions.get(node) !== node.childrenRevision()) {
+      this.reloadChildren.add(node);
+    }
   }
 
   getParent(node: TreeNode): TreeNode | undefined {
