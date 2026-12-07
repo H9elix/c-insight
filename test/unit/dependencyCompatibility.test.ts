@@ -49,9 +49,9 @@ describe("security override dependency compatibility", () => {
       overrides: Record<string, { minimatch?: string; glob?: string }>;
     };
     for (const consumer of ["vscode-languageclient", "@vscode/vsce", "@typescript-eslint/typescript-estree"]) {
-      assert.equal(manifest.overrides[consumer]?.minimatch, "11.0.5", consumer);
+      assert.equal(manifest.overrides[consumer]?.minimatch, "11.0.10", consumer);
     }
-    assert.equal(manifest.overrides["@vscode/l10n-dev"]?.glob, "14.0.4");
+    assert.equal(manifest.overrides["@vscode/l10n-dev"]?.glob, "14.0.8");
     assert.equal(Object.keys(manifest.overrides).some(key => key.startsWith("minimatch")), false);
   });
 
@@ -61,9 +61,11 @@ describe("security override dependency compatibility", () => {
     };
     for (const [path, entry] of Object.entries(lock.packages)) {
       if (path.endsWith("node_modules/minimatch") && Number(entry.version?.split(".")[0]) >= 7) {
-        assert.equal(entry.version, "11.0.5", path);
+        assert.equal(entry.version, "11.0.10", path);
       }
     }
+    assert.equal(lock.packages["node_modules/glob"]?.version, "14.0.8");
+    assert.equal(lock.packages["node_modules/cross-spawn"]?.version, "7.1.2");
     assert.equal(clientRequire("minimatch"), createRequire(resolve("package.json"))("minimatch"));
     assert.equal(Object.getOwnPropertyDescriptor(minimatch.Minimatch.prototype, "makeRe"), undefined);
   });

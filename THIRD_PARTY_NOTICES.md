@@ -13,7 +13,7 @@ This file is generated from the production dependency tree by `npm run third-par
 | `chardet@2.1.1` | MIT |
 | `iconv-lite@0.7.3` | MIT |
 | `ignore@7.0.14` | MIT |
-| `minimatch@11.0.5` | BlueOak-1.0.0 |
+| `minimatch@11.0.10` | BlueOak-1.0.0 |
 | `node-addon-api@8.9.2` | MIT |
 | `node-gyp-build@4.8.4` | MIT |
 | `safer-buffer@2.1.2` | MIT |
@@ -669,7 +669,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### minimatch@11.0.5
+### minimatch@11.0.10
 
 ```text
 # Blue Oak Model License

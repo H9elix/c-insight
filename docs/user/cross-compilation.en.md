@@ -2,6 +2,8 @@
 
 This guide explains how to configure clangd or Microsoft C/C++ language service (cpptools) for bare-metal and embedded Linux projects. Your build system generates compilation databases and derived files; C Insight uses that information for source navigation.
 
+For browsing existing source without a target toolchain, select `"cInsight.engine": "builtin"` and follow the [Built-in Index guide](builtin-index.zh-CN.md). It needs no compilation database and retains parseable conditional branches without evaluating target-specific macros. Use the compiler-aware configuration below when you need the semantics of a particular build.
+
 ## Required project evidence
 
 The analysis engine needs the real command for each translation unit: cross-compiler and working directory, target CPU/ABI flags, sysroot, include paths, preprocessor definitions, language standard, and generated headers. A build-generated `compile_commands.json` is the preferred source. See clangd's [compile-command design](https://clangd.llvm.org/design/compile-commands).

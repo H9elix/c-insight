@@ -1,13 +1,13 @@
 # C Insight 文档索引
 
-本文档集对应 C Insight `0.24.1`，按用途分为以下五类。项目介绍和快速开始见 [English README](../README.md) 或[简体中文 README](../README.zh-CN.md)；源码、Issue 与发布包位于 [GitHub 仓库](https://github.com/H9elix/c-insight)。
+本文档集对应 C Insight `0.25.0`，按用途分为以下五类。项目介绍和快速开始见 [English README](../README.md) 或[简体中文 README](../README.zh-CN.md)；源码、Issue 与发布包位于 [GitHub 仓库](https://github.com/H9elix/c-insight)。
 
 ## 用户文档 `user/`
 
 - [中文用户手册](user/user-guide.zh-CN.md)：16 个独立功能视图、组合布局、共性交互、更新与会话机制，以及完整命令和配置参考。
 - [English user guide](user/user-guide.en.md)：英文功能视图、组合布局、交互、更新和配置说明。
 - [内置索引](user/builtin-index.zh-CN.md)：无需外部语言服务的基础 C/C++ 浏览、索引缓存、配置和准确性边界。
-- [交叉编译与嵌入式工程配置](user/cross-compilation.zh-CN.md)：中文的交叉工具链、编译数据库、sysroot 和双引擎配置说明。
+- [交叉编译与嵌入式工程配置](user/cross-compilation.zh-CN.md)：中文的交叉工具链、编译数据库、sysroot 和编译语义引擎配置说明，以及无需工具链的内置索引选择。
 - [Cross-compilation and embedded projects](user/cross-compilation.en.md)：English cross-toolchain, compilation database, sysroot, and engine guidance.
 
 ## 开发维护 `development/`
@@ -43,7 +43,7 @@
 
 ## 版本发布 `releases/`
 
-- [C Insight 0.24.1 发布说明](releases/v0.24.1.md)：与 GitHub Release 正文一致的中英双语功能更新；同目录保留旧版本发布记录。
+- [C Insight 0.25.0 发布说明](releases/v0.25.0.md)：与 GitHub Release 正文一致的中英双语功能更新；同目录保留旧版本发布记录。
 
 每个 `package.json` 版本必须存在对应的 `releases/v<version>.md`。质量门检查版本、中英双语、比较链接和未完成占位符，Tag 发布工作流直接使用该文件作为 GitHub Release 正文。
 

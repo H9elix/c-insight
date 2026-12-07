@@ -2,7 +2,7 @@
   "name": "c-insight",
   "displayName": "C Insight",
   "description": "%extension.description%",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "publisher": "H9elix",
   "author": {
     "name": "H9elix"
@@ -140,7 +140,7 @@
     "chardet": "2.1.1",
     "iconv-lite": "0.7.3",
     "ignore": "7.0.14",
-    "minimatch": "11.0.5",
+    "minimatch": "11.0.10",
     "tree-sitter-c": "0.24.1",
     "tree-sitter-cpp": "0.23.4",
     "vscode-languageclient": "^10.1.0",
@@ -160,16 +160,16 @@
   },
   "overrides": {
     "vscode-languageclient": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.10"
     },
     "@vscode/vsce": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.10"
     },
     "@vscode/l10n-dev": {
-      "glob": "14.0.4"
+      "glob": "14.0.8"
     }
   },
   "contributes": {

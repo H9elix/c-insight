@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
 
-- Added an independent Tree-sitter C/C++ source index with bundled WASM, definitions/declarations, symbols, references and source-derived call relationships without a compiler or language service.
-- Added lazy worker indexing, compact persistent snapshots, incremental file reuse, unsaved-buffer overlays, configurable source budgets/exclusions and source-index diagnostics. Actual call-site navigation and original macro identities are retained.
+- Added Built-in Index (`cInsight.engine: builtin`) as a third analysis engine, with bundled C/C++ syntax parsing, definitions/declarations, symbols, references and source-derived call relationships without a compiler or language service.
+- Store compressed snapshots under the project's `.c-insight/index/`, reuse unchanged models, prioritize unsaved buffers, and apply resource-scoped UTF-8, GBK, GB18030 and UTF-16 decoding settings with categorized skip diagnostics.
+- Update saved files incrementally in a separate builder while queries use the committed index. Commit new generations atomically without replacing current browsing results; protect navigation against changed source locations.
+- Added Update Built-in Index and Force Rebuild Built-in Index actions with progress, confirmation and retained browsing state. A rebuild reparses all included files while keeping the previous index queryable.
+- Preserve direct function-like macro identity even with same-name local variables, and retain exact source call sites. Invalid engine values report an error instead of silently starting clangd; engine-specific sessions remain isolated.
 
 ## 0.24.1
 

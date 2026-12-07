@@ -1,6 +1,6 @@
 # C Insight 中文开发者手册
 
-本文面向准备阅读、修改、测试或发布 C Insight 的开发者，内容与 `0.24.1` 源码结构对应。公开仓库为 `https://github.com/H9elix/c-insight`。用户操作和配置参数请查看 `docs/user/user-guide.zh-CN.md`；交叉工具链边界请查看 `docs/user/cross-compilation.zh-CN.md`；历史规划与延期事项请查看 `docs/planning/roadmap.md`。完整分类见 `docs/README.md`。
+本文面向准备阅读、修改、测试或发布 C Insight 的开发者，内容与 `0.25.0` 源码结构对应。公开仓库为 `https://github.com/H9elix/c-insight`。用户操作和配置参数请查看 `docs/user/user-guide.zh-CN.md`；交叉工具链边界请查看 `docs/user/cross-compilation.zh-CN.md`；历史规划与延期事项请查看 `docs/planning/roadmap.md`。完整分类见 `docs/README.md`。
 
 ## 1. 技术栈与运行边界
 
@@ -467,7 +467,7 @@ npm run test:e2e:combined
 npm run test:e2e:ffmpeg:microsoft
 ```
 
-依赖安全覆盖固定在 `package.json` 的 `overrides` 中：语言客户端、发布工具和 TypeScript ESLint 解析器分别使用 minimatch `11.0.5`，本地化工具的 glob 使用 `14.0.4`，ESLint 的 minimatch 3 保持原样。按使用方定向覆盖，兼容 CI 的 npm 10 和本地 npm 11 锁文件校验。新版匹配器移除了 `makeRe()`；构建补丁把客户端两处仅作有效性判断的调用改为检查解析后的 `set` 是否为空，路径匹配仍由 `match()` 完成。补丁不修改 `node_modules` 或全局原型。升级客户端或覆盖版本时，需同步审查补丁，运行 `dependencyCompatibility.test.ts`、完整质量门和宿主回归，重新生成第三方声明，并核对生产包。
+依赖安全覆盖固定在 `package.json` 的 `overrides` 中：语言客户端、发布工具和 TypeScript ESLint 解析器分别使用 minimatch `11.0.10`，本地化工具的 glob 使用 `14.0.8`，ESLint 的 minimatch 3 保持原样。开发工具的 cross-spawn 锁定为 `7.1.2`。按使用方定向覆盖，兼容 CI 的 npm 10 和本地 npm 11 锁文件校验。新版匹配器移除了 `makeRe()`；构建补丁把客户端两处仅作有效性判断的调用改为检查解析后的 `set` 是否为空，路径匹配仍由 `match()` 完成。补丁不修改 `node_modules` 或全局原型。升级客户端或覆盖版本时，需同步审查补丁，运行 `dependencyCompatibility.test.ts`、完整质量门和宿主回归，重新生成第三方声明，并核对生产包。
 
 慢速输入的 Extension Host 用例在每次调用 `default:type` 前立即恢复编辑器焦点，并确认字符实际写入夹具源码后再检查语义请求数量和编辑门控计数。不要仅在异步空闲等待前聚焦，因为 Webview 可能在等待期间或两次慢速输入之间才完成聚焦。失败信息同时记录活动文档、光标位置、源码是否修改及目标行。不能只依据计数为零就认定输入抑制成功，也不能放宽运行时断言来掩盖焦点问题。
 

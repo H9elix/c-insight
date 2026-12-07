@@ -4,7 +4,7 @@
 
 - Communicate with the maintainer in Simplified Chinese unless requested otherwise.
 - Preserve unrelated user changes and untracked assets. Do not stage generated VSIX files, local recordings, or design candidates.
-- The analysis engines are managed clangd and optional Microsoft C/C++ providers. Do not silently broaden provider capabilities or implement deferred roadmap items.
+- The analysis engines are managed clangd, optional Microsoft C/C++ providers, and the built-in syntax index (`builtin`). Keep syntax-derived relationships distinct from compiler semantics. Do not silently broaden provider capabilities or implement deferred roadmap items.
 
 ## Persistent regression knowledge
 

@@ -53,6 +53,18 @@ jobs:
       - name: Run VS Code Extension Host smoke test
         run: npm run test:e2e:xvfb
 
+      - name: Run Built-in Index and invalid-engine Extension Host regressions
+        run: |
+          npm run test:e2e:builtin
+          npm run test:e2e:engine-configuration
+
+      - name: Check Built-in Index on the minimum supported VS Code
+        env:
+          C_INSIGHT_VSCODE_TEST_VERSION: "1.95.0"
+        run: |
+          npm run test:e2e:builtin
+          npm run test:e2e:engine-configuration
+
       - name: Run Project Files Extension Host regressions
         run: npm run test:e2e:project-files
 
