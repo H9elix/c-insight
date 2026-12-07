@@ -610,6 +610,7 @@
 - CI 安装回归：本地 npm 11 通过的条件版本覆盖在 CI npm `10.9.9` 下报 `Missing: minimatch@10.2.6 from lock file`。改为语言客户端、发布工具和 TypeScript ESLint 解析器三个使用方的定向覆盖；同版 npm `10.9.9` 全新安装及审计通过，并补充覆盖声明守卫。匹配器解析版本、运行补丁和直接依赖版本保持不变。
 - `0.25.0` 发布准备（`2026-12-07`）：在线审计发现 3 个依赖告警，分别涉及 minimatch 通配模式编译／缓存、glob 排除规则及开发工具 cross-spawn 的 Windows 参数传递。核对[匹配器公告](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)、[glob 公告](https://github.com/advisories/GHSA-qxr8-q827-836c)及[进程调用公告](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)后，保持主版本，将定向覆盖更新为 minimatch `11.0.10`、glob `14.0.8`，锁文件的 cross-spawn 更新为 `7.1.2`；在线复审为零告警。现有两处客户端构建适配不变，兼容测试同时锁定实际解析版本，发布仍等待完整质量门和真实宿主检查。
 - 干净构建测试夹具（`2026-12-07`，`0.25.0` 发布准备）：首个[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47856133295)的安装和审计通过，质量门仅 `builtinProvenance` 失败。该测试在 bundle 执行之前读取 `dist/tree-sitter/`，本地已有构建资产掩盖了干净检出时的 `ENOENT`；不是发布包缺少 WASM，也不是引擎运行故障。修正为与其他解析器测试一致，在独立临时目录从锁定依赖复制三个真实 WASM，结束后清理，不依赖先运行打包。未通过的 CI 不创建版本标签；后续仍须验证完整新提交。
+- 下载附件独立校验（`2026-12-07`）：发布提交 `8ac4070` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47857069493)与[Release](https://github.com/H9elix/c-insight/actions/runs/47858933726)成功，8 个正式包、正文、代码和校验和已独立核验。但[商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746)在取凭据之前因校验器读取本地 `dist/tree-sitter/` 报 `ENOENT`；商城设计为下载附件、不重建，因此没有该目录。校验参考改为锁定依赖中的原始 WASM，与原生程序采用同一来源原则，不减弱头部或哈希校验。`releasePackaging` 增加没有本地 WASM 的下载包验证及有效头部但内容被改的拒绝检查。正式标签和附件保持不变，修正主干校验工具后再重试商城任务。
 
 <a id="ci-reg-047"></a>
 

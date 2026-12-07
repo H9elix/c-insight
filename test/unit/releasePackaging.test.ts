@@ -26,7 +26,10 @@ async function fixture(): Promise<string> {
     "dist/codicons/codicon.css": "/* icons */\n", "dist/codicons/codicon.ttf": "font fixture", "dist/ripgrep/sentinel.txt": "Keep the developer build untouched",
     ".cache/private.txt": "Must not be packaged", "node_modules/@vscode/ripgrep-universal/LICENSE": "MIT native fixture\n"};
   files["dist/builtinIndexWorker.js"] = "// source-index worker\n";
-  for (const name of ["web-tree-sitter.wasm", "tree-sitter-c.wasm", "tree-sitter-cpp.wasm"]) files[`dist/tree-sitter/${name}`] = "\0asm\x01\0\0\0";
+  for (const name of ["web-tree-sitter.wasm", "tree-sitter-c.wasm", "tree-sitter-cpp.wasm"]) {
+    files[`dist/tree-sitter/${name}`] = "\0asm\x01\0\0\0";
+    files[`node_modules/${name.slice(0, -5)}/${name}`] = "\0asm\x01\0\0\0";
+  }
   const targets: ReleaseTargets = await script("release-targets");
   for (const platform of targets.universalBinaries) files[`node_modules/@vscode/ripgrep-universal/bin/${targets.binaryFile(platform)}`] = `native ${platform}\n`;
   for (const [file, text] of Object.entries(files)) {
@@ -65,6 +68,10 @@ describe("platform release packaging", () => {
         assert(!zip.file("extension/.cache/private.txt"));
         assert(!zip.file("extension/dist/ripgrep/sentinel.txt"));
       }
+      await t.test("verifies downloaded packages without locally built WASM assets (CI-REG-046)", async () => {
+        await rm(join(root, "dist/tree-sitter"), {recursive: true});
+        assert.equal((await verifyReleaseAssets(options)).length, 8);
+      });
       const selected = results.find(result => result.target === "linux-armhf")!;
       const archive = join(options.outDir, selected.name), original = await readFile(archive);
       const sumsPath = join(options.outDir, "SHA256SUMS"), originalSums = await readFile(sumsPath, "utf8");
@@ -91,6 +98,7 @@ describe("platform release packaging", () => {
       await t.test("rejects a missing runtime asset", () => changedZip(zip => { zip.remove("extension/dist/textSearchWorker.js"); }, /missing.*textSearchWorker/));
       await t.test("rejects a missing source-index worker", () => changedZip(zip => { zip.remove("extension/dist/builtinIndexWorker.js"); }, /missing.*builtinIndexWorker/));
       await t.test("rejects a corrupt WASM grammar", () => changedZip(zip => { zip.file("extension/dist/tree-sitter/tree-sitter-c.wasm", "not WASM"); }, /invalid WASM header/));
+      await t.test("rejects modified WASM with a valid header", () => changedZip(zip => { zip.file("extension/dist/tree-sitter/tree-sitter-c.wasm", "\0asm\x01\0\0\0modified"); }, /changed WASM asset/));
       await t.test("rejects differing shared code", () => changedZip(zip => { zip.file("extension/dist/extension.js", "// changed"); }, /content differs/));
       await t.test("rejects a wrong platform label", async () => {
         const zip = await JSZip.loadAsync(original), xml = await zip.file("extension.vsixmanifest")!.async("string");

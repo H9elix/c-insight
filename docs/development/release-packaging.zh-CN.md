@@ -48,7 +48,7 @@ npm run package:release:verify -- --out-dir .cache/release-packages/platform-pre
 
 1. 8 个文件名及版本、发布者和安装目标正确，Universal 不带目标限制。
 2. ZIP 内容通过 CRC 校验，生产入口、匹配线程、图标字体、说明文件和许可证完整。
-3. 专用包只有对应的一份搜索程序，Universal 保留全部 12 份；每份程序与锁定依赖的 SHA-256 一致，非 Windows 程序保留执行权限。
+3. 专用包只有对应的一份搜索程序，Universal 保留全部 12 份；每份程序与锁定依赖的 SHA-256 一致，非 Windows 程序保留执行权限。三个 WASM 同样直接对照锁定依赖，校验下载包无需先构建本地 `dist`。
 4. 所有包的公共内容一致，原生许可证与依赖原文一致。
 5. `SHA256SUMS` 恰好覆盖所有 VSIX，无缺项、重复或不匹配；输出目录中的无关 VSIX 会使检查失败，而不是被自动删除。
 
