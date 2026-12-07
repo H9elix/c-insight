@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
+import * as ts from "typescript";
+import * as changes from "../../src/builtin/changeJournal";
+import * as model from "../../src/builtin/model";
+import * as cache from "../../src/builtin/cachePolicy";
+import * as resources from "../../src/builtin/resourceLimits";
+
+const compiled = ts.transpileModule(readFileSync("src/builtin/builtinService.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+function deferred() { let resolve!: () => void; return { promise: new Promise<void>(r => { resolve = r; }), release: () => resolve() }; }
+function fixture() {
+  class Emitter {
+    private callbacks = new Set<(...args: any[]) => void>();
+    event = (fn: (...args: any[]) => void) => { this.callbacks.add(fn); return { dispose: () => this.callbacks.delete(fn) }; };
+    fire(value?: unknown) { this.callbacks.forEach(fn => fn(value)); }
+    dispose() { this.callbacks.clear(); }
+  }
+  const noop = () => ({ dispose() {} });
+  const watcher = { dispose() {}, onDidCreate: noop, onDidChange: noop, onDidDelete: noop };
+  const workspace = Object.fromEntries(["onDidSaveTextDocument", "onDidCreateFiles", "onDidDeleteFiles", "onDidRenameFiles", "onDidCloseTextDocument", "onDidChangeTextDocument", "onDidChangeWorkspaceFolders", "onDidChangeConfiguration"].map(key => [key, noop]));
+  const module = { exports: {} as any };
+  runInNewContext(compiled, { module, exports: module.exports, setTimeout, clearTimeout, require: (id: string) => {
+    if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
+    if (id === "./model") return model;
+    if (id === "./cachePolicy") return cache;
+    if (id === "./changeJournal") return changes;
+    if (id === "./resourceLimits") return resources;
+    if (["node:path", "node:worker_threads", "minimatch"].includes(id)) return {};
+    throw new Error(`Unexpected maintenance dependency: ${id}`);
+  } });
+  const logs: string[] = [], batches: changes.SourceChangeBatch[] = [];
+  const service = new module.exports.BuiltinService({}, { appendLine: (s: string) => logs.push(s) });
+  service.stats = { ...model.emptyBuiltinStats(), state: "ready", available: true };
+  service.ensureInitialized = async () => {};
+  let sync: (batch: changes.SourceChangeBatch) => Promise<void> = async () => {};
+  service.synchronize = async (batch: changes.SourceChangeBatch) => { batches.push(batch); await sync(batch); };
+  service.query = async () => "committed-result";
+  return { service, batches, logs, syncWith: (fn: typeof sync) => { sync = fn; } };
+}
+
+describe("explicit source-index maintenance", () => {
+  it("budgets space for two generations and rejects insufficient rebuild headroom before exhausting the worker", () => {
+    assert.equal(resources.queryHeapLimitMiB(256), 2048); assert.equal(resources.builderHeapLimitMiB(256), 1024);
+    assert.equal(resources.queryHeapLimitMiB(16), 256); assert.equal(resources.queryHeapLimitMiB(1024), 2048);
+    assert.throws(() => resources.assertRebuildHeadroom({ total_available_size: 1, heap_size_limit: 256 * 1024 * 1024 }), /previous index was retained/);
+    resources.assertRebuildHeadroom({ total_available_size: 256 * 1024 * 1024, heap_size_limit: 2048 * 1024 * 1024 });
+  });
+  it("coalesces updates, queues one rebuild after the active batch and preserves later saves", async () => {
+    const f = fixture(), updateGate = deferred(), rebuildGate = deferred();
+    f.syncWith(async batch => { if (f.batches.length === 1) await updateGate.promise; else if (batch.rebuild) await rebuildGate.promise; });
+    const update = f.service.refresh(); assert.equal(f.service.refresh(), update);
+    await flush(); assert.equal(f.batches.length, 1);
+    const rebuild = f.service.rebuild(); assert.equal(f.service.rebuild(), rebuild); assert.equal(f.service.refresh(), rebuild);
+    assert.equal(await f.service.request("workspace/symbol", {}), "committed-result");
+    assert.equal(f.batches.length, 1, "The old batch must finish before another builder starts");
+    updateGate.release(); await flush(); assert.equal(f.batches.length, 2); assert(f.batches[1].rebuild);
+    f.service.journal.record({ uri: "saved.c", path: "saved.c" }); rebuildGate.release();
+    await Promise.all([update, rebuild]); assert.equal(f.batches.length, 3); assert(!f.batches[2].full); assert(!f.batches[2].rebuild);
+    assert.equal(f.batches[2].changes[0].uri, "saved.c");
+    await f.service.refresh(); assert(!f.batches[3].rebuild, "Rebuild must not become the permanent update mode");
+  });
+  it("retains a failed rebuild for an explicit retry without repeatedly retrying during ordinary browsing", async () => {
+    const f = fixture(); f.syncWith(async () => { throw new Error("builder failed"); });
+    await assert.rejects(f.service.rebuild(), /builder failed/);
+    assert(f.service.status.available); assert(f.service.status.updateError);
+    assert.equal(await f.service.request("workspace/symbol", {}), "committed-result"); assert.equal(f.batches.length, 1);
+    f.syncWith(async () => {}); await f.service.refresh(); assert(f.batches[1].rebuild);
+  });
+  it("rejects maintenance on a scope change and never carries its rebuild flag into the new scope", async () => {
+    const f = fixture(), gate = deferred(); f.syncWith(async () => { if (f.batches.length === 1) await gate.promise; });
+    const rebuild = f.service.rebuild(); await flush();
+    const rejected = assert.rejects(rebuild, /workspace or index configuration changed/);
+    f.service.invalidate(true); await rejected;
+    gate.release(); await flush(); await f.service.whenIdle();
+    assert.equal(f.batches.length, 2); assert(!f.batches[1].rebuild);
+  });
+  it("reports a query-worker failure rather than mislabelling it as a scope change", async () => {
+    const f = fixture(); f.syncWith(async () => {
+      if (!f.service.failure) { f.service.failure = new Error("worker unavailable"); f.service.journal.invalidate(); }
+      throw f.service.failure;
+    });
+    await assert.rejects(f.service.rebuild(), /worker unavailable/);
+  });
+});

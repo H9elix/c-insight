@@ -83,6 +83,8 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 保存源码后按文件准备增量更新；已有索引时，普通查询不等待整轮构建，继续使用上一版已提交结果。更新由独立构建线程完成，提交后不主动重绘现有视图；下一次主动移动光标、展开节点或查询使用新索引。状态栏提示后台更新及结果可能滞后，工程诊断区分可用代次、更新状态和缓存的待保存／保存中／已保存。未保存内容继续优先，不写入快照；旧查询位置对应文件已变化时提示刷新，不直接跳到过期行号。手动“C Insight：刷新”保留现有显示并等待最新索引；首次没有可用索引、工作区或范围配置变化时也需等待核对。已有兼容缓存可以先查询再后台核对，详细触发及资源规则见[扫描与缓存](tree-sitter.zh-CN.md#4-扫描与缓存)。
 
+索引维护命令可从命令面板、工程诊断标题栏及索引详情执行：**更新 Tree-sitter 索引**完整核对并重用未变化模型；**强制重建 Tree-sitter 索引…**确认后重新解析全部纳入范围的文件，不重用旧磁盘模型或解析树。两者作用于全部工作区根，期间旧索引仍可查询，完成后不主动刷新结果；内存提交即可结束进度，快照继续后台保存。重复任务合并，保存通知保留，范围变化要求重新执行；失败保留旧索引，跳过及仅内存状态在工程诊断中说明。clangd 模式统一显示**重启 clangd**；旧“重启后台索引”入口隐藏，兼容 ID 的分发规则见内置索引指南。
+
 ### 1.4 提供程序冲突与最小影响配置
 
 C Insight 只把实际启用的语言服务视为冲突，而不只判断扩展是否已激活：
@@ -808,7 +810,7 @@ Microsoft 模式要求 `C_Cpp.intelliSenseEngine` 的当前资源有效值为 `d
 
 VS Code 可能在一次源码修改中连续发布多批 diagnostics。工程诊断会把这类事件合并到 500 ms 的刷新窗口内，避免输入期间反复重建整棵诊断树；手动刷新、活动文件切换和引擎状态变化仍按原有逻辑生效。
 
-工程诊断中的具体错误/警告单击时在代码预览中显示对应范围，双击时在编辑器中打开。编译数据库路径和头文件候选源文件也可以单击打开。缺少编译数据库时提供选择入口；Fallback Flags 可直接打开相应设置；索引分组提供重启后台索引入口。
+工程诊断中的具体错误/警告单击时在代码预览中显示对应范围，双击时在编辑器中打开。编译数据库路径和头文件候选源文件也可以单击打开。缺少编译数据库时提供选择入口；Fallback Flags 可直接打开相应设置。clangd 索引分组和标题栏统一提供重启 clangd；Tree-sitter 提供更新索引及强制重建，其中强制重建也可从标题栏更多菜单执行。诊断刷新只更新展示，不触发索引维护。
 
 命令面板还提供 **Use Automatic Compilation Database Detection**，用于清除手动选择并恢复自动发现。
 
@@ -1876,7 +1878,7 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 
 ## 17. 完整命令参考
 
-本节由 `package.json` 自动生成。所有命令都可以通过命令面板调用；表中额外列出标题栏、编辑器右键菜单、树节点右键菜单和默认快捷键入口。视图当前状态不满足 `when` 条件时，相应菜单按钮可能隐藏。
+本节由 `package.json` 自动生成。表中列出命令面板、标题栏、编辑器右键菜单、树节点右键菜单和默认快捷键入口。命令面板和菜单按当前引擎及视图状态显示；隐藏的兼容命令仍可供已有快捷键调用。
 
 | 命令 | Command ID | 入口 |
 | --- | --- | --- |
@@ -1901,7 +1903,7 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 固定调用者和被调用者 | `cInsight.pinCallHierarchy` | 命令面板；调用者标题栏；被调用者标题栏 |
 | 取消固定调用者和被调用者 | `cInsight.unpinCallHierarchy` | 命令面板；调用者标题栏；被调用者标题栏 |
 | 刷新 | `cInsight.refresh` | 命令面板；视图标题栏；文档符号标题栏 |
-| 重启 clangd | `cInsight.restartClangd` | 命令面板 |
+| 重启 clangd | `cInsight.restartClangd` | 命令面板；工程诊断标题栏 |
 | 恢复提供程序设置 | `cInsight.restoreProviderSettings` | 命令面板 |
 | 刷新工程诊断 | `cInsight.diagnostics.refresh` | 命令面板；工程诊断标题栏 |
 | 打开工程诊断 | `cInsight.openProjectDiagnostics` | 命令面板 |
@@ -1909,7 +1911,9 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 复制工程诊断报告 | `cInsight.diagnostics.copyReport` | 命令面板；工程诊断标题栏 |
 | 将工程诊断导出为文本 | `cInsight.diagnostics.exportText` | 命令面板 |
 | 将工程诊断导出为 JSON | `cInsight.diagnostics.exportJson` | 命令面板；工程诊断标题栏 |
-| 重启后台索引 | `cInsight.index.refresh` | 命令面板；工程诊断标题栏 |
+| 重启后台索引 | `cInsight.index.refresh` | 兼容命令（隐藏） |
+| 更新 Tree-sitter 索引 | `cInsight.builtin.updateIndex` | 命令面板；工程诊断标题栏 |
+| 强制重建 Tree-sitter 索引… | `cInsight.builtin.rebuildIndex` | 命令面板；工程诊断标题栏 |
 | 选择编译数据库 | `cInsight.diagnostics.selectCompilationDatabase` | 命令面板；工程诊断标题栏 |
 | 使用自动检测编译数据库 | `cInsight.diagnostics.clearCompilationDatabase` | 命令面板 |
 | 打开位置 | `cInsight.openLocation` | 命令面板；树节点右键菜单 |

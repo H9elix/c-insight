@@ -47,6 +47,8 @@
   "command.cInsight.diagnostics.exportText.title": "C Insight：将工程诊断导出为文本",
   "command.cInsight.diagnostics.exportJson.title": "C Insight：将工程诊断导出为 JSON",
   "command.cInsight.index.refresh.title": "C Insight：重启后台索引",
+  "command.cInsight.builtin.updateIndex.title": "C Insight：更新 Tree-sitter 索引",
+  "command.cInsight.builtin.rebuildIndex.title": "C Insight：强制重建 Tree-sitter 索引…",
   "command.cInsight.diagnostics.selectCompilationDatabase.title": "C Insight：选择编译数据库",
   "command.cInsight.diagnostics.clearCompilationDatabase.title": "C Insight：使用自动检测编译数据库",
   "command.cInsight.openLocation.title": "C Insight：打开位置",

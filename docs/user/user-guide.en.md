@@ -28,6 +28,10 @@ For indexed function-like macros, a direct unqualified `MACRO(...)` invocation t
 
 After source saves, creates, deletes or renames, the next analysis demand starts reconciliation in a separate builder thread. Ordinary queries keep using the last committed index while updates are prepared; a single-file save does not rebuild the whole index. Commit invalidates query caches without repainting existing views or starting automatic queries. The next deliberate cursor movement, node expansion or query uses the new generation. The status bar explains potentially stale results; Project Diagnostics separates availability, generation, background updates and cache persistence. Selecting a result whose source fingerprint has changed requires refreshing rather than navigating to an obsolete line. Dirty editor text takes precedence and cannot be overwritten by a disk commit. Manual C Insight Refresh retains the current display and waits for fresh data. With no available index, requests wait for the first committed generation; compatible warm caches can serve queries while reconciliation continues. Workspace/range configuration changes also wait for the new context. Without analysis demand, source notifications do not start an additional scan.
 
+**Update Tree-sitter Index** rechecks all workspace roots and reuses unchanged models. **Force Rebuild Tree-sitter Index…** confirms before rereading and reparsing every included file with a fresh parser and new query tables, regardless of timestamps or content hashes. Both commands are available from the Command Palette, Project Diagnostics title controls and index details; Force Rebuild is in the title overflow menu. They keep the previous index queryable and retain existing views, pins, filters and scroll. Progress finishes at the in-memory commit; snapshot persistence continues in the background. Duplicate maintenance requests coalesce, a rebuild follows an active update batch, and file notifications are retained. Scope changes invalidate the request; task failure retains the previous generation, while per-file skips still follow encoding and budget rules. Diagnostics reports `full` versus `rebuild`, counts and memory-only storage. C Insight Refresh additionally re-queries current results; refreshing Project Diagnostics only updates its presentation.
+
+Maintenance controls follow the running engine, not settings awaiting Reload Window. clangd has one visible **Restart clangd** action, which restarts the process without promising to clear its disk index. The duplicate Restart Background Indexing entry is hidden; its compatibility ID `cInsight.index.refresh` forwards to Update Index for Tree-sitter, Restart clangd for clangd, and the existing reload notice for Microsoft. With no workspace, open a folder before using index maintenance. See the [source-index guide](tree-sitter.zh-CN.md) for cache and capability details.
+
 Loaded call branches retain their display after a commit. Collapsing and expanding a branch again re-queries it if the index generation changed, releasing the replaced subtree's node budget; same-generation results remain cached. Description or pin-state repaints do not trigger this query. If the selected call node's own file changed, refresh the call root before expanding it.
 
 Background snapshot writes are coalesced with a 750 ms quiet delay, yield to queries and include only committed disk models. Pending, Saving and Saved describe persistence rather than whether queries are available. Normal deactivation attempts a final flush for up to two seconds. A failed build retains the committed index and can be retried by a new file change or explicit Refresh; a query-worker failure requires Reload Window. Both workers have heap protection; staged models and temporary posting tables increase peak memory, and background work still competes for CPU and disk. Bookmarks and Navigation History keep their own saved-position rules.
@@ -550,7 +554,7 @@ Static analysis cannot resolve every runtime dispatch target, function pointer, 
 
 ## 9. Complete command reference
 
-This section is generated from `package.json`. Every command is available from the Command Palette; the table also lists view-title, editor-context, tree-item, and default-keybinding entry points. An entry can be hidden when its `when` condition does not match the current UI state.
+This section is generated from `package.json`. The table lists Command Palette, view-title, editor-context, tree-item, and default-keybinding entry points. Palette and menu visibility follows the running engine and view state; hidden compatibility commands remain callable by existing keybindings.
 
 | Command | Command ID | Entry points |
 | --- | --- | --- |
@@ -575,7 +579,7 @@ This section is generated from `package.json`. Every command is available from t
 | Pin Callers and Callees | `cInsight.pinCallHierarchy` | Command Palette; Callers title; Callees title |
 | Unpin Callers and Callees | `cInsight.unpinCallHierarchy` | Command Palette; Callers title; Callees title |
 | Refresh | `cInsight.refresh` | Command Palette; View title; Document Symbols title |
-| Restart clangd | `cInsight.restartClangd` | Command Palette |
+| Restart clangd | `cInsight.restartClangd` | Command Palette; Project Diagnostics title |
 | Restore Provider Settings | `cInsight.restoreProviderSettings` | Command Palette |
 | Refresh Project Diagnostics | `cInsight.diagnostics.refresh` | Command Palette; Project Diagnostics title |
 | Open Project Diagnostics | `cInsight.openProjectDiagnostics` | Command Palette |
@@ -583,7 +587,9 @@ This section is generated from `package.json`. Every command is available from t
 | Copy Project Diagnostics Report | `cInsight.diagnostics.copyReport` | Command Palette; Project Diagnostics title |
 | Export Project Diagnostics as Text | `cInsight.diagnostics.exportText` | Command Palette |
 | Export Project Diagnostics as JSON | `cInsight.diagnostics.exportJson` | Command Palette; Project Diagnostics title |
-| Restart Background Indexing | `cInsight.index.refresh` | Command Palette; Project Diagnostics title |
+| Restart Background Indexing | `cInsight.index.refresh` | Compatibility command (hidden) |
+| Update Tree-sitter Index | `cInsight.builtin.updateIndex` | Command Palette; Project Diagnostics title |
+| Force Rebuild Tree-sitter Index… | `cInsight.builtin.rebuildIndex` | Command Palette; Project Diagnostics title |
 | Select Compilation Database | `cInsight.diagnostics.selectCompilationDatabase` | Command Palette; Project Diagnostics title |
 | Use Automatic Compilation Database Detection | `cInsight.diagnostics.clearCompilationDatabase` | Command Palette |
 | Open Location | `cInsight.openLocation` | Command Palette; Tree item context menu |

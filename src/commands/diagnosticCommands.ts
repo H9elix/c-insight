@@ -4,12 +4,14 @@ import { ClangdManager } from "../clangd/clangdManager";
 import { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { COMMANDS, INTERNAL_COMMANDS } from "../ids";
 import { RegisterCommand } from "./commandRegistrar";
+import type { AnalysisEngine } from "../analysis/analysisEngine";
 
 export function registerDiagnosticCommands(
   register: RegisterCommand,
   manager: ClangdManager,
   diagnostics: ProjectDiagnostics,
   focusStatus = () => vscode.commands.executeCommand(INTERNAL_COMMANDS.STATUS_FOCUS),
+  engine: AnalysisEngine = "clangd",
 ): void {
   register(COMMANDS.DIAGNOSTICS_REFRESH, () => diagnostics.refresh());
   register(COMMANDS.OPEN_PROJECT_DIAGNOSTICS, () => focusStatus());
@@ -17,7 +19,7 @@ export function registerDiagnosticCommands(
   register(COMMANDS.DIAGNOSTICS_COPY_REPORT, () => diagnostics.copyReport("text"));
   register(COMMANDS.DIAGNOSTICS_EXPORT_TEXT, () => diagnostics.exportReport("text"));
   register(COMMANDS.DIAGNOSTICS_EXPORT_JSON, () => diagnostics.exportReport("json"));
-  register(COMMANDS.INDEX_REFRESH, () => vscode.commands.executeCommand(COMMANDS.RESTART_CLANGD));
+  register(COMMANDS.INDEX_REFRESH, () => vscode.commands.executeCommand(engine === "tree-sitter" ? COMMANDS.BUILTIN_UPDATE_INDEX : COMMANDS.RESTART_CLANGD));
   register(COMMANDS.DIAGNOSTICS_SELECT_COMPILATION_DATABASE, async () => {
     const selected = await vscode.window.showOpenDialog({
       title: vscode.l10n.t("Select compile_commands.json"),

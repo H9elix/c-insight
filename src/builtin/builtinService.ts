@@ -6,12 +6,14 @@ import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexS
 import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
 import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
+import { queryHeapLimitMiB } from "./resourceLimits";
 
 export interface AnalysisBackend {
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
   invalidate?(): void;
   refresh?(): Promise<void>;
+  rebuild?(): Promise<void>;
 }
 
 /** Only filesystem discovery and buffer capture run in the Extension Host. */
@@ -20,6 +22,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private initialized?: Promise<void>;
   private indexing?: Promise<void>;
   private reconciliation?: Promise<void>;
+  private maintenance?: { epoch: number; rebuild: boolean; promise: Promise<void> };
   private readonly journal = new SourceChangeJournal();
   private fullScans = 0;
   private nextId = 0;
@@ -73,7 +76,26 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   async whenIdle(): Promise<void> { await this.ensureInitialized(); if (this.buildError) throw this.buildError; await this.reconcile(); }
-  async refresh(): Promise<void> { this.invalidate(); await this.whenIdle(); }
+  refresh(): Promise<void> { return this.maintain(false); }
+  rebuild(): Promise<void> { return this.maintain(true); }
+
+  private maintain(rebuild: boolean): Promise<void> {
+    const epoch = this.journal.currentEpoch;
+    if (this.maintenance?.epoch === epoch && (this.maintenance.rebuild || !rebuild)) return this.maintenance.promise;
+    this.buildError = undefined; this.changeRevision++; this.journal.requestFull(rebuild);
+    const work = async () => {
+      await this.ensureInitialized();
+      do { await this.reconcile(); } while (epoch === this.journal.currentEpoch && (this.journal.pending || this.indexing));
+    };
+    const promise = new Promise<void>((resolve, reject) => {
+      const scopeChanged = () => epoch !== this.journal.currentEpoch && !this.failure;
+      const scopeError = () => new Error(vscode.l10n.t("The workspace or index configuration changed. Run the index command again."));
+      const subscription = this.onDidInvalidate(() => { if (scopeChanged()) { subscription.dispose(); reject(scopeError()); } });
+      void work().then(() => { subscription.dispose(); if (scopeChanged()) reject(scopeError()); else resolve(); }, error => { subscription.dispose(); reject(scopeChanged() ? scopeError() : error); });
+    }).finally(() => { if (this.maintenance?.promise === promise) this.maintenance = undefined; });
+    this.maintenance = { epoch, rebuild, promise };
+    return promise;
+  }
 
   async flush(): Promise<void> { if (this.worker && !this.disposed) { await this.indexing; await this.send("flush", {}); } }
 
@@ -162,7 +184,9 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private async initialize(): Promise<void> {
     const maximumMiB = vscode.workspace.getConfiguration("cInsight.builtin").get<number>("maximumIndexSize", 256);
     const worker = new Worker(path.join(this.context.extensionPath, "dist/builtinIndexWorker.js"), {
-      resourceLimits: { maxOldGenerationSizeMb: Math.max(256, Math.min(2048, maximumMiB * 4)) },
+      // A forced rebuild retains a complete committed generation while staging
+      // fresh models and posting tables. This is a ceiling, not a reservation.
+      resourceLimits: { maxOldGenerationSizeMb: queryHeapLimitMiB(maximumMiB) },
     });
     this.worker = worker;
     worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number }) => {
@@ -247,7 +271,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
       legacyCacheFile,
       maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),
-      mode: batch.full ? "full" : "incremental", files: sourceFiles, deleted }); }
+      mode: batch.full ? "full" : "incremental", rebuild: Boolean(batch.rebuild), files: sourceFiles, deleted }); }
     catch (error) {
       this.documentVersions.clear();
       if (String(error).includes("Full synchronization is required")) { this.invalidate(); return; }

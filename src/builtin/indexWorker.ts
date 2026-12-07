@@ -1,5 +1,6 @@
 import { parentPort } from "node:worker_threads";
 import { createHash } from "node:crypto";
+import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
@@ -9,6 +10,7 @@ import { SnapshotCache } from "./snapshotCache";
 import { SnapshotScheduler } from "./snapshotScheduler";
 import type { BuiltinCacheLocation } from "./cachePolicy";
 import { tagSourceResult } from "./sourceProvenance";
+import { assertRebuildHeadroom } from "./resourceLimits";
 
 interface DiskEntry extends SourceMetadata { model: IndexedFile }
 interface WorkerMessage { id: number; method: string; params: any }
@@ -92,10 +94,13 @@ async function synchronize(params: any): Promise<unknown> {
   if ("cacheFile" in params) await configureCache(params);
   const transaction = epoch;
   const current = () => { if (transaction !== epoch) throw new Error("Source build superseded"); };
-  const full = params.mode !== "incremental";
+  const rebuild = params.rebuild === true;
+  const checkMemory = () => { if (rebuild) assertRebuildHeadroom(getHeapStatistics()); };
+  const full = rebuild || params.mode !== "incremental";
   if (!full && key !== params.key) throw new Error("Full synchronization is required after an index configuration change");
   if (key && key !== params.key) available = false;
-  stats = { ...stats, state: available ? "ready" : "indexing", updating: true, updateError: undefined, updateMode: full ? "full" : "incremental", checked: 0, parsed: 0 };
+  stats = { ...stats, state: available ? "ready" : "indexing", updating: true, updateError: undefined, updateMode: rebuild ? "rebuild" : full ? "full" : "incremental", checked: 0, parsed: 0 };
+  checkMemory();
   publishPersistence();
   const changes = new Map<string, DiskEntry | undefined>();
   const nextSkipped = full ? new Map<string, BuiltinSkipReason>() : new Map(skipped);
@@ -110,12 +115,14 @@ async function synchronize(params: any): Promise<unknown> {
   };
   if (full) { for (const uri of disk.keys()) if (!nextCandidates.has(uri)) change(uri, undefined); }
   else for (const uri of params.deleted ?? []) { change(uri, undefined); nextSkipped.delete(uri); }
+  if (rebuild) { builder?.dispose(); builder = undefined; }
   builder ??= new SourceBuilder(__filename, assets, maximumBytes);
   const prepare = async (file: SourceFile, notified: boolean) => {
+    checkMemory();
     current(); stats.checked = (stats.checked ?? 0) + 1;
     const previous = disk.get(file.uri);
-    const metadata = previous && { mtime: previous.mtime, ctime: previous.ctime, size: previous.size, modelBytes: previous.modelBytes, encodingPolicy: previous.encodingPolicy,
-      encoding: previous.encoding, origin: previous.origin, fallback: previous.fallback, hash: previous.model.hash };
+    const metadata = !rebuild && previous ? { mtime: previous.mtime, ctime: previous.ctime, size: previous.size, modelBytes: previous.modelBytes, encodingPolicy: previous.encodingPolicy,
+      encoding: previous.encoding, origin: previous.origin, fallback: previous.fallback, hash: previous.model.hash } : undefined;
     const result = await builder!.prepare(file, metadata, params.maximumFileSize, notified);
     current();
     if (result.kind === "skip") {
@@ -123,6 +130,7 @@ async function synchronize(params: any): Promise<unknown> {
       if (result.warning && nextSkipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${result.warning}` });
       return;
     }
+    checkMemory();
     const entry = result.kind === "reuse" ? previous! : { ...result.metadata, model: result.model ? unpackFile(result.model) : previous!.model };
     const allocated = full ? fullEntries.get(file.uri) : changes.has(file.uri) ? changes.get(file.uri) : previous;
     if (bytes - (allocated?.modelBytes ?? 0) + entry.modelBytes > maximumBytes) {
@@ -143,19 +151,21 @@ async function synchronize(params: any): Promise<unknown> {
   // Large reconciliations build new posting tables cooperatively, sharing immutable models.
   // Small changes never enumerate/rebuild the full index.
   let draft: BuiltinIndex | undefined;
-  if (changes.size > 32) {
+  if (rebuild || changes.size > 32) {
     draft = new BuiltinIndex(); let started = performance.now();
     const models = function* () {
       for (const [uri, entry] of disk) if (!changes.has(uri)) yield entry.model;
       for (const entry of changes.values()) if (entry) yield entry.model;
     };
     for (const model of models()) {
+      checkMemory();
       draft.update(model);
       if (performance.now() - started >= 4) { await turn(); current(); started = performance.now(); }
     }
   }
   current();
-  const changed = key !== params.key || changes.size > 0 || !available;
+  checkMemory();
+  const changed = rebuild || key !== params.key || changes.size > 0 || !available;
   for (const [uri, entry] of changes) {
     const previous = disk.get(uri); if (previous) countEncoding(previous, -1);
     if (entry) { disk.set(uri, entry); countEncoding(entry, 1); } else disk.delete(uri);

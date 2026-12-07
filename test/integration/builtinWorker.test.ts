@@ -52,6 +52,54 @@ function client(bundlePath = bundle, workerData?: unknown) {
 }
 
 describe("bundled Tree-sitter worker and persistent index", () => {
+  it("reparses unchanged files with a new parser and replaces all posting tables on a forced rebuild", async () => {
+    const observedBundle = path.join(temporary, "rebuild-worker.cjs");
+    await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: observedBundle, logLevel: "silent",
+      alias: { "web-tree-sitter": path.resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs") }, plugins: [{ name: "observe-real-parser", setup(builder) {
+        builder.onLoad({ filter: /builtin\/parser\.ts$/ }, async args => {
+          const original = await readFile(args.path, "utf8");
+          assert(original.includes("return extractFile(uri, text, language, tree.rootNode);"));
+          return { loader: "ts", contents: 'import { threadId } from "node:worker_threads";\n' + original.replace("return extractFile(uri, text, language, tree.rootNode);",
+            'const file = extractFile(uri, text, language, tree.rootNode); for (const symbol of file.symbols) symbol.signature += " fixture-parser-" + threadId; return file;') };
+        });
+        builder.onLoad({ filter: /indexWorker\.ts$/ }, async args => ({ loader: "ts", contents: (await readFile(args.path, "utf8"))
+          .replace('import { parentPort }', 'import { parentPort, workerData }')
+          .replace("getHeapStatistics()", "(workerData?.fixtureLowHeadroom ? { total_available_size: 0, heap_size_limit: 256 * 1024 * 1024 } : getHeapStatistics())")
+          .replace('if (method === "stats") return stats;',
+            'if (method === "fixtureGhost") { index.update(parser.parse("file:///fixture-ghost.c", "int ci_fixture_ghost;")); return true; }\nif (method === "stats") return stats;') }));
+      } }] });
+    const source = path.join(temporary, "force.c"), uri = pathToFileURL(source).href;
+    await writeFile(source, "void ci_force_target(void) {}\n");
+    const connection = client(observedBundle), sync = { key: "force", files: [{ uri, path: source }], maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    const query = (method: string, params: unknown) => connection.send("query", { method, params, documents: [], openUris: [] });
+    const hover = async () => (await query("textDocument/hover", { textDocument: { uri }, position: { line: 0, character: 5 } })).result.contents.value;
+    try {
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes }); await connection.send("sync", sync);
+      const original = await hover(); assert.match(original, /fixture-parser-/);
+      const metadata = await stat(source);
+      await connection.send("fixtureGhost", {});
+      const update = await connection.send("sync", sync); assert.equal(update.stats.parsed, 0); assert.equal(update.stats.reused, 1);
+      assert.equal(await hover(), original); assert.equal((await query("workspace/symbol", { query: "ci_fixture_ghost" })).result.length, 1);
+      const forced = await connection.send("sync", { ...sync, rebuild: true });
+      assert.equal(forced.stats.updateMode, "rebuild"); assert.equal(forced.stats.parsed, 1); assert.equal(forced.stats.reused, 0);
+      assert.notEqual(await hover(), original, "A real parse in a fresh worker must produce a new parser ticket");
+      assert.equal((await query("workspace/symbol", { query: "ci_fixture_ghost" })).result.length, 0, "A forced rebuild must replace, not merely patch, the query tables");
+      assert.equal((await stat(source)).mtimeMs, metadata.mtimeMs, "Rebuilding must not edit source files");
+      const after = await connection.send("sync", { ...sync, mode: "incremental" }); assert.equal(after.stats.parsed, 0); assert.equal(after.stats.reused, 1);
+      const empty = await connection.send("sync", { ...sync, files: [], rebuild: true }); assert.equal(empty.stats.files, 0); assert(empty.stats.generation! > forced.stats.generation!);
+    } finally { await connection.stop(); }
+    const lowMemory = client(observedBundle, { fixtureLowHeadroom: true }), cacheFile = path.join(temporary, "low-headroom.gz");
+    try {
+      await lowMemory.send("initialize", { assets, maximumBytes: sync.maximumBytes, cacheFile }); await lowMemory.send("sync", sync); await lowMemory.send("flush", {});
+      const saved = await readFile(cacheFile);
+      await assert.rejects(lowMemory.send("sync", { ...sync, rebuild: true }), /heap headroom/);
+      const retained = await lowMemory.send("query", { method: "workspace/symbol", params: { query: "ci_force_target" }, documents: [], openUris: [] });
+      assert.equal(retained.result.length, 1); assert(retained.stats.available); assert(retained.stats.updateError);
+      assert.deepEqual(await readFile(cacheFile), saved, "Low-memory rejection must retain the previous snapshot");
+      assert.equal((await lowMemory.send("sync", sync)).stats.reused, 1);
+    } finally { await lowMemory.stop(); }
+  });
+
   it("retires clean editor overlays when the saved disk model changes", async () => {
     const source = path.join(temporary, "clean-overlay.c"), uri = pathToFileURL(source).href, connection = client();
     const sync = { key: "clean-overlay", files: [{ uri, path: source }], maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
@@ -131,6 +179,20 @@ describe("bundled Tree-sitter worker and persistent index", () => {
       const retained = await query("current_symbol"); assert.equal(retained.result.length, 1); assert(retained.stats.available); assert(retained.stats.updateError);
       release(); await connection.send("sync", { ...sync, mode: "incremental" });
       assert.equal((await query("failed_symbol")).result.length, 1);
+      Atomics.store(flags, 1, 0); Atomics.store(flags, 0, 0);
+      updating = connection.send("sync", { ...sync, rebuild: true });
+      const rebuildDeadline = Date.now() + 5000;
+      while (!Atomics.load(flags, 1) && Date.now() < rebuildDeadline) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(Atomics.load(flags, 1), 1);
+      assert.equal((await query("failed_symbol")).result.length, 1, "A paused forced rebuild must retain the committed query index");
+      await query("during_rebuild", [{ uri, text: "int during_rebuild;\n", dirty: true }], [uri]);
+      release(); const rebuilt = await updating; assert.equal((rebuilt as any).stats.updateMode, "rebuild");
+      assert.equal((await query("during_rebuild", [], [uri])).result.length, 1);
+      assert.equal((await query("failed_symbol")).result.length, 1);
+      Atomics.store(flags, 0, -1);
+      await assert.rejects(connection.send("sync", { ...sync, rebuild: true }), /injected source build failure/);
+      assert.equal((await query("failed_symbol")).result.length, 1, "A failed forced rebuild must not destroy the previous index");
+      release();
       Atomics.store(flags, 1, 0); Atomics.store(flags, 0, 0);
       await writeFile(source, "void obsolete_scope(void) {}\n");
       updating = connection.send("sync", { ...sync, mode: "incremental" });

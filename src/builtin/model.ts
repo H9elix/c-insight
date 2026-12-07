@@ -24,7 +24,7 @@ export interface BuiltinIndexStats {
   cacheLoaded: boolean; cacheSaved: boolean; detail?: string;
   cacheMode?: "project" | "memory"; cacheFile?: string; cacheWarning?: string; cacheMigrated?: boolean;
   persistence?: "idle" | "pending" | "saving";
-  updateMode?: "full" | "incremental"; checked?: number; fullScans?: number;
+  updateMode?: "full" | "incremental" | "rebuild"; checked?: number; fullScans?: number;
   encodings?: Record<string, number>; encodingFallbacks?: number; guessedFiles?: number;
   skipReasons?: Partial<Record<BuiltinSkipReason, number>>;
   available?: boolean; generation?: number; updating?: boolean; updateError?: string; pendingChanges?: boolean;

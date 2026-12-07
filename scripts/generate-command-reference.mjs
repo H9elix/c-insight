@@ -13,10 +13,10 @@ const guides = [
     messagesPath: new URL("../package.nls.zh-cn.json", import.meta.url),
     heading: "## 17. 完整命令参考",
     introduction:
-      "本节由 `package.json` 自动生成。所有命令都可以通过命令面板调用；表中额外列出标题栏、编辑器右键菜单、树节点右键菜单和默认快捷键入口。视图当前状态不满足 " +
-      "`when` 条件时，相应菜单按钮可能隐藏。",
+      "本节由 `package.json` 自动生成。表中列出命令面板、标题栏、编辑器右键菜单、树节点右键菜单和默认快捷键入口。命令面板和菜单按当前引擎及视图状态显示；隐藏的兼容命令仍可供已有快捷键调用。",
     columns: ["命令", "Command ID", "入口"],
     palette: "命令面板",
+    hidden: "兼容命令（隐藏）",
     shortcut: "快捷键",
     separator: "；",
     menuLocations: new Map([
@@ -32,10 +32,10 @@ const guides = [
     messagesPath: new URL("../package.nls.json", import.meta.url),
     heading: "## 9. Complete command reference",
     introduction:
-      "This section is generated from `package.json`. Every command is available from the Command Palette; the table also lists view-title, editor-context, tree-item, and default-keybinding entry points. An entry can be hidden when its `when` condition " +
-      "does not match the current UI state.",
+      "This section is generated from `package.json`. The table lists Command Palette, view-title, editor-context, tree-item, and default-keybinding entry points. Palette and menu visibility follows the running engine and view state; hidden compatibility commands remain callable by existing keybindings.",
     columns: ["Command", "Command ID", "Entry points"],
     palette: "Command Palette",
+    hidden: "Compatibility command (hidden)",
     shortcut: "Keybinding",
     separator: "; ",
     menuLocations: new Map([
@@ -58,10 +58,11 @@ function generateReference(options) {
       .flat()
       .map((view) => [view.id, resolveMessage(view.name, messages)]),
   );
+  const hidden = new Set((manifest.contributes?.menus?.commandPalette ?? []).filter(item => item.when === "false").map(item => item.command));
   const entries = new Map(
     (manifest.contributes?.commands ?? []).map((command) => [
       command.command,
-      new Set([options.palette]),
+      new Set([hidden.has(command.command) ? options.hidden : options.palette]),
     ]),
   );
 
@@ -77,6 +78,7 @@ function generateReference(options) {
   };
 
   for (const [menu, items] of Object.entries(manifest.contributes?.menus ?? {})) {
+    if (menu === "commandPalette") continue;
     for (const item of items) {
       const locations = entries.get(item.command);
       if (!locations) continue;

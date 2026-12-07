@@ -132,6 +132,10 @@ export class AnalysisService {
   get sourceIndexStatus() { return this.backend?.status; }
   invalidateSourceIndex(): void { this.backend?.invalidate?.(); }
   async refreshSourceIndex(): Promise<void> { await this.backend?.refresh?.(); }
+  async rebuildSourceIndex(): Promise<void> {
+    if (!this.backend?.rebuild) throw new Error(vscode.l10n.t("The active analysis engine does not support rebuilding the source index."));
+    await this.backend.rebuild();
+  }
 
   async definition(
     uri: vscode.Uri,

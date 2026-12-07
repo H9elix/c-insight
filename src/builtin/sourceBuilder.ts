@@ -5,6 +5,7 @@ import { BuiltinParser } from "./parser";
 import { packFile, type PackedFile } from "./codec";
 import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
 import type { BuiltinSkipReason } from "./model";
+import { builderHeapLimitMiB } from "./resourceLimits";
 
 export interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy }
 export interface SourceMetadata { mtime: number; ctime: number; size: number; modelBytes: number; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
@@ -20,7 +21,7 @@ export class SourceBuilder {
   private readonly ready: Promise<unknown>;
   constructor(entrypoint: string, assets: string, maximumBytes: number) {
     this.worker = new Worker(entrypoint, { workerData: { cInsightSourceBuilder: true },
-      resourceLimits: { maxOldGenerationSizeMb: Math.max(256, Math.min(2048, maximumBytes / 1024 / 1024 * 4)) } });
+      resourceLimits: { maxOldGenerationSizeMb: builderHeapLimitMiB(maximumBytes / 1024 / 1024) } });
     this.worker.on("message", message => {
       const observer = this.pending.get(message.id); this.pending.delete(message.id);
       if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);

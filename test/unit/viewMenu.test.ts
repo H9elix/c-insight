@@ -28,7 +28,10 @@ describe("view discovery menu contracts", () => {
       "Positioning must not duplicate or replace another extension's command");
   });
   it("retains the Command Palette and definition/reference shortcuts", () => {
-    assert.equal(manifest.contributes.menus.commandPalette, undefined);
+    const restricted = new Set((manifest.contributes.menus.commandPalette ?? []).map((item: any) => item.command));
+    for (const command of ["cInsight.openView", "cInsight.goToDefinition", "cInsight.findReferences", "cInsight.showIncomingCalls", "cInsight.showOutgoingCalls"]) {
+      assert(!restricted.has(command), `Index-maintenance conditions must not hide ${command}`);
+    }
     assert(manifest.contributes.keybindings.some((item: any) => item.command === "cInsight.goToDefinition" && item.key.toLowerCase() === "f12"));
     assert(manifest.contributes.keybindings.some((item: any) => item.command === "cInsight.findReferences" && item.key.toLowerCase() === "shift+f12"));
   });

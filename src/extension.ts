@@ -946,7 +946,7 @@ export async function activate(
     }),
   );
 
-  await initializeContextKeys();
+  await initializeContextKeys(engine);
   await projectDiagnostics.refresh();
 
   registerProviderSettingRestore(context);

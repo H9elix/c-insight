@@ -95,6 +95,7 @@
     "benchmark": "npm run compile && node scripts/benchmark-large-workspace.mjs",
     "benchmark:builtin": "npm run build && node scripts/benchmark-builtin-index.mjs",
     "benchmark:builtin:update": "npm run build && node scripts/benchmark-builtin-update.mjs",
+    "benchmark:builtin:rebuild": "npm run build && node scripts/benchmark-builtin-rebuild.mjs",
     "benchmark:observe": "npm run compile && C_INSIGHT_BENCHMARK_STRICT=0 node scripts/benchmark-large-workspace.mjs",
     "acceptance:ffmpeg": "node scripts/acceptance-ffmpeg.mjs",
     "docs:commands": "node scripts/generate-command-reference.mjs && node scripts/localize-chinese-guide-terms.mjs",
@@ -278,7 +279,8 @@
       },
       {
         "command": "cInsight.restartClangd",
-        "title": "%command.cInsight.restartClangd.title%"
+        "title": "%command.cInsight.restartClangd.title%",
+        "icon": "$(sync)"
       },
       {
         "command": "cInsight.restoreProviderSettings",
@@ -316,6 +318,16 @@
         "command": "cInsight.index.refresh",
         "title": "%command.cInsight.index.refresh.title%",
         "icon": "$(sync)"
+      },
+      {
+        "command": "cInsight.builtin.updateIndex",
+        "title": "%command.cInsight.builtin.updateIndex.title%",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "cInsight.builtin.rebuildIndex",
+        "title": "%command.cInsight.builtin.rebuildIndex.title%",
+        "icon": "$(database)"
       },
       {
         "command": "cInsight.diagnostics.selectCompilationDatabase",
@@ -743,6 +755,12 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        { "command": "cInsight.index.refresh", "when": "false" },
+        { "command": "cInsight.restartClangd", "when": "cInsight.clangdEngine" },
+        { "command": "cInsight.builtin.updateIndex", "when": "cInsight.treeSitterEngine" },
+        { "command": "cInsight.builtin.rebuildIndex", "when": "cInsight.treeSitterEngine" }
+      ],
       "editor/context": [
         {
           "command": "cInsight.openView",
@@ -929,9 +947,19 @@
           "group": "navigation@3"
         },
         {
-          "command": "cInsight.index.refresh",
-          "when": "view == cInsight.status",
+          "command": "cInsight.restartClangd",
+          "when": "view == cInsight.status && cInsight.clangdEngine",
           "group": "navigation@4"
+        },
+        {
+          "command": "cInsight.builtin.updateIndex",
+          "when": "view == cInsight.status && cInsight.treeSitterEngine",
+          "group": "navigation@4"
+        },
+        {
+          "command": "cInsight.builtin.rebuildIndex",
+          "when": "view == cInsight.status && cInsight.treeSitterEngine",
+          "group": "cInsight.index@1"
         },
         {
           "command": "cInsight.diagnostics.copyReport",

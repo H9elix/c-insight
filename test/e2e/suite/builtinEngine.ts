@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
 import { verifyNonblocking } from "./builtinNonblocking";
+import { verifyIndexMaintenance } from "./builtinMaintenance";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -123,6 +124,7 @@ export async function run(): Promise<void> {
   console.log("TREE_SITTER_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root);
   await verifyNonblocking(builtin, analysis, views, root);
+  await verifyIndexMaintenance(builtin, analysis, views);
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));
   const edit = new vscode.WorkspaceEdit(); edit.replace(document.uri, new vscode.Range(0, 0, 0, document.lineAt(0).text.length), "int report(int value) { return value + 1; }");

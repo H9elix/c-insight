@@ -24,6 +24,7 @@ import { registerWorkspaceToolCommands } from "./workspaceToolCommands";
 import { CombinedViewManager, registerCombinedCommands } from "../combined/combinedViewManager";
 import type { ViewDiscovery } from "../views/viewDiscovery";
 import { registerViewCommands } from "./viewCommands";
+import { registerBuiltinIndexCommands } from "./builtinIndexCommands";
 
 export interface CommandDependencies {
   manager: ClangdManager; analysis: AnalysisService; controller: ContextController;
@@ -53,6 +54,7 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
   registerViewCommands(register, d.viewDiscovery);
   registerCombinedCommands(register, d.combinedViews);
   registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => d.analysis.refreshSourceIndex());
+  registerBuiltinIndexCommands(register, d.analysis);
   registerNavigationCommands(
     register,
     d.analysis,
@@ -63,7 +65,7 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
   );
   registerReferenceCommands(register, d.analysis, d.views, activePosition);
   registerCallHierarchyCommands(register, d.controller, d.views, activePosition);
-  registerDiagnosticCommands(register, d.manager, d.projectDiagnostics, () => d.views.focusView(VIEWS.STATUS));
+  registerDiagnosticCommands(register, d.manager, d.projectDiagnostics, () => d.views.focusView(VIEWS.STATUS), d.engine);
   registerWorkspaceToolCommands(register, {
     history: d.navigationHistory, bookmarks: d.bookmarks, symbolSearch: d.symbolSearch,
     workspaceSession: d.workspaceSession,

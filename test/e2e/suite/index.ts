@@ -31,6 +31,12 @@ async function runClangdAcceptance(): Promise<void> {
   assert.ok(extension, `${extensionId} was not loaded in the Extension Host`);
   await extension.activate();
 
+  const indexRuntime = await vscode.commands.executeCommand<{ views: { presentationFlags(): Record<string, boolean> } }>("cInsight.test.builtinRuntime");
+  assert.ok(indexRuntime);
+  assert.equal(indexRuntime.views.presentationFlags()["cInsight.clangdEngine"], true);
+  assert.equal(indexRuntime.views.presentationFlags()["cInsight.treeSitterEngine"], false);
+  assert.equal(await vscode.commands.executeCommand("cInsight.builtin.updateIndex"), false, "A hidden Tree-sitter command must not mutate a running clangd engine");
+
   const uri = vscode.Uri.joinPath(
     vscode.workspace.workspaceFolders?.[0]?.uri ??
       assert.fail("The C++ fixture workspace was not opened"),

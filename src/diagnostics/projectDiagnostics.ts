@@ -259,6 +259,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...(sourceIndex?.cacheFile ? [detail("Cache file", sourceIndex.cacheFile, "file")] : []),
               ...(sourceIndex?.cacheWarning ? [detail("Cache warning", sourceIndex.cacheWarning, "warning")] : []),
               ...(sourceIndex?.detail ? [detail("Details", sourceIndex.detail, "info")] : []),
+              actionDetail(vscode.l10n.t("Update Tree-sitter Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex"),
+              actionDetail(vscode.l10n.t("Force Rebuild Tree-sitter Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
             ]
           : config.engine === "microsoft"
           ? [
@@ -771,10 +773,10 @@ function indexProgressNode(
         "history",
       ),
       actionDetail(
-        "Restart background indexing…",
-        "Restart clangd and rebuild the index",
+        vscode.l10n.t("Restart clangd"),
+        vscode.l10n.t("Restart the clangd process and resume background indexing"),
         "sync",
-        "cInsight.index.refresh",
+        "cInsight.restartClangd",
       ),
     ],
   );

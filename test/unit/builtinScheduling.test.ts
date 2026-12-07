@@ -23,6 +23,15 @@ describe("incremental source changes and background snapshot scheduling", () => 
     for (let i = 0; i < 11000; i++) journal.record(change(String(i)));
     const batch = journal.take(); assert(batch.full); assert.deepEqual(batch.changes, []);
   });
+  it("queues a one-shot rebuild without cancelling an active batch or losing later notifications", () => {
+    const journal = new SourceChangeJournal(); const active = journal.take();
+    journal.requestFull(true); journal.requestFull();
+    const rebuild = journal.take(); assert(rebuild.full); assert(rebuild.rebuild); assert.equal(rebuild.epoch, active.epoch);
+    journal.record(change("saved-during-rebuild"));
+    const save = journal.take(); assert(!save.full); assert(!save.rebuild); assert.equal(save.changes.length, 1);
+    journal.retry(rebuild); assert(journal.take().rebuild, "A failed rebuild must not silently become a normal update");
+    journal.requestFull(true); journal.invalidate(); assert(!journal.take().rebuild, "A changed scope must discard the old rebuild request");
+  });
   it("writes only the latest pending job and supports explicit flushing", async () => {
     const jobs: number[] = [];
     const writer = new SnapshotScheduler<number>(async job => { jobs.push(job); }, () => {}, 10000);

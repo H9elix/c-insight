@@ -47,6 +47,8 @@
   "command.cInsight.diagnostics.exportText.title": "C Insight: Export Project Diagnostics as Text",
   "command.cInsight.diagnostics.exportJson.title": "C Insight: Export Project Diagnostics as JSON",
   "command.cInsight.index.refresh.title": "C Insight: Restart Background Indexing",
+  "command.cInsight.builtin.updateIndex.title": "C Insight: Update Tree-sitter Index",
+  "command.cInsight.builtin.rebuildIndex.title": "C Insight: Force Rebuild Tree-sitter Index…",
   "command.cInsight.diagnostics.selectCompilationDatabase.title": "C Insight: Select Compilation Database",
   "command.cInsight.diagnostics.clearCompilationDatabase.title": "C Insight: Use Automatic Compilation Database Detection",
   "command.cInsight.openLocation.title": "C Insight: Open Location",
