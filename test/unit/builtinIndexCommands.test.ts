@@ -12,7 +12,7 @@ const compiled = ts.transpileModule(readFileSync("src/commands/builtinIndexComma
 }).outputText;
 function fixture() {
   const commands = new Map<string, () => Promise<boolean>>(), calls: string[] = [], messages: Array<{ kind: string; text: string }> = [], progress: any[] = [];
-  const state = { engine: "tree-sitter", folders: [{}] as unknown[], confirm: undefined as string | undefined };
+  const state = { engine: "builtin", folders: [{}] as unknown[], confirm: undefined as string | undefined };
   let operation = async () => {}, answerError = async () => undefined as string | undefined;
   const analysis = { get analysisEngine() { return state.engine; }, sourceIndexStatus: { ...emptyBuiltinStats(), state: "ready", files: 3, cacheMode: "project", persistence: "pending" } as any,
     refreshSourceIndex: async () => { calls.push("update"); await operation(); }, rebuildSourceIndex: async () => { calls.push("rebuild"); await operation(); } };
@@ -50,7 +50,7 @@ describe("source-index maintenance command handlers", () => {
   });
   it("guards the actual running engine and the workspace before showing a confirmation", async () => {
     const f = fixture(); f.state.engine = "clangd"; assert.equal(await f.rebuild(), false);
-    f.state.engine = "tree-sitter"; f.state.folders = []; assert.equal(await f.update(), false);
+    f.state.engine = "builtin"; f.state.folders = []; assert.equal(await f.update(), false);
     assert.equal(f.calls.length, 0); assert.equal(f.progress.length, 0); assert(!f.messages.some(m => m.kind === "confirm"));
   });
   it("reports skipped files and memory-only storage together", async () => {
@@ -70,9 +70,9 @@ describe("source-index maintenance command handlers", () => {
     const palette = manifest.contributes.menus.commandPalette;
     assert.equal(palette.find((item: any) => item.command === ids.COMMANDS.INDEX_REFRESH).when, "false");
     const entries = manifest.contributes.menus["view/title"].filter((item: any) => [ids.COMMANDS.RESTART_CLANGD, ids.COMMANDS.BUILTIN_UPDATE_INDEX, ids.COMMANDS.BUILTIN_REBUILD_INDEX, ids.COMMANDS.INDEX_REFRESH].includes(item.command));
-    for (const engine of ["clangd", "tree-sitter", "microsoft"]) {
-      const visible = entries.filter((item: any) => matchesPaneCondition(item.when, "cInsight.status", { "cInsight.clangdEngine": engine === "clangd", "cInsight.treeSitterEngine": engine === "tree-sitter" })).map((item: any) => item.command);
-      assert.deepEqual(visible, engine === "clangd" ? [ids.COMMANDS.RESTART_CLANGD] : engine === "tree-sitter" ? [ids.COMMANDS.BUILTIN_UPDATE_INDEX, ids.COMMANDS.BUILTIN_REBUILD_INDEX] : []);
+    for (const engine of ["clangd", "builtin", "microsoft"]) {
+      const visible = entries.filter((item: any) => matchesPaneCondition(item.when, "cInsight.status", { "cInsight.clangdEngine": engine === "clangd", "cInsight.builtinEngine": engine === "builtin" })).map((item: any) => item.command);
+      assert.deepEqual(visible, engine === "clangd" ? [ids.COMMANDS.RESTART_CLANGD] : engine === "builtin" ? [ids.COMMANDS.BUILTIN_UPDATE_INDEX, ids.COMMANDS.BUILTIN_REBUILD_INDEX] : []);
     }
   });
 });

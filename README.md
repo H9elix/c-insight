@@ -6,7 +6,7 @@ C Insight is a Source Insight-style C/C++ code-browsing extension for VS Code. I
 
 **[阅读简体中文 README](README.zh-CN.md)** · [English user guide](docs/user/user-guide.en.md) · [中文用户手册](docs/user/user-guide.zh-CN.md) · [Latest release](https://github.com/H9elix/c-insight/releases/latest)
 
-C Insight uses managed `clangd` by default, or explicitly selected Microsoft C/C++ language service (cpptools). A bundled Tree-sitter source index provides syntax-based browsing without a compiler or compilation database. Definitions, references and relationships are presented as a connected browsing workspace.
+C Insight uses managed `clangd` by default, or explicitly selected Microsoft C/C++ language service (cpptools). A bundled Built-in Index provides syntax-based browsing without a compiler or compilation database. Definitions, references and relationships are presented as a connected browsing workspace.
 
 ![C Insight workspace with Document Symbols, Context, Code Preview, Callers, and References visible together](.github/readme-assets/overview.png)
 
@@ -108,15 +108,15 @@ Download the VSIX matching your extension host's OS and architecture, together w
 | --- | --- | --- |
 | managed clangd | Default engine with the complete C Insight protocol path | Recommended; use clangd 20 or newer for full Call Hierarchy support |
 | Microsoft C/C++ language service (cpptools) | Explicit opt-in through `cInsight.engine` | Useful when the project already relies on cpptools; performance and available evidence may differ |
-| Tree-sitter source index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `tree-sitter`; project-local caches; VS Code encoding settings support mixed UTF-8, GBK and other source | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
+| Built-in Index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `builtin`; project-local caches; VS Code encoding settings support mixed UTF-8, GBK and other source | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
 
-Tree-sitter queries can use the last committed index during background updates. Update the index or force a complete reparse and rebuild while retaining the current browsing results. New data is used on the next deliberate query; C Insight Refresh waits for fresh data and re-queries the current results.
+Built-in Index queries can use the last committed index during background updates. Update the index or force a complete reparse and rebuild while retaining the current browsing results. New data is used on the next deliberate query; C Insight Refresh waits for fresh data and re-queries the current results.
 
 Changing `cInsight.engine` requires **Developer: Reload Window**. C Insight reports conflicting active semantic providers before changing workspace-scoped settings.
 
 ### 3. Provide real project configuration
 
-A `compile_commands.json` is strongly recommended for compiler-aware engines. The Tree-sitter source index does not require it. For CMake:
+A `compile_commands.json` is strongly recommended for compiler-aware engines. The Built-in Index does not require it. For CMake:
 
 ```sh
 cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -163,7 +163,7 @@ See [PRIVACY.md](PRIVACY.md) for data boundaries and [SECURITY.md](SECURITY.md) 
 ## Requirements and boundaries
 
 - VS Code 1.95 or newer.
-- clangd 20 or newer on `PATH` or configured through `cInsight.clangd.path`, an explicitly selected Microsoft C/C++ language service, or the bundled Tree-sitter source index without an external language service.
+- clangd 20 or newer on `PATH` or configured through `cInsight.clangd.path`, an explicitly selected Microsoft C/C++ language service, or the bundled Built-in Index without an external language service.
 - A correct compilation database or equivalent fallback flags for reliable real-project results.
 - Local folders, multi-root workspaces, WSL, SSH, and containers are supported; install C Insight and its analysis engine in the environment hosting the source files.
 - Static analysis cannot fully resolve every function pointer, runtime dispatch target, macro expansion, generated source, template instantiation, or inactive conditional-compilation branch.

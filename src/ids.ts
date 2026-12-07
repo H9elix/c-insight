@@ -169,7 +169,7 @@ export const CONTEXT_KEYS = {
   COMBINED_4_ENABLED: "cInsight.combined4Enabled",
   ACTIVE: "cInsight.active",
   CLANGD_ENGINE: "cInsight.clangdEngine",
-  TREE_SITTER_ENGINE: "cInsight.treeSitterEngine",
+  BUILTIN_ENGINE: "cInsight.builtinEngine",
   CONTEXT_PINNED: "cInsight.pinned",
   PREVIEW_LOCKED: "cInsight.previewLocked",
   PROJECT_FILES_LOCKED: "cInsight.projectFilesLocked",

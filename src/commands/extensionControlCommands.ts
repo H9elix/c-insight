@@ -51,8 +51,8 @@ export function registerExtensionControlCommands(
   register(COMMANDS.UNPIN_CALL_HIERARCHY, () => { views.unpinCallHierarchy(); controller.refresh(); });
   register(COMMANDS.REFRESH, async () => { await invalidateSourceIndex(); controller.refresh(true); });
   register(COMMANDS.RESTART_CLANGD, async () => {
-    if (engine === "tree-sitter") {
-      void vscode.window.showInformationMessage(vscode.l10n.t("The Tree-sitter source index does not run clangd. Reload Window to reload the index."));
+    if (engine === "builtin") {
+      void vscode.window.showInformationMessage(vscode.l10n.t("The Built-in Index does not run clangd. Reload Window to reload the index."));
       return;
     }
     if (engine === "microsoft") {

@@ -816,7 +816,7 @@ export class CodePreviewProvider
     startLine: number,
     endLine: number,
   ): Promise<Map<number, SemanticTokenSpan[]> | undefined> {
-    if (this.analysis.analysisEngine === "tree-sitter") return undefined;
+    if (this.analysis.analysisEngine === "builtin") return undefined;
     const key = `${document.uri.toString()}\0${document.version}`;
     let entry = this.semanticTokens.get(key);
     if (entry) {

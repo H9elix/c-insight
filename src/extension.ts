@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
 import { AnalysisService } from "./analysis/analysisService";
 import { BuiltinService } from "./builtin/builtinService";
-import { configuredAnalysisEngine } from "./analysis/analysisEngine";
+import { configuredAnalysisEngine, showInvalidAnalysisEngine, type AnalysisEngine } from "./analysis/analysisEngine";
 import {
   microsoftProviderStatus,
   MicrosoftProviderConfigurationError,
@@ -58,6 +58,13 @@ export async function activate(
     log: true,
   });
   context.subscriptions.push(output, clangdOutput);
+  let engine: AnalysisEngine;
+  try { engine = configuredAnalysisEngine(); }
+  catch (error) {
+    output.appendLine(String(error));
+    showInvalidAnalysisEngine(error);
+    return;
+  }
   const viewDiscovery = new ViewDiscovery(context, output);
   context.subscriptions.push(viewDiscovery);
 
@@ -65,8 +72,7 @@ export async function activate(
     output,
     new ClangdLogOutputChannel(clangdOutput),
   );
-  const engine = configuredAnalysisEngine();
-  const builtin = engine === "tree-sitter" ? new BuiltinService(context, output) : undefined;
+  const builtin = engine === "builtin" ? new BuiltinService(context, output) : undefined;
   builtinService = builtin;
   if (builtin) context.subscriptions.push(builtin);
   const analysis = new AnalysisService(manager, output, engine, builtin);
@@ -379,7 +385,7 @@ export async function activate(
     uri: vscode.Uri,
     change: "created" | "changed" | "deleted",
   ): void => {
-    if (engine === "tree-sitter") return;
+    if (engine === "builtin") return;
     if (compilationDatabaseTimer) {
       clearTimeout(compilationDatabaseTimer);
     }
@@ -912,6 +918,10 @@ export async function activate(
           "cInsight.backgroundIndex",
         ].some((section) => event.affectsConfiguration(section))
       ) {
+        if (event.affectsConfiguration("cInsight.engine")) {
+          try { configuredAnalysisEngine(); }
+          catch (error) { output.appendLine(String(error)); showInvalidAnalysisEngine(error, engine); return; }
+        }
         views.markResultsStale("the analysis configuration changed");
         projectDiagnostics.invalidateCompilationDatabase();
         includeHierarchy.invalidate();
@@ -1037,7 +1047,7 @@ async function handleMicrosoftStartupFailure(
 }
 
 async function showAnalysisEngineStartupFailure(
-  engine: "clangd" | "microsoft" | "tree-sitter",
+  engine: "clangd" | "microsoft" | "builtin",
   error: unknown,
 ): Promise<void> {
   const openSettings = vscode.l10n.t("Open Settings");
@@ -1048,7 +1058,7 @@ async function showAnalysisEngineStartupFailure(
   if (action === openSettings) {
     await vscode.commands.executeCommand(
       "workbench.action.openSettings",
-      engine === "tree-sitter" ? "cInsight.builtin" : engine === "clangd"
+      engine === "builtin" ? "cInsight.builtin" : engine === "clangd"
         ? "cInsight.clangd.path"
         : "C_Cpp.intelliSenseEngine",
     );
@@ -1110,7 +1120,7 @@ async function updateDocumentSymbols(
 
 async function warnAboutConflicts(
   context: vscode.ExtensionContext,
-  engine: "clangd" | "microsoft" | "tree-sitter",
+  engine: "clangd" | "microsoft" | "builtin",
   resource?: vscode.Uri,
   promptState?: ProviderConflictPromptState,
 ): Promise<void> {

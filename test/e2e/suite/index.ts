@@ -34,8 +34,8 @@ async function runClangdAcceptance(): Promise<void> {
   const indexRuntime = await vscode.commands.executeCommand<{ views: { presentationFlags(): Record<string, boolean> } }>("cInsight.test.builtinRuntime");
   assert.ok(indexRuntime);
   assert.equal(indexRuntime.views.presentationFlags()["cInsight.clangdEngine"], true);
-  assert.equal(indexRuntime.views.presentationFlags()["cInsight.treeSitterEngine"], false);
-  assert.equal(await vscode.commands.executeCommand("cInsight.builtin.updateIndex"), false, "A hidden Tree-sitter command must not mutate a running clangd engine");
+  assert.equal(indexRuntime.views.presentationFlags()["cInsight.builtinEngine"], false);
+  assert.equal(await vscode.commands.executeCommand("cInsight.builtin.updateIndex"), false, "A hidden Built-in Index command must not mutate a running clangd engine");
 
   const uri = vscode.Uri.joinPath(
     vscode.workspace.workspaceFolders?.[0]?.uri ??

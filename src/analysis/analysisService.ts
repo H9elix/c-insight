@@ -510,9 +510,9 @@ export class AnalysisService {
       key,
       requestPriority(method),
       async () => {
-        if (this.engine === "tree-sitter") {
-          if (!this.backend) throw new Error("Tree-sitter backend is not configured; external provider fallback is disabled.");
-          return this.measure(`tree-sitter/${method}`, async () => await this.backend!.request(method, params, token) as T, token);
+        if (this.engine === "builtin") {
+          if (!this.backend) throw new Error("Built-in Index backend is not configured; external provider fallback is disabled.");
+          return this.measure(`builtin/${method}`, async () => await this.backend!.request(method, params, token) as T, token);
         }
         const client =
           this.manager.languageClient ?? (await this.manager.start());
@@ -659,8 +659,8 @@ export class AnalysisService {
   }
 
   private assertTypeHierarchySupported(): void {
-    if (this.engine === "tree-sitter") throw new UnsupportedEngineFeatureError(
-      "Type Hierarchy is not available in the Tree-sitter source index. Select clangd for semantic type relationships.");
+    if (this.engine === "builtin") throw new UnsupportedEngineFeatureError(
+      "Type Hierarchy is not available in the Built-in Index. Select clangd for semantic type relationships.");
   }
 
   private toLocations(

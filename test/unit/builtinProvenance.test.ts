@@ -11,9 +11,12 @@ describe("source index result provenance", () => {
     const target = parser.parse("file:///target.c", "void target(void) {}\n"), caller = parser.parse("file:///caller.c", "void caller(void) { target(); }\n");
     const index = new BuiltinIndex(); index.replace([target, caller]);
     const from = index.query("textDocument/prepareCallHierarchy", { textDocument: { uri: target.uri }, position: { line: 0, character: 5 } }) as any[];
+    assert.equal(from[0].data.builtinSymbolId, target.symbols[0].id);
+    assert.equal(from[0].data.treeSitterId, undefined);
     const incoming = tagSourceResult(index.query("callHierarchy/incomingCalls", { item: from[0] }), index.files, 7, target.uri, "callHierarchy/incomingCalls");
     assert.equal(sourceProof(incoming[0].fromRanges[0])?.uri, caller.uri);
     assert.equal(sourceProof(incoming[0].from.selectionRange)?.hash, caller.hash);
+    assert.equal(incoming[0].from.data.cInsightSource.uri, caller.uri);
     const root = (index.query("textDocument/prepareCallHierarchy", { textDocument: { uri: caller.uri }, position: { line: 0, character: 5 } }) as any[])[0];
     const outgoing = tagSourceResult(index.query("callHierarchy/outgoingCalls", { item: root }), index.files, 8, caller.uri, "callHierarchy/outgoingCalls");
     assert.equal(sourceProof(outgoing[0].fromRanges[0])?.uri, caller.uri);

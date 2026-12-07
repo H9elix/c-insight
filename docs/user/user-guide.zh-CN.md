@@ -33,7 +33,7 @@
 - VS Code 1.95 或更高版本。
 - 使用默认引擎时需要 `clangd` 20 或更高版本；使用微软引擎时需要在相同的 Local/Remote 扩展宿主中安装 Microsoft C/C++（`ms-vscode.cpptools`）。
 - 支持本地文件夹、多根工作区、WSL、Remote SSH 和容器；扩展与分析引擎应安装在源码所在的扩展宿主中。
-- 使用编译语义引擎时强烈建议提供 `compile_commands.json`；Tree-sitter 内置源码索引不要求外部语言服务或编译数据库。
+- 使用编译语义引擎时强烈建议提供 `compile_commands.json`；内置索引不要求外部语言服务或编译数据库。
 
 ### 1.2 界面语言
 
@@ -51,7 +51,7 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 命令面板执行 **C Insight: About** 可查看或复制插件版本、开发者、分析引擎、许可证、VS Code/平台/Remote 类型和隐私摘要，也可直接打开本使用手册。
 
-安装 VSIX 后，打开 C/C++ 工程并单击 Activity Bar 中的 **C Insight** 图标。默认模式会启动独立的 clangd 进程；也可显式选择已安装的微软 C/C++ 提供程序（Provider），或无需外部语言服务的 Tree-sitter 内置源码索引。同一会话只使用所选后端。
+安装 VSIX 后，打开 C/C++ 工程并单击 Activity Bar 中的 **C Insight** 图标。默认模式会启动独立的 clangd 进程；也可显式选择已安装的微软 C/C++ 提供程序（Provider），或无需外部语言服务的内置索引。同一会话只使用所选后端。
 
 从 GitHub 下载时，有平台专用包则优先选择：Windows 对应 `win32-x64` 或 `win32-arm64`；Linux 对应 `linux-x64`、`linux-arm64` 或 `linux-armhf`（32 位 ARM）；macOS 对应 `darwin-x64`（Intel）或 `darwin-arm64`（Apple Silicon）。专用包只携带该平台的搜索程序；`universal` 包保留全部 12 种内置搜索程序，无平台后缀的 VSIX 也是通用包。应按扩展宿主选择，例如 Windows 连接 x64 WSL 时选择 `linux-x64`，SSH 连接 ARM64 Linux 时选择 `linux-arm64`。下载后使用 `SHA256SUMS` 中对应文件名的条目校验。通用包表示合并分发已有平台资源，不表示支持纯浏览器版 VS Code 或任意操作系统。
 
@@ -75,15 +75,17 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 该模式第一次成功启用时会显示一次提示，说明 **Microsoft C/C++ language service (cpptools)** 是 C Insight 的语义分析提供方，并且它的性能和查询结果可能与 clangd 不同。提示状态保存在当前 VS Code 扩展宿主的全局状态中，后续启动不再重复弹出；本地和远程扩展宿主的状态彼此独立。
 
-选择 `"cInsight.engine": "tree-sitter"` 并重新加载窗口，可直接浏览源码而不安装其他工具。内置索引支持基础 C/C++ 定义、声明、符号、引用与调用关系，首次查询时在工作线程建立索引，默认缓存到工程的 `.c-insight/index/`；多根工作区集中存入第一个目录。工程不可写时仅使用内存，不向其他位置保存。它保留条件编译分支，不执行完整宏展开、重载或模板语义分析；代码预览使用词法着色，不请求外部语义令牌，类型层次暂不支持。配置、旧缓存迁移、清理和准确性说明见 [Tree-sitter 内置源码索引](tree-sitter.zh-CN.md)。
+选择 `"cInsight.engine": "builtin"` 并重新加载窗口，可直接浏览源码而不安装其他工具。内置索引支持基础 C/C++ 定义、声明、符号、引用与调用关系，首次查询时在工作线程建立索引，默认缓存到工程的 `.c-insight/index/`；多根工作区集中存入第一个目录。工程不可写时仅使用内存，不向其他位置保存。它保留条件编译分支，不执行完整宏展开、重载或模板语义分析；代码预览使用词法着色，不请求外部语义令牌，类型层次暂不支持。配置、缓存清理和准确性说明见 [内置索引](builtin-index.zh-CN.md)。
+
+设置界面名称为“内置索引（Built-in Index）”。引擎仅接受 `clangd`、`microsoft`、`builtin`；旧值 `tree-sitter` 或其他无效值会提示错误，不会静默启动 clangd。运行中填入无效值时继续使用当前引擎，请修正后重新加载窗口。旧名称标记的浏览会话不恢复，书签仍独立保存。
 
 磁盘源码沿用资源级 `files.encoding`，启用 `files.autoGuessEncoding` 后按 `files.candidateGuessEncodings` 尝试识别，支持 UTF-8、GBK、GB18030、UTF-16 等，不要求先打开头文件。BOM 和 UTF-16 特征优先，猜测不确定时回退配置编码；已知 GBK 工程可设置 `"files.encoding": "gbk"` 并关闭自动猜测。编码设置变化会在下次查询核对已有模型，工程诊断提供编码分布、猜测/回退数量和分类跳过原因。解码不修改源码文件，具体规则及混合编码示例见内置索引指南。
 
 内置索引中，已识别的函数式宏以 `MACRO(...)` 直接调用时优先于同名局部变量；变量声明、普通读写及 `(MACRO)(...)` 形式的函数指针调用仍按变量作用域关联。该规则保持宏自身身份，不执行宏展开或条件分支求值。
 
-保存源码后按文件准备增量更新；已有索引时，普通查询不等待整轮构建，继续使用上一版已提交结果。更新由独立构建线程完成，提交后不主动重绘现有视图；下一次主动移动光标、展开节点或查询使用新索引。状态栏提示后台更新及结果可能滞后，工程诊断区分可用代次、更新状态和缓存的待保存／保存中／已保存。未保存内容继续优先，不写入快照；旧查询位置对应文件已变化时提示刷新，不直接跳到过期行号。手动“C Insight：刷新”保留现有显示并等待最新索引；首次没有可用索引、工作区或范围配置变化时也需等待核对。已有兼容缓存可以先查询再后台核对，详细触发及资源规则见[扫描与缓存](tree-sitter.zh-CN.md#4-扫描与缓存)。
+保存源码后按文件准备增量更新；已有索引时，普通查询不等待整轮构建，继续使用上一版已提交结果。更新由独立构建线程完成，提交后不主动重绘现有视图；下一次主动移动光标、展开节点或查询使用新索引。状态栏提示后台更新及结果可能滞后，工程诊断区分可用代次、更新状态和缓存的待保存／保存中／已保存。未保存内容继续优先，不写入快照；旧查询位置对应文件已变化时提示刷新，不直接跳到过期行号。手动“C Insight：刷新”保留现有显示并等待最新索引；首次没有可用索引、工作区或范围配置变化时也需等待核对。已有兼容缓存可以先查询再后台核对，详细触发及资源规则见[扫描与缓存](builtin-index.zh-CN.md#4-扫描与缓存)。
 
-索引维护命令可从命令面板、工程诊断标题栏及索引详情执行：**更新 Tree-sitter 索引**完整核对并重用未变化模型；**强制重建 Tree-sitter 索引…**确认后重新解析全部纳入范围的文件，不重用旧磁盘模型或解析树。两者作用于全部工作区根，期间旧索引仍可查询，完成后不主动刷新结果；内存提交即可结束进度，快照继续后台保存。重复任务合并，保存通知保留，范围变化要求重新执行；失败保留旧索引，跳过及仅内存状态在工程诊断中说明。clangd 模式统一显示**重启 clangd**；旧“重启后台索引”入口隐藏，兼容 ID 的分发规则见内置索引指南。
+索引维护命令可从命令面板、工程诊断标题栏及索引详情执行：**更新内置索引**完整核对并重用未变化模型；**强制重建内置索引…**确认后重新解析全部纳入范围的文件，不重用旧磁盘模型或解析树。两者作用于全部工作区根，期间旧索引仍可查询，完成后不主动刷新结果；内存提交即可结束进度，快照继续后台保存。重复任务合并，保存通知保留，范围变化要求重新执行；失败保留旧索引，跳过及仅内存状态在工程诊断中说明。clangd 模式统一显示**重启 clangd**；旧“重启后台索引”入口隐藏，兼容 ID 的分发规则见内置索引指南。
 
 ### 1.4 提供程序冲突与最小影响配置
 
@@ -554,7 +556,7 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 父类型显示当前 C++ 类或结构体继承、实现的上级类型。将光标放在类型名称上，执行 **显示父类型（Show Supertypes）**，再按需展开父类型链。
 
-该视图使用 clangd 类型层次协议；Microsoft 和 Tree-sitter 模式暂不可用。它与子类型共用准备出的类型根，但两个方向分别按需加载。节点导航、搜索、限制、证据与导出见[类型层次通用操作](#type-hierarchy-tools)。
+该视图使用 clangd 类型层次协议；Microsoft 和内置索引模式暂不可用。它与子类型共用准备出的类型根，但两个方向分别按需加载。节点导航、搜索、限制、证据与导出见[类型层次通用操作](#type-hierarchy-tools)。
 
 <a id="view-subtypes"></a>
 
@@ -562,7 +564,7 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 子类型显示继承当前 C++ 类型的派生类型。将光标放在类型名称上，执行 **显示子类型（Show Subtypes）**，再按需展开派生关系。
 
-该视图使用 clangd 类型层次协议；Microsoft 和 Tree-sitter 模式暂不可用。显式查询会为父类型和子类型准备同一个根，随后分别加载各方向；普通 C 代码通常没有可返回的继承关系。共性操作见[类型层次通用操作](#type-hierarchy-tools)。
+该视图使用 clangd 类型层次协议；Microsoft 和内置索引模式暂不可用。显式查询会为父类型和子类型准备同一个根，随后分别加载各方向；普通 C 代码通常没有可返回的继承关系。共性操作见[类型层次通用操作](#type-hierarchy-tools)。
 
 <a id="view-includes"></a>
 
@@ -810,7 +812,7 @@ Microsoft 模式要求 `C_Cpp.intelliSenseEngine` 的当前资源有效值为 `d
 
 VS Code 可能在一次源码修改中连续发布多批 diagnostics。工程诊断会把这类事件合并到 500 ms 的刷新窗口内，避免输入期间反复重建整棵诊断树；手动刷新、活动文件切换和引擎状态变化仍按原有逻辑生效。
 
-工程诊断中的具体错误/警告单击时在代码预览中显示对应范围，双击时在编辑器中打开。编译数据库路径和头文件候选源文件也可以单击打开。缺少编译数据库时提供选择入口；Fallback Flags 可直接打开相应设置。clangd 索引分组和标题栏统一提供重启 clangd；Tree-sitter 提供更新索引及强制重建，其中强制重建也可从标题栏更多菜单执行。诊断刷新只更新展示，不触发索引维护。
+工程诊断中的具体错误/警告单击时在代码预览中显示对应范围，双击时在编辑器中打开。编译数据库路径和头文件候选源文件也可以单击打开。缺少编译数据库时提供选择入口；Fallback Flags 可直接打开相应设置。clangd 索引分组和标题栏统一提供重启 clangd；内置索引提供更新索引及强制重建，其中强制重建也可从标题栏更多菜单执行。诊断刷新只更新展示，不触发索引维护。
 
 命令面板还提供 **Use Automatic Compilation Database Detection**，用于清除手动选择并恢复自动发现。
 
@@ -1438,7 +1440,7 @@ C Insight 有两类查询。
 
 | 配置 | 类型 | 默认值 | 可用值/范围 | 含义 |
 | --- | --- | --- | --- | --- |
-| `cInsight.engine` | string | `"clangd"` | `"clangd"`、`"microsoft"`、`"tree-sitter"` | 选择分析后端；修改后必须 Reload Window |
+| `cInsight.engine` | string | `"clangd"` | `"clangd"`、`"microsoft"`、`"builtin"` | 选择分析后端；修改后必须 Reload Window |
 | `cInsight.builtin.maximumFileSize` | integer | `2` | 1–16 | 内置索引单个磁盘文件字节数或缓冲区 UTF-8 大小上限，单位 MiB |
 | `cInsight.builtin.maximumIndexSize` | integer | `256` | 16–1024 | 内置索引序列化磁盘模型预算，单位 MiB；不是内存上限，跳过数量见工程诊断 |
 | `cInsight.builtin.exclude` | array | `["**/.git/**","**/node_modules/**"]` | glob 字符串数组 | 在 files.exclude 之外排除内置索引扫描文件，按各工作区根解释；下次查询生效 |
@@ -1912,8 +1914,8 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 将工程诊断导出为文本 | `cInsight.diagnostics.exportText` | 命令面板 |
 | 将工程诊断导出为 JSON | `cInsight.diagnostics.exportJson` | 命令面板；工程诊断标题栏 |
 | 重启后台索引 | `cInsight.index.refresh` | 兼容命令（隐藏） |
-| 更新 Tree-sitter 索引 | `cInsight.builtin.updateIndex` | 命令面板；工程诊断标题栏 |
-| 强制重建 Tree-sitter 索引… | `cInsight.builtin.rebuildIndex` | 命令面板；工程诊断标题栏 |
+| 更新内置索引 | `cInsight.builtin.updateIndex` | 命令面板；工程诊断标题栏 |
+| 强制重建内置索引… | `cInsight.builtin.rebuildIndex` | 命令面板；工程诊断标题栏 |
 | 选择编译数据库 | `cInsight.diagnostics.selectCompilationDatabase` | 命令面板；工程诊断标题栏 |
 | 使用自动检测编译数据库 | `cInsight.diagnostics.clearCompilationDatabase` | 命令面板 |
 | 打开位置 | `cInsight.openLocation` | 命令面板；树节点右键菜单 |

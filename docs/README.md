@@ -6,7 +6,7 @@
 
 - [中文用户手册](user/user-guide.zh-CN.md)：16 个独立功能视图、组合布局、共性交互、更新与会话机制，以及完整命令和配置参考。
 - [English user guide](user/user-guide.en.md)：英文功能视图、组合布局、交互、更新和配置说明。
-- [Tree-sitter 内置源码索引](user/tree-sitter.zh-CN.md)：无需外部语言服务的基础 C/C++ 浏览、索引缓存、配置和准确性边界。
+- [内置索引](user/builtin-index.zh-CN.md)：无需外部语言服务的基础 C/C++ 浏览、索引缓存、配置和准确性边界。
 - [交叉编译与嵌入式工程配置](user/cross-compilation.zh-CN.md)：中文的交叉工具链、编译数据库、sysroot 和双引擎配置说明。
 - [Cross-compilation and embedded projects](user/cross-compilation.en.md)：English cross-toolchain, compilation database, sysroot, and engine guidance.
 
@@ -25,7 +25,7 @@
 ## 测试验收 `validation/`
 
 - [历史问题驱动测试指南](validation/regression-testing-guide.zh-CN.md)：按修改范围选择测试、自动与人工边界、高频冒烟清单，以及以后收到问题时的持续登记流程。
-- [Tree-sitter 内置索引验证](validation/tree-sitter.zh-CN.md)：独立后端、缓存、真实宿主、FFmpeg 规模测量及人工验收。
+- [内置索引验证](validation/builtin-index.zh-CN.md)：独立后端、缓存、真实宿主、FFmpeg 规模测量及人工验收。
 - [历史问题与回归案例库](validation/historical-issues.zh-CN.md)：57 条稳定编号场景，包含历史现象、已确认与未确认的原因、复现预期及测试入口，新反馈在此增补。
 - [工程文件验证](validation/project-files.zh-CN.md)：文件清单、筛选、排序、焦点跟随、独立锁定和居中定位的自动覆盖与人工检查。
 - [组合视图验证](validation/combined-views.zh-CN.md)：多实例共享结果、局部显示状态、可见性需求、分隔条和悬停扩展的自动与人工检查。

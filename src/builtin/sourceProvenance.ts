@@ -19,6 +19,6 @@ export function tagSourceResult(value: any, files: Map<string, IndexedFile>, gen
     result[key] = tagSourceResult(item, files, generation, hint, method);
   }
   if (proof && value.start && value.end) result.cInsightSource = proof;
-  if (proof && value.data?.treeSitterId) result.data = { ...result.data, cInsightSource: proof };
+  if (proof && value.data?.builtinSymbolId) result.data = { ...result.data, cInsightSource: proof };
   return result;
 }

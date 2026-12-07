@@ -56,7 +56,7 @@ export function evaluateReliability(
 ): AnalysisReliability {
   const issues: ReliabilityIssue[] = [];
   if (inputs.syntaxOnly) {
-    issues.push({ code: "syntax-index", message: "Tree-sitter source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
+    issues.push({ code: "syntax-index", message: "Built-in Index source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
     if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check skip reasons, size budgets and source encoding settings.` });
     if (inputs.sourceIndexCacheWarning) issues.push({ code: "source-index-cache", message: inputs.sourceIndexCacheWarning });
     if (inputs.sourceIndexUpdating) issues.push({ code: "source-index-updating", message: "The source index is updating in the background. Queries may use the last committed index." });

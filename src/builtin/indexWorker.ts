@@ -14,7 +14,7 @@ import { assertRebuildHeadroom } from "./resourceLimits";
 
 interface DiskEntry extends SourceMetadata { model: IndexedFile }
 interface WorkerMessage { id: number; method: string; params: any }
-interface SnapshotJob { cache: SnapshotCache; key: string; maximumBytes: number; revision: number; changed: boolean }
+interface SnapshotJob { cache: SnapshotCache; key: string; revision: number; changed: boolean }
 const parser = new BuiltinParser();
 let index = new BuiltinIndex(), disk = new Map<string, DiskEntry>(), candidates = new Map<string, SourceFile>();
 let skipped = new Map<string, BuiltinSkipReason>();
@@ -57,7 +57,7 @@ async function handle(method: string, params: any): Promise<unknown> {
     if ("cacheFile" in params) await configureCache(params);
     initialized = true; refreshStats(); return true;
   }
-  if (!initialized) throw new Error("Tree-sitter worker is not initialized");
+  if (!initialized) throw new Error("Built-in Index worker is not initialized");
   if (method === "invalidate") {
     epoch++; builder?.dispose(); builder = undefined;
     if (params.blockQueries) { available = false; stats.state = "indexing"; }
@@ -86,7 +86,7 @@ async function handle(method: string, params: any): Promise<unknown> {
     return tagSourceResult(index.query(params.method, params.params), index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method);
   }
   if (method === "stats") return stats;
-  throw new Error(`Unknown Tree-sitter worker operation: ${method}`);
+  throw new Error(`Unknown Built-in Index worker operation: ${method}`);
 }
 
 async function synchronize(params: any): Promise<unknown> {
@@ -187,7 +187,7 @@ async function synchronize(params: any): Promise<unknown> {
   stats.detail = skipped.size ? "Some source files were skipped; check skip reasons, source encoding and size budgets." : undefined;
   if (changed) { revision++; generation++; }
   refreshStats();
-  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved || cache.needsMigration)) writer.schedule({ cache, key, maximumBytes, revision, changed: revision !== persistedRevision });
+  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved)) writer.schedule({ cache, key, revision, changed: revision !== persistedRevision });
   publishPersistence();
   if (changed) parentPort?.postMessage({ committed: generation, stats });
   return stats;
@@ -218,7 +218,7 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
   if (!current()) return;
   // Capture committed immutable entries only; builder drafts never enter this map.
   const entries = [...disk.entries()];
-  await job.cache.save(job.changed, job.key, job.maximumBytes, async function* () {
+  await job.cache.save(job.changed, async function* () {
     yield `{"schema":${JSON.stringify(BUILTIN_SCHEMA)},"key":${JSON.stringify(job.key)},"files":[`;
     let first = true, started = performance.now();
     for (const [uri, entry] of entries) {
@@ -235,10 +235,10 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
   }, current);
   if (current() && job.cache === cache && cache.status.cacheSaved) persistedRevision = job.revision;
 }
-async function configureCache(params: BuiltinCacheLocation & { legacyCacheFile?: string; key?: string }): Promise<void> {
-  const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason, params.legacyCacheFile]);
+async function configureCache(params: BuiltinCacheLocation & { key?: string }): Promise<void> {
+  const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason]);
   if (identity === cacheIdentity) return;
-  writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params, params.legacyCacheFile);
+  writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params);
   available = false; disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayDirty.clear(); overlayBytes = 0; diskBytes = 0;
   resetEncodingStats(); key = ""; stats.cacheLoaded = false; index.replace([]); revision++; persistedRevision = -1;
   const saved = await cache.load(maximumBytes, params.key);

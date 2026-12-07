@@ -51,7 +51,7 @@ export function cursorQueryDemand(
 
 export function cursorQueryDemandForEngine(
   visibility: NavigationVisibility,
-  engine: "clangd" | "microsoft" | "tree-sitter",
+  engine: "clangd" | "microsoft" | "builtin",
 ): CursorQueryDemand {
   const demand = cursorQueryDemand(visibility);
   if (engine === "microsoft") {

@@ -25,7 +25,7 @@ export interface ProjectDiagnosticsReport {
   schemaVersion: 1;
   generatedAt: string;
   workspaceTrusted: boolean;
-  analysisEngine?: "clangd" | "microsoft" | "tree-sitter";
+  analysisEngine?: "clangd" | "microsoft" | "builtin";
   sourceIndex?: BuiltinIndexStats;
   microsoftProvider?: {
     state: string;
@@ -120,7 +120,7 @@ export interface ProjectDiagnosticsReport {
       providerActivationDurationMs: number;
       last?: {
         method: string;
-        engine: "clangd" | "microsoft" | "tree-sitter";
+        engine: "clangd" | "microsoft" | "builtin";
         outcome: "completed" | "failed" | "cancelled";
         durationMs: number;
         providerActivationDurationMs?: number;
@@ -230,7 +230,7 @@ export function renderProjectDiagnosticsText(
     `Version: ${report.clangd.version ?? "unknown"}`,
     `${report.analysisEngine === "microsoft" ? "Provider index" : "Background index"}: ${report.clangd.indexStatus}${report.clangd.indexProgress ? ` (${report.clangd.indexProgress})` : ""}`,
     "",
-    `Compilation database: ${report.analysisEngine === "tree-sitter" ? "not used" : report.compilationDatabase.path ?? "not found"}`,
+    `Compilation database: ${report.analysisEngine === "builtin" ? "not used" : report.compilationDatabase.path ?? "not found"}`,
   );
   if (report.sourceIndex) lines.push(`Source index: ${report.sourceIndex.files} files, ${report.sourceIndex.symbols} symbols, ${report.sourceIndex.occurrences} occurrences; parsed ${report.sourceIndex.parsed}, reused ${report.sourceIndex.reused}, skipped ${report.sourceIndex.skipped}; ${report.sourceIndex.parseErrorFiles} files with syntax recovery.`);
   if (report.sourceIndex?.cacheMode) lines.push(`Source index storage: ${report.sourceIndex.cacheMode}${report.sourceIndex.cacheFile ? ` (${report.sourceIndex.cacheFile})` : ""}`);

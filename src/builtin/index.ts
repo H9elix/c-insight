@@ -7,7 +7,7 @@ const contains = (range: SourceRange, point: SourcePosition): boolean =>
   (point.line < range.end.line || point.line === range.end.line && point.character <= range.end.character);
 const location = (symbol: IndexedSymbol) => ({ uri: symbol.uri, range: symbol.selectionRange });
 const item = (symbol: IndexedSymbol) => ({ name: symbol.name, kind: symbol.kind, detail: symbol.signature,
-  uri: symbol.uri, range: symbol.range, selectionRange: symbol.selectionRange, data: { treeSitterId: symbol.id } });
+  uri: symbol.uri, range: symbol.range, selectionRange: symbol.selectionRange, data: { builtinSymbolId: symbol.id } });
 
 /** An explicit syntax-derived index, not an implicit language-provider fallback. */
 export class BuiltinIndex {
@@ -229,7 +229,7 @@ export class BuiltinIndex {
       return [...this.symbols.values()].filter(symbol => !symbol.local && symbol.name.toLocaleLowerCase().includes(query))
         .map(symbol => ({ name: symbol.name, kind: symbol.kind, location: location(symbol), containerName: symbol.qualifiedName }));
     }
-    const root = this.symbols.get(params.item?.data?.treeSitterId) ??
+    const root = this.symbols.get(params.item?.data?.builtinSymbolId) ??
       this.at(params.item?.uri, params.item?.selectionRange?.start ?? { line: -1, character: -1 })[0];
     if (method === "callHierarchy/incomingCalls") {
       if (!root) return [];
@@ -257,7 +257,7 @@ export class BuiltinIndex {
       }
       return [...groups.values()];
     }
-    throw new Error(`Tree-sitter source index does not support ${method}`);
+    throw new Error(`Built-in Index does not support ${method}`);
   }
 
   private *occurrencesOf(name: string): Iterable<{ file: IndexedFile; occurrence: IndexedOccurrence }> {

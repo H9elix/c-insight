@@ -5,7 +5,7 @@ import { decodeSource, encodingFingerprint, SourceDecodingError } from "../../sr
 
 const text = "/* 中文注释：检查参数并返回错误，保留原始编码。 */\r\n#define CI_GUARD(v) (v)\r\nint run(void) { return CI_GUARD(1); }\r\n";
 const policy = (encoding: string, autoGuessEncoding = false, candidateGuessEncodings: string[] = []) => ({ encoding, autoGuessEncoding, candidateGuessEncodings });
-describe("Tree-sitter source encoding", () => {
+describe("Built-in Index source encoding", () => {
   it("decodes configured UTF-8, GBK, GB2312 and GB18030 without changing source or line endings", () => {
     for (const encoding of ["utf8", "gbk", "gb2312", "gb18030"]) {
       const bytes = iconv.encode(text, encoding), original = Buffer.from(bytes);

@@ -8,6 +8,13 @@ import {
 } from "../../src/session/workspaceSessionModel";
 
 describe("workspace session snapshot", () => {
+  it("rejects removed or unknown engine markers rather than interpreting them as default clangd", () => {
+    const base = { format: "c-insight-workspace-session", version: WORKSPACE_SESSION_VERSION, savedAt: 100 };
+    for (const engine of ["tree-sitter", "unknown", null, 1]) assert.equal(parseWorkspaceSession({ ...base, engine }), undefined);
+    assert.equal(parseWorkspaceSession({ ...base, engine: "builtin" })?.engine, "builtin");
+    assert.equal(parseWorkspaceSession(base)?.engine, undefined, "Unmarked historical clangd sessions remain supported");
+  });
+
   it("accepts a supported snapshot and preserves valid view state", () => {
     const snapshot = parseWorkspaceSession({
       format: "c-insight-workspace-session",

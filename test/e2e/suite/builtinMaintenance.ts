@@ -17,7 +17,7 @@ export async function verifyIndexMaintenance(builtin: BuiltinService, analysis: 
   const warning = api.showWarningMessage;
   let confirmed = false, confirmations = 0;
   api.showWarningMessage = (message: string, options: any, ...items: string[]) => {
-    if (options?.modal && message.includes("rebuild the Tree-sitter index")) { confirmations++; return Promise.resolve(confirmed ? items[0] : undefined); }
+    if (options?.modal && message.includes("rebuild the Built-in Index")) { confirmations++; return Promise.resolve(confirmed ? items[0] : undefined); }
     return warning.call(vscode.window, message, options, ...items);
   };
   try {
@@ -35,7 +35,7 @@ export async function verifyIndexMaintenance(builtin: BuiltinService, analysis: 
     const rebuilt = committedRebuilds.find(stats => stats.generation! > generation!); assert(rebuilt);
     assert.equal(rebuilt.reused, 0); assert.equal(rebuilt.parsed, rebuilt.files);
     assert(builtin.status.generation! > generation!);
-    assert.equal(views.presentationFlags()["cInsight.treeSitterEngine"], true);
+    assert.equal(views.presentationFlags()["cInsight.builtinEngine"], true);
     assert.equal(views.presentationFlags()["cInsight.clangdEngine"], false);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
     const pending = [...views.status.getRoots()], actions: string[] = [];
@@ -66,6 +66,6 @@ export async function verifyIndexMaintenance(builtin: BuiltinService, analysis: 
       assert.deepEqual(modes, [false]); release(); await Promise.all([update, rebuild]); assert.deepEqual(modes, [false, true]);
     } finally { release(); internals.send = send; await builtin.whenIdle(); }
     await builtin.flush(); assert(builtin.status.cacheSaved);
-    console.log("TREE_SITTER_MAINTENANCE: real update/rebuild commands, confirmation/cancel, hidden legacy dispatch, queued/coalesced builds, retained views and snapshot persistence passed.");
+    console.log("BUILTIN_INDEX_MAINTENANCE: real update/rebuild commands, confirmation/cancel, hidden legacy dispatch, queued/coalesced builds, retained views and snapshot persistence passed.");
   } finally { api.showWarningMessage = warning; listener.dispose(); indexListener.dispose(); }
 }

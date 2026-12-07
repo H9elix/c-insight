@@ -43,7 +43,7 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     assert(builtin.status.guessedFiles! >= 2);
     await set("candidateGuessEncodings", ["utf8"]);
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 0, "Candidate-only change must recheck cached models");
-    console.log("TREE_SITTER_ENCODING: unopened GBK headers, disk macro callers/references, live encoding/guess/candidate changes and no bulk document opens passed.");
+    console.log("BUILTIN_INDEX_ENCODING: unopened GBK headers, disk macro callers/references, live encoding/guess/candidate changes and no bulk document opens passed.");
   } finally {
     for (let i = 0; i < keys.length; i++) await config.update(keys[i], originals[i], vscode.ConfigurationTarget.Workspace);
     await vscode.workspace.fs.delete(header); await vscode.workspace.fs.delete(source);

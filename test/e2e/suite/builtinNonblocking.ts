@@ -89,7 +89,7 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
       assert.equal((await views.callers.getChildren(callRoot))[0].label, name);
       assert.equal(callInternals.callTreeState.incoming.loadedNodes, previousBudget + 2, "Repeated generation changes must not exhaust the tree budget");
     }
-    console.log("TREE_SITTER_NONBLOCKING: host queries use committed results during sync; commit causes no queries/tree repaint; stale preview/editor targets are rejected.");
+    console.log("BUILTIN_INDEX_NONBLOCKING: host queries use committed results during sync; commit causes no queries/tree repaint; stale preview/editor targets are rejected.");
   } finally {
     clearTimeout(timer); release(); internals.send = send; listener.dispose();
     callInternals.releaseCallChildren(callRoot, "incoming");

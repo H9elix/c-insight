@@ -149,10 +149,10 @@ export class ProjectDiagnostics implements vscode.Disposable {
   }> {
     const installation = this.manager.clangdInstallation;
     const sourceIndex = this.analysis.sourceIndexStatus;
-    const state = this.engine === "tree-sitter" ? sourceIndex?.state ?? "idle" : this.manager.currentState;
+    const state = this.engine === "builtin" ? sourceIndex?.state ?? "idle" : this.manager.currentState;
     const config = readConfiguration();
-    config.engine = this.engine;
-    const databaseSelection = this.engine === "tree-sitter" ? undefined : await resolveCompilationDatabase();
+    const engineLabel = this.engine === "builtin" ? vscode.l10n.t("Built-in Index") : analysisEngineDisplayName(this.engine);
+    const databaseSelection = this.engine === "builtin" ? undefined : await resolveCompilationDatabase();
     this.databaseSelection = databaseSelection;
     const databasePath = databaseSelection?.path;
     let database: CachedDatabase | undefined;
@@ -167,7 +167,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     const document =
       editor && isCppDocument(editor.document) ? editor.document : undefined;
     const microsoftStatus =
-      config.engine === "microsoft"
+      this.engine === "microsoft"
         ? microsoftProviderStatus(document?.uri)
         : undefined;
     const entry = document
@@ -189,20 +189,20 @@ export class ProjectDiagnostics implements vscode.Disposable {
       : 0;
     const reliability = evaluateReliability({
       clangdState: state,
-      engineLabel: analysisEngineDisplayName(config.engine),
-      indexStatus: this.engine === "tree-sitter" ? state === "indexing" ? "indexing" : "idle" : this.manager.currentIndexProgress.status,
-      syntaxOnly: this.engine === "tree-sitter",
+      engineLabel,
+      indexStatus: this.engine === "builtin" ? state === "indexing" ? "indexing" : "idle" : this.manager.currentIndexProgress.status,
+      syntaxOnly: this.engine === "builtin",
       sourceIndexSkipped: sourceIndex?.skipped,
       sourceIndexCacheWarning: sourceIndex?.cacheWarning,
       sourceIndexUpdating: Boolean(sourceIndex?.available && sourceIndex?.updating && !sourceIndex?.updateError),
       sourceIndexUpdateError: Boolean(sourceIndex?.updateError),
       indexPercentage: this.manager.currentIndexProgress.percentage,
       hasCompilationDatabase:
-        config.engine === "microsoft" ? true : Boolean(database),
+        this.engine === "microsoft" ? true : Boolean(database),
       currentSourceFile:
-        config.engine === "microsoft" ? false : currentIsSource,
-      hasCompileCommand: config.engine === "microsoft" ? true : Boolean(entry),
-      missingIncludes: this.engine === "tree-sitter" ? 0 : currentMissingIncludes,
+        this.engine === "microsoft" ? false : currentIsSource,
+      hasCompileCommand: this.engine === "microsoft" ? true : Boolean(entry),
+      missingIncludes: this.engine === "builtin" ? 0 : currentMissingIncludes,
     });
 
     const extension = extensionInformation(this.context);
@@ -232,13 +232,13 @@ export class ProjectDiagnostics implements vscode.Disposable {
         ),
       ], vscode.TreeItemCollapsibleState.Collapsed),
       group(
-        `${analysisEngineDisplayName(config.engine)}: ${state}`,
+        `${engineLabel}: ${state}`,
         state === "ready"
           ? "pass-filled"
           : state === "failed"
             ? "error"
             : "sync",
-        config.engine === "tree-sitter"
+        this.engine === "builtin"
           ? [
               detail("Analysis", "Bundled C/C++ syntax index; no external language service", "database"),
               detail("Files", String(sourceIndex?.files ?? 0), "files"),
@@ -259,10 +259,10 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...(sourceIndex?.cacheFile ? [detail("Cache file", sourceIndex.cacheFile, "file")] : []),
               ...(sourceIndex?.cacheWarning ? [detail("Cache warning", sourceIndex.cacheWarning, "warning")] : []),
               ...(sourceIndex?.detail ? [detail("Details", sourceIndex.detail, "info")] : []),
-              actionDetail(vscode.l10n.t("Update Tree-sitter Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex"),
-              actionDetail(vscode.l10n.t("Force Rebuild Tree-sitter Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
+              actionDetail(vscode.l10n.t("Update Built-in Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex"),
+              actionDetail(vscode.l10n.t("Force Rebuild Built-in Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
             ]
-          : config.engine === "microsoft"
+          : this.engine === "microsoft"
           ? [
               detail("Extension", "ms-vscode.cpptools", "extensions"),
               detail(
@@ -370,14 +370,14 @@ export class ProjectDiagnostics implements vscode.Disposable {
           ),
             ],
       ),
-      ...(config.engine === "clangd"
+      ...(this.engine === "clangd"
         ? [indexProgressNode(this.manager.currentIndexProgress)]
         : []),
       group(
-        config.engine === "tree-sitter" ? "Compilation database: not used" : databasePath
+        this.engine === "builtin" ? "Compilation database: not used" : databasePath
           ? "Compilation database: found"
           : "Compilation database: missing",
-        config.engine === "tree-sitter" ? "info" : databasePath ? "database" : "warning",
+        this.engine === "builtin" ? "info" : databasePath ? "database" : "warning",
         [
           ...(databasePath
             ? [
@@ -437,7 +437,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       ),
     ];
 
-    if (document && config.engine !== "tree-sitter") {
+    if (document && this.engine !== "builtin") {
       const command = inspectedEntry
         ? compilationCommand(inspectedEntry)
         : undefined;
@@ -467,7 +467,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
               : [
                   detail(
                     "Compile command",
-                    config.engine === "microsoft" && isSource
+                    this.engine === "microsoft" && isSource
                       ? "No exact entry for this source file; Microsoft C/C++ uses its base C_Cpp.default.* or c_cpp_properties.json configuration"
                       : isSource
                       ? "No entry for this source file; clangd is using fallback flags"
@@ -476,7 +476,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
                         : "Header commands are inferred by clangd from a related source file",
                     isSource ? "warning" : "info",
                   ),
-                  ...(config.engine === "microsoft"
+                  ...(this.engine === "microsoft"
                     ? [
                         actionDetail(
                           "Microsoft base configuration",
@@ -609,29 +609,29 @@ export class ProjectDiagnostics implements vscode.Disposable {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
       workspaceTrusted: vscode.workspace.isTrusted,
-      analysisEngine: config.engine,
+      analysisEngine: this.engine,
       sourceIndex,
       microsoftProvider: microsoftStatus,
       microsoftCallers:
-        config.engine === "microsoft" && callerEvidence
+        this.engine === "microsoft" && callerEvidence
           ? { mode: callersMode, ...callerEvidence }
           : undefined,
       microsoftCallees:
-        config.engine === "microsoft" ? calleeEvidence : undefined,
+        this.engine === "microsoft" ? calleeEvidence : undefined,
       extension,
       clangd: {
         state,
         executable:
-          config.engine === "tree-sitter" ? "not used" : config.engine === "microsoft"
+          this.engine === "builtin" ? "not used" : this.engine === "microsoft"
             ? "ms-vscode.cpptools"
             : installation?.command || config.clangdPath || "Auto-detect",
         version:
-          config.engine === "microsoft"
+          this.engine === "microsoft"
             ? vscode.extensions.getExtension("ms-vscode.cpptools")?.packageJSON
                 .version
             : installation?.version,
         indexStatus:
-          config.engine === "tree-sitter" ? sourceIndex?.state ?? "idle" : config.engine === "microsoft" ? "not-exposed" : progress.status,
+          this.engine === "builtin" ? sourceIndex?.state ?? "idle" : this.engine === "microsoft" ? "not-exposed" : progress.status,
         indexProgress:
           progress.completed !== undefined && progress.total !== undefined
             ? `${progress.completed} / ${progress.total} files`
@@ -643,7 +643,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
         entries: database?.entries.size,
         error: databaseError,
       },
-      currentFile: document && config.engine !== "tree-sitter"
+      currentFile: document && this.engine !== "builtin"
         ? {
             path: document.uri.fsPath,
             kind: currentIsSource ? "source" : "header",

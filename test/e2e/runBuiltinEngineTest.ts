@@ -11,7 +11,7 @@ async function main(): Promise<void> {
   try {
     await mkdir(path.join(temporary, ".vscode"));
     const settings = {
-      "cInsight.engine": "tree-sitter", "cInsight.clangd.path": "/deliberately-unavailable/clangd",
+      "cInsight.engine": "builtin", "cInsight.clangd.path": "/deliberately-unavailable/clangd",
       "cInsight.followCursor": false, "cInsight.session.restore": false, "cInsight.codePreview.semanticHighlighting": true,
       "files.exclude": { "**/excluded.c": true },
     };
@@ -30,4 +30,4 @@ async function main(): Promise<void> {
       extensionDevelopmentPath: project, extensionTestsPath: path.join(__dirname, "suite/builtinEngine.js"), launchArgs: [...isolatedTestLaunchArgs(workspace), "--disable-workspace-trust"] });
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
-void main().catch((error: unknown) => { console.error("Tree-sitter Extension Host test failed:", error); process.exitCode = 1; });
+void main().catch((error: unknown) => { console.error("Built-in Index Extension Host test failed:", error); process.exitCode = 1; });

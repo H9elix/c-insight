@@ -11,40 +11,34 @@ import type { BuiltinCacheLocation } from "./cachePolicy";
 
 const decompress = promisify(gunzip);
 interface Snapshot { schema: string; key: string; files: unknown[] }
-type CacheStatus = Pick<BuiltinIndexStats, "cacheMode" | "cacheFile" | "cacheWarning" | "cacheMigrated" | "cacheSaved">;
+type CacheStatus = Pick<BuiltinIndexStats, "cacheMode" | "cacheFile" | "cacheWarning" | "cacheSaved">;
 
-/** Owns only the selected snapshot, its unique temporary file and the exact legacy file. */
+/** Owns only the selected project snapshot and its unique temporary file. */
 export class SnapshotCache {
-  private legacyStamp?: string;
   private saved = false;
   private warning?: string;
-  private migrated = false;
-  constructor(readonly location: BuiltinCacheLocation, private readonly legacyFile?: string) {
+  constructor(readonly location: BuiltinCacheLocation) {
     this.warning = location.memoryReason;
   }
 
   get status(): CacheStatus {
     return { cacheMode: this.saved ? "project" : "memory", cacheFile: this.location.cacheFile,
-      cacheWarning: this.warning, cacheMigrated: this.migrated, cacheSaved: this.saved };
+      cacheWarning: this.warning, cacheSaved: this.saved };
   }
-
-  get needsMigration(): boolean { return this.legacyStamp !== undefined; }
 
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }
     catch { this.warning = "Project cache directory is not accessible; the source index is kept in memory only."; return undefined; }
-    if (this.legacyFile && this.legacyFile !== this.location.cacheFile) this.legacyStamp = await this.stamp(this.legacyFile);
     const current = await this.read(this.location.cacheFile, maximumBytes, expectedKey);
     if (current) { this.saved = true; return current; }
-    return this.legacyStamp && this.legacyFile ? this.read(this.legacyFile, maximumBytes, expectedKey) : undefined;
+    return undefined;
   }
 
-  async save(changed: boolean, key: string, maximumBytes: number, snapshot: () => AsyncIterable<string>, current: () => boolean = () => true): Promise<void> {
+  async save(changed: boolean, snapshot: () => AsyncIterable<string>, current: () => boolean = () => true): Promise<void> {
     const file = this.location.cacheFile;
     if (!file) return;
     let temporary: string | undefined;
-    let migrating = false;
     try {
       if (!current()) return;
       await this.checkDirectory(true);
@@ -60,18 +54,8 @@ export class SnapshotCache {
         await rename(temporary, file); temporary = undefined;
       }
       this.saved = true; this.warning = undefined;
-      if (this.legacyStamp && this.legacyFile) {
-        migrating = true;
-        // Read back only during migration, not on every warm query or ordinary save.
-        if (!await this.read(file, maximumBytes, key)) { this.saved = false; throw new Error("Snapshot verification failed"); }
-        if (current() && await this.stamp(this.legacyFile) === this.legacyStamp) {
-          await unlink(this.legacyFile); this.migrated = true;
-        }
-        if (current()) this.legacyStamp = undefined;
-      }
     } catch {
-      if (this.saved && migrating) this.warning = "Project index is saved, but the legacy index could not be verified or removed; the legacy file was retained.";
-      else { this.saved = false; this.warning = "Project cache could not be saved; the source index is kept in memory only. No private-storage fallback is used."; }
+      this.saved = false; this.warning = "Project cache could not be saved; the source index is kept in memory only.";
     } finally {
       if (temporary) await unlink(temporary).catch(() => undefined);
     }

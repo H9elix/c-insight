@@ -8,6 +8,7 @@ describe("project-local source index policy", () => {
   it("uses the first project and distinguishes workspace roots without depending on private storage", () => {
     const single = builtinCacheLocation([first]), multiple = builtinCacheLocation([first, second]);
     assert.equal(path.dirname(single.cacheFile!), path.join(first.fsPath, ".c-insight/index"));
+    assert.match(path.basename(single.cacheFile!), /^builtin-[a-f0-9]{64}\.json\.gz$/);
     assert.equal(path.dirname(multiple.cacheFile!), path.dirname(single.cacheFile!));
     assert.notEqual(single.cacheFile, multiple.cacheFile);
     assert.deepEqual(multiple, builtinCacheLocation([first, second]));

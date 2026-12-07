@@ -63,7 +63,7 @@ export interface WorkspaceSessionSnapshot {
   format: "c-insight-workspace-session";
   version: 1;
   savedAt: number;
-  engine?: "clangd" | "microsoft" | "tree-sitter";
+  engine?: "clangd" | "microsoft" | "builtin";
   history?: HistorySessionState;
   preview?: PreviewSessionState;
   references?: ReferenceSessionState;
@@ -152,7 +152,8 @@ export function parseWorkspaceSession(
     version: 1,
     savedAt: value.savedAt,
   };
-  if (value.engine === "clangd" || value.engine === "microsoft" || value.engine === "tree-sitter") {
+  if (value.engine !== undefined && value.engine !== "clangd" && value.engine !== "microsoft" && value.engine !== "builtin") return undefined;
+  if (value.engine === "clangd" || value.engine === "microsoft" || value.engine === "builtin") {
     snapshot.engine = value.engine;
   }
   if (
@@ -215,7 +216,7 @@ export function parseWorkspaceSession(
 
 export function sessionForAnalysisEngine(
   input: WorkspaceSessionSnapshot,
-  engine: "clangd" | "microsoft" | "tree-sitter",
+  engine: "clangd" | "microsoft" | "builtin",
 ): { snapshot: WorkspaceSessionSnapshot; dropped: string[] } {
   const snapshot = structuredClone(input);
   const savedEngine = snapshot.engine ?? "clangd";

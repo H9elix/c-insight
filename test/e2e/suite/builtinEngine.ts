@@ -9,7 +9,7 @@ import type { ProjectFilesExplorer } from "../../../src/projectFiles/projectFile
 import { builtinCacheLocation } from "../../../src/builtin/cachePolicy";
 import { WorkspaceTextSearch, DEFAULT_SEARCH_BUDGET, type SearchRequest, type SearchFile } from "../../../src/textSearch/workspaceSearch";
 import { DEFAULT_SEARCH_OPTIONS } from "../../../src/textSearch/searchModel";
-import { join } from "node:path";
+import { basename as pathBasename, join } from "node:path";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import iconv from "iconv-lite";
 import { tmpdir } from "node:os";
@@ -17,6 +17,7 @@ import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
 import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
+import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -29,7 +30,7 @@ export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension("H9elix.c-insight"); assert(extension); await extension.activate();
   const runtime = await vscode.commands.executeCommand<{ analysis: AnalysisService; builtin: BuiltinService; manager: ClangdManager; views: ViewRegistry; callRepository: CallHierarchyRepository }>("cInsight.test.builtinRuntime"); assert(runtime);
   const { analysis, builtin, manager, views, callRepository } = runtime;
-  assert.equal(analysis.analysisEngine, "tree-sitter"); assert.equal(manager.currentState, "stopped");
+  assert.equal(analysis.analysisEngine, "builtin"); assert.equal(manager.currentState, "stopped");
   assert.equal(builtin.status.state, "idle", "Activation alone must not scan a project");
   const root = vscode.workspace.workspaceFolders![0].uri;
   const projectFiles = await vscode.commands.executeCommand<ProjectFilesExplorer>("cInsight.test.projectFilesController"); assert(projectFiles);
@@ -46,6 +47,7 @@ export async function run(): Promise<void> {
   const expectedCache = builtinCacheLocation([{ uri: root.toString(), fsPath: root.fsPath }]);
   await builtin.flush();
   assert.equal(builtin.status.cacheFile, expectedCache.cacheFile); assert.equal(builtin.status.cacheMode, "project");
+  assert.match(pathBasename(expectedCache.cacheFile!), /^builtin-[a-f0-9]{64}\.json\.gz$/);
   assert.equal((await vscode.workspace.fs.readFile(vscode.Uri.file(expectedCache.cacheFile!))).length > 0, true);
   const sentinel = vscode.Uri.joinPath(root, ".c-insight/index/internal.c");
   await vscode.workspace.fs.writeFile(sentinel, Buffer.from("int internal_cache_symbol; /* CI_INTERNAL_CACHE_MARKER */\n"));
@@ -85,7 +87,7 @@ export async function run(): Promise<void> {
   await vscode.workspace.applyEdit(callerEdit);
   assert.equal((await callRepository.incoming(roots[0]))[0].fromRanges.length, 3, "Explicit queries must invalidate cached call relationships after a dirty-buffer edit");
   assert.equal((await analysis.workspaceSymbols("hidden_from_index")).length, 0);
-  await assert.rejects(analysis.prepareTypeHierarchy(main.uri, position), /Tree-sitter/);
+  await assert.rejects(analysis.prepareTypeHierarchy(main.uri, position), /Built-in Index/);
   await vscode.commands.executeCommand("cInsight.preview.focus");
   await views.preview.showLocation(definitions[0], "definition", "report");
   assert.equal(views.preview.sessionState()?.uri, definitions[0].uri.toString());
@@ -121,10 +123,11 @@ export async function run(): Promise<void> {
   assert.equal((await analysis.references(shadow.uri, variableDefinition, false)).length, 1);
   await views.preview.showLocation(shadowDefinitions[0], "definition", "TRACE");
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
-  console.log("TREE_SITTER_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
+  console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root);
   await verifyNonblocking(builtin, analysis, views, root);
   await verifyIndexMaintenance(builtin, analysis, views);
+  await verifyRuntimeEngineConfiguration(analysis, manager, views);
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));
   const edit = new vscode.WorkspaceEdit(); edit.replace(document.uri, new vscode.Range(0, 0, 0, document.lineAt(0).text.length), "int report(int value) { return value + 1; }");
@@ -160,12 +163,12 @@ export async function run(): Promise<void> {
   assert.equal(builtin.status.fullScans, fullScans, "Source create/delete/rename must remain incremental");
   await analysis.refreshSourceIndex(); await analysis.workspaceSymbols("report");
   assert.equal(builtin.status.fullScans, fullScans! + 1, "Explicit reconciliation must retain full scan capability");
-  console.log("TREE_SITTER_INCREMENTAL: save, literal filenames, create/delete/rename, cross-file queries and explicit full reconciliation passed.");
+  console.log("BUILTIN_INDEX_INCREMENTAL: save, literal filenames, create/delete/rename, cross-file queries and explicit full reconciliation passed.");
   const cancellation = new vscode.CancellationTokenSource(); cancellation.cancel();
   await assert.rejects(analysis.definition(main.uri, position, cancellation.token), /cancel/i); cancellation.dispose();
   assert.equal(manager.currentState, "stopped"); assert.equal(manager.languageClient, undefined, "No managed clangd may be created");
   assert.equal(vscode.extensions.getExtension("ms-vscode.cpptools")?.isActive ?? false, false);
-  assert(analysis.requestTimingStats().byMethod["tree-sitter/textDocument/definition"]);
+  assert(analysis.requestTimingStats().byMethod["builtin/textDocument/definition"]);
   await builtin.flush(); assert(builtin.status.files >= 3); assert(builtin.status.cacheSaved);
   const secondRootDirectory = await mkdtemp(join(tmpdir(), "c-insight-second-root-"));
   try {
@@ -194,5 +197,5 @@ export async function run(): Promise<void> {
     assert.equal(builtin.status.cacheFile, expectedCache.cacheFile);
   } finally { await rm(secondRootDirectory, { recursive: true, force: true }); }
   await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
-  console.log("TREE_SITTER: real Extension Host, bundled WASM, lazy startup, standalone queries, call-site ranges, project-local snapshots, root changes, cache discovery/watch/search exclusions, dirty buffers, cancellation and external-engine isolation passed.");
+  console.log("BUILTIN_INDEX: real Extension Host, bundled WASM, lazy startup, standalone queries, call-site ranges, project-local snapshots, root changes, cache discovery/watch/search exclusions, dirty buffers, cancellation and external-engine isolation passed.");
 }

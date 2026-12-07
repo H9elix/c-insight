@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { AnalysisEngine } from "../analysis/analysisEngine";
+import { parseAnalysisEngine } from "../analysis/analysisEngineModel";
 import { analysisEngineDisplayName } from "../analysis/enginePresentation";
 import { MicrosoftSemanticProvider } from "../analysis/microsoftSemanticProvider";
 import { ClangdManager } from "../clangd/clangdManager";
@@ -9,7 +10,7 @@ export async function initializeContextKeys(engine: AnalysisEngine): Promise<voi
   await Promise.all([
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.ACTIVE, true),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CLANGD_ENGINE, engine === "clangd"),
-    vscode.commands.executeCommand("setContext", CONTEXT_KEYS.TREE_SITTER_ENGINE, engine === "tree-sitter"),
+    vscode.commands.executeCommand("setContext", CONTEXT_KEYS.BUILTIN_ENGINE, engine === "builtin"),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CONTEXT_PINNED, false),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.PREVIEW_LOCKED, false),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.REFERENCES_PINNED, false),
@@ -25,8 +26,9 @@ export async function startAnalysisEngine(
   output: vscode.OutputChannel,
   showMicrosoftNotice: () => void,
 ): Promise<void> {
-  if (engine === "tree-sitter") {
-    output.appendLine("Analysis engine: Tree-sitter source index (initialized on first query)");
+  parseAnalysisEngine(engine);
+  if (engine === "builtin") {
+    output.appendLine("Analysis engine: Built-in Index (initialized on first query)");
     return;
   }
   if (engine === "microsoft") {

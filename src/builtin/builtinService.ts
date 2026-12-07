@@ -101,7 +101,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   async request(method: string, params: any, token?: vscode.CancellationToken): Promise<unknown> {
     if (token?.isCancellationRequested) throw new vscode.CancellationError();
-    if (this.failure) throw new Error(`Tree-sitter worker is unavailable. Adjust source budgets/exclusions and Reload Window. ${this.failure.message}`);
+    if (this.failure) throw new Error(`Built-in Index worker is unavailable. Adjust source budgets/exclusions and Reload Window. ${this.failure.message}`);
     await this.observe(this.ensureInitialized(), token);
     if (!this.buildError) {
       const updating = this.reconcile();
@@ -127,7 +127,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   private async ensureInitialized(): Promise<void> {
-    if (this.disposed) throw new Error("Tree-sitter index is disposed");
+    if (this.disposed) throw new Error("Built-in Index is disposed");
     if (this.failure) throw this.failure;
     if (!this.initialized) {
       this.initialized = this.initialize().catch(error => { this.initialized = undefined; throw error; });
@@ -152,7 +152,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       const report = !this.buildError;
       this.buildError = error instanceof Error ? error : new Error(String(error));
       this.stats = { ...this.stats, state: this.status.available ? "ready" : "failed", updating: false, updateError: String(error) }; this.emitter.fire(this.status);
-      if (report) this.output.appendLine(`Tree-sitter background update failed; the last committed index is retained: ${String(error)}`);
+      if (report) this.output.appendLine(`Built-in Index background update failed; the last committed index is retained: ${String(error)}`);
       throw error;
     }
   }
@@ -190,11 +190,11 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     });
     this.worker = worker;
     worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number }) => {
-      if (message.warning) this.output.appendLine(`Tree-sitter: ${message.warning}`);
+      if (message.warning) this.output.appendLine(`Built-in Index: ${message.warning}`);
       if (message.stats) {
         this.stats = message.stats; this.emitter.fire(this.status);
         const warning = this.stats.cacheWarning && `${this.stats.cacheFile ?? "memory"}:${this.stats.cacheWarning}`;
-        if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.appendLine(`Tree-sitter: ${this.stats.cacheWarning}`); }
+        if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.appendLine(`Built-in Index: ${this.stats.cacheWarning}`); }
       }
       if (message.committed !== undefined) this.commitEmitter.fire(message.committed);
       if (message.id === undefined) return;
@@ -207,20 +207,20 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       this.failure = error;
       this.stats = { ...this.stats, state: "failed", detail: String(error) }; this.emitter.fire(this.status);
       for (const observer of this.pending.values()) observer.reject(error); this.pending.clear();
-      this.output.appendLine(`Tree-sitter worker failed: ${String(error)}`);
+      this.output.appendLine(`Built-in Index worker failed: ${String(error)}`);
     };
     worker.on("error", failed);
-    worker.on("exit", code => { if (!this.disposed) failed(new Error(`Tree-sitter worker exited (${code})`)); });
+    worker.on("exit", code => { if (!this.disposed) failed(new Error(`Built-in Index worker exited (${code})`)); });
     const maximumBytes = maximumMiB * 1024 * 1024;
     try {
       const scope = this.indexScope();
-      await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes, ...scope.location, key: scope.key, legacyCacheFile: scope.legacyCacheFile });
+      await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes, ...scope.location, key: scope.key });
     } catch (error) {
       if (this.worker === worker) this.worker = undefined;
       this.failure = error instanceof Error ? error : new Error(String(error));
       await worker.terminate(); throw error;
     }
-    this.output.appendLine("Tree-sitter source index initialized; no external language provider is used.");
+    this.output.appendLine("Built-in Index initialized; no external language provider is used.");
   }
 
   private maximumFileSize(): number { return vscode.workspace.getConfiguration("cInsight.builtin").get<number>("maximumFileSize", 2) * 1024 * 1024; }
@@ -239,11 +239,11 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const key = JSON.stringify({ roots: roots.map(folder => folder.uri.toString()), exclude,
       sourcePolicies: roots.map(folder => ({ encoding: this.sourceEncodingPolicy(folder.uri), exclude: vscode.workspace.getConfiguration("files", folder.uri).get("exclude") })),
       filesExclude: vscode.workspace.getConfiguration("files").get("exclude"), maximumFileSize: this.maximumFileSize(), maximumIndexSize: config.get<number>("maximumIndexSize", 256) });
-    return { roots, config, exclude, location, key, legacyCacheFile: this.context.storageUri?.scheme === "file" ? vscode.Uri.joinPath(this.context.storageUri, "tree-sitter-index.json.gz").fsPath : undefined };
+    return { roots, config, exclude, location, key };
   }
 
   private async synchronize(batch: SourceChangeBatch): Promise<void> {
-    const { config, exclude, location, key, legacyCacheFile } = this.indexScope();
+    const { config, exclude, location, key } = this.indexScope();
     this.stats = { ...this.stats, state: this.status.available ? "ready" : "indexing", updating: true, updateError: undefined }; this.emitter.fire(this.status);
     let files: vscode.Uri[];
     const deleted: string[] = [];
@@ -269,7 +269,6 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     }).map(uri => ({ uri: uri.toString(), path: uri.fsPath, encodingPolicy: this.sourceEncodingPolicy(uri) }));
     if (batch.epoch !== this.journal.currentEpoch) return;
     try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
-      legacyCacheFile,
       maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),
       mode: batch.full ? "full" : "incremental", rebuild: Boolean(batch.rebuild), files: sourceFiles, deleted }); }
     catch (error) {
@@ -282,11 +281,11 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     this.documentVersions.clear();
     if (batch.epoch === this.journal.currentEpoch) this.blocked = false;
     this.emitter.fire(this.status);
-    this.output.appendLine(`Tree-sitter index (${this.stats.updateMode}): ${this.stats.files} files, ${this.stats.symbols} symbols; checked ${this.stats.checked}, parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
+    this.output.appendLine(`Built-in Index (${this.stats.updateMode}): ${this.stats.files} files, ${this.stats.symbols} symbols; checked ${this.stats.checked}, parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
   }
 
   private send(method: string, params: unknown): Promise<unknown> {
-    if (!this.worker || this.disposed) return Promise.reject(new Error("Tree-sitter worker is not running"));
+    if (!this.worker || this.disposed) return Promise.reject(new Error("Built-in Index worker is not running"));
     const id = ++this.nextId;
     return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.worker!.postMessage({ id, method, params }); });
   }
@@ -303,7 +302,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   dispose(): void {
     this.disposed = true;
     for (const disposable of this.subscriptions) disposable.dispose();
-    for (const observer of this.pending.values()) observer.reject(new Error("Tree-sitter index disposed"));
+    for (const observer of this.pending.values()) observer.reject(new Error("Built-in Index disposed"));
     this.pending.clear(); void this.worker?.terminate(); this.emitter.dispose(); this.invalidationEmitter.dispose(); this.commitEmitter.dispose();
   }
 }

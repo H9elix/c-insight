@@ -8,7 +8,7 @@ export interface BuiltinCacheLocation { cacheFile?: string; projectRoot?: string
 export function builtinCacheLocation(roots: readonly { uri: string; fsPath?: string }[]): BuiltinCacheLocation {
   if (!roots[0]?.fsPath) return { memoryReason: "No writable local project folder is available; the source index is kept in memory only." };
   const identity = createHash("sha256").update(JSON.stringify(roots.map(root => root.uri))).digest("hex");
-  return { projectRoot: roots[0].fsPath, cacheFile: path.join(roots[0].fsPath, ".c-insight", "index", `tree-sitter-${identity}.json.gz`) };
+  return { projectRoot: roots[0].fsPath, cacheFile: path.join(roots[0].fsPath, ".c-insight", "index", `builtin-${identity}.json.gz`) };
 }
 
 export function isBuiltinCachePath(value: string): boolean {

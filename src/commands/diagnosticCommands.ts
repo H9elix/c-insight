@@ -19,7 +19,7 @@ export function registerDiagnosticCommands(
   register(COMMANDS.DIAGNOSTICS_COPY_REPORT, () => diagnostics.copyReport("text"));
   register(COMMANDS.DIAGNOSTICS_EXPORT_TEXT, () => diagnostics.exportReport("text"));
   register(COMMANDS.DIAGNOSTICS_EXPORT_JSON, () => diagnostics.exportReport("json"));
-  register(COMMANDS.INDEX_REFRESH, () => vscode.commands.executeCommand(engine === "tree-sitter" ? COMMANDS.BUILTIN_UPDATE_INDEX : COMMANDS.RESTART_CLANGD));
+  register(COMMANDS.INDEX_REFRESH, () => vscode.commands.executeCommand(engine === "builtin" ? COMMANDS.BUILTIN_UPDATE_INDEX : COMMANDS.RESTART_CLANGD));
   register(COMMANDS.DIAGNOSTICS_SELECT_COMPILATION_DATABASE, async () => {
     const selected = await vscode.window.showOpenDialog({
       title: vscode.l10n.t("Select compile_commands.json"),

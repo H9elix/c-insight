@@ -111,7 +111,7 @@ export class ViewRegistry implements vscode.Disposable {
   presentationFlags(): Readonly<Record<string, boolean>> {
     return {
       [CONTEXT_KEYS.CLANGD_ENGINE]: this.analysis.analysisEngine === "clangd",
-      [CONTEXT_KEYS.TREE_SITTER_ENGINE]: this.analysis.analysisEngine === "tree-sitter",
+      [CONTEXT_KEYS.BUILTIN_ENGINE]: this.analysis.analysisEngine === "builtin",
       [CONTEXT_KEYS.DOCUMENT_SYMBOLS_LOCKED]: this.isDocumentSymbolsLocked,
       [CONTEXT_KEYS.REFERENCES_PINNED]: this.referenceExplorer.isPinned,
       [CONTEXT_KEYS.CALL_HIERARCHY_PINNED]: this.callViewState.pinned,
@@ -1946,7 +1946,7 @@ export class ViewRegistry implements vscode.Disposable {
     load: () => Promise<TreeNode[]>,
     direction: "incoming" | "outgoing",
   ): void {
-    if (this.analysis.analysisEngine !== "tree-sitter") {
+    if (this.analysis.analysisEngine !== "builtin") {
       owner.loadChildren = load;
       return;
     }

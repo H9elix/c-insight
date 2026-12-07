@@ -51,7 +51,7 @@ function client(bundlePath = bundle, workerData?: unknown) {
   };
 }
 
-describe("bundled Tree-sitter worker and persistent index", () => {
+describe("bundled Built-in Index worker and persistent index", () => {
   it("reparses unchanged files with a new parser and replaces all posting tables on a forced rebuild", async () => {
     const observedBundle = path.join(temporary, "rebuild-worker.cjs");
     await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: observedBundle, logLevel: "silent",
@@ -359,7 +359,7 @@ describe("bundled Tree-sitter worker and persistent index", () => {
     } finally { await connection.stop(); }
   });
 
-  it("switches project cache targets, migrates a real snapshot, and retains queries in memory when persistence fails", async () => {
+  it("switches project cache targets without migrating old snapshots and retains memory queries when persistence fails", async () => {
     const root = path.join(temporary, "project"); await mkdir(root);
     const source = path.join(root, "source.c"), uri = pathToFileURL(source).href;
     await writeFile(source, "int project_symbol;\n");
@@ -373,10 +373,10 @@ describe("bundled Tree-sitter worker and persistent index", () => {
     connection = client();
     try {
       await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes });
-      const migrated = await connection.send("sync", { ...sync, ...location, legacyCacheFile: old });
-      assert.equal(migrated.stats.parsed, 0); assert.equal(migrated.stats.reused, 1);
-      assert.equal((await connection.send("flush", {})).stats.cacheMigrated, true);
-      assert.equal(migrated.stats.cacheFile, location.cacheFile); await assert.rejects(stat(old), { code: "ENOENT" });
+      const rebuilt = await connection.send("sync", { ...sync, ...location });
+      assert.equal(rebuilt.stats.parsed, 1); assert.equal(rebuilt.stats.reused, 0);
+      assert.equal((await connection.send("flush", {})).stats.cacheSaved, true);
+      assert.equal(rebuilt.stats.cacheFile, location.cacheFile); assert(await stat(old));
       const query = { method: "workspace/symbol", params: { query: "project_symbol" }, documents: [], openUris: [], maximumFileSize: 1024 };
       const blocked = path.join(temporary, "blocked"); await writeFile(blocked, "file, not directory");
       await connection.send("sync", { ...sync, cacheFile: path.join(blocked, "index.gz") });

@@ -10,7 +10,7 @@ import type { IndexedFile, SourcePosition } from "../../src/builtin/model";
 
 let parser: BuiltinParser, temporary: string;
 before(async () => {
-  temporary = await mkdtemp(path.join(tmpdir(), "c-insight-tree-sitter-"));
+  temporary = await mkdtemp(path.join(tmpdir(), "c-insight-builtin-index-"));
   await mkdir(temporary, { recursive: true });
   for (const [pkg, file] of [["web-tree-sitter", "web-tree-sitter.wasm"], ["tree-sitter-c", "tree-sitter-c.wasm"], ["tree-sitter-cpp", "tree-sitter-cpp.wasm"]]) {
     await copyFile(path.resolve("node_modules", pkg, file), path.join(temporary, file));
@@ -34,7 +34,7 @@ function fixture(files: Record<string, string>) {
   return { index, models, query };
 }
 
-describe("Tree-sitter standalone source index", () => {
+describe("Built-in Index standalone source index", () => {
   it("binds a cross-file declaration to its definition and preserves each real call site", () => {
     const files = { "api.h": "int report(int value);\n", "api.c": "int report(int value) { return value; }\n", "main.c": '#include "api.h"\nint main(void) { report(1); report(2); return 0; }\n' };
     const { models, query, index } = fixture(files);

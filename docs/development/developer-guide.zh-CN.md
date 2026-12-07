@@ -8,7 +8,7 @@ C Insight 是 TypeScript 编写的 VS Code 扩展，生产入口为 `src/extensi
 
 - **clangd**：扩展自行启动一个 clangd 进程，通过 `vscode-languageclient` 直接发送 LSP 请求，并将标准语言能力注册给 VS Code。
 - **Microsoft C/C++ language service (cpptools)**：不启动或控制 cpptools 进程，而是调用 VS Code 公开的定义（Definition）、引用（References）、调用层次（Call Hierarchy）等提供程序（Provider） API。
-- **Tree-sitter 内置源码索引**：使用随包提供的 WASM 运行库和 C/C++ 语法，在工作线程维护源码关系及项目内快照；不调用外部语言提供程序，语法关系与编译语义有明确区别。
+- **内置索引**：使用随包提供的 WASM 运行库和 C/C++ 语法，在工作线程维护源码关系及项目内快照；不调用外部语言提供程序，语法关系与编译语义有明确区别。
 
 扩展不会运行 CMake、编译器或工程构建命令。工作区不受信任时不得启动 clangd。包含层次（Include Hierarchy）只读取源码、编译数据库和工作区文件。
 
@@ -108,7 +108,7 @@ AnalysisService（调度、计时、统一结果）
 
 `indexWorker.ts` 持有已提交模型、查询索引和覆盖层，同步任务串行，但查询及范围失效绕过构建队列。`sourceBuilder.ts` 以同一打包入口的角色模式启动独立构建线程，按文件准备磁盘元数据及紧凑模型；仅传递必要元数据，不向构建线程复制已有索引，每次等待一个文件回复以形成背压。小批次只暂存变化贡献并在一个同步提交段更新；超过 32 个变化条目时分段建立暂存索引表，约每 4 ms 让出循环，未变模型共享引用。提交前检查范围代次，脏覆盖层优先；准备失败保留原索引和账本。`generation`、`available`、`updating`、`updateError` 区分可用性与更新；提交事件只使调用查询缓存失效，不触发视图查询或重绘。`BuiltinService.whenIdle()` 等待核对完成，`refresh()` 强制完整核对；普通请求有可用代次时后台调度，无可用代次时等待首份有效提交。
 
-调用树的 `childrenRevision` 仅在实际展开时比较已加载代次；`ResultTreeModel` 的展开入口调用提供程序 `prepareExpansion()`，描述重绘和折叠不使缓存失效。Tree-sitter 分支保留加载器，跨代次展开重新查询；重新加载前按分支贡献释放子树节点数和名称引用计数，避免反复展开耗尽预算或制造错误的重复标记。其他引擎仍使用原有一次加载策略。
+调用树的 `childrenRevision` 仅在实际展开时比较已加载代次；`ResultTreeModel` 的展开入口调用提供程序 `prepareExpansion()`，描述重绘和折叠不使缓存失效。内置索引分支保留加载器，跨代次展开重新查询；重新加载前按分支贡献释放子树节点数和名称引用计数，避免反复展开耗尽预算或制造错误的重复标记。其他引擎仍使用原有一次加载策略。
 
 `refresh()` 与 `rebuild()` 共享显式维护调度：同代次重复请求合并，重建在进行中批次后执行，期间更新请求共享重建任务；配置/根变化使请求失效并丢弃旧范围的强制标记。`SourceChangeBatch.rebuild` 是一次性的完整重解析属性，失败重试不能丢失，后续普通保存不继承。工作线程在重建前替换 `SourceBuilder`，不给旧文件元数据，使全部接受文件实际重新解析；无论批次大小都创建新 `BuiltinIndex`，成功后统一替换，旧磁盘快照不提前删除。`builtinIndexCommands.ts` 提供确认、进度、工作区/实际引擎校验和完成提示，不调用视图刷新；进度不等待快照落盘，任务错误通知不阻塞命令结束。实际引擎布尔上下文同时用于原生菜单与组合视图按钮，隐藏的 `index.refresh` 只作兼容分发；命令目录生成器区分隐藏兼容命令和按条件显示的命令。
 
@@ -120,7 +120,9 @@ AnalysisService（调度、计时、统一结果）
 
 `sourceEncoding.ts` 归一化资源级编码策略，按 BOM、UTF-16 特征、受候选约束的 `chardet` 检测和配置编码解码。猜测最多采样 64 KiB，最低置信度 20/100；实际文本使用原生严格 Unicode 解码或经验证的 `iconv-lite` 解码。磁盘条目保存编码策略指纹和实际编码，策略变化不能走时间戳复用。编码分布及猜测/回退数量随文件贡献增减维护，不在每次查询重扫模型。跳过原因区分读取、编码、二进制、大小、解析及预算。
 
-`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/`，并提供内部文件排除规则。快照 schema `v4-encoding` 包含编码元数据，旧格式在下次索引时自动重建；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用词法着色。WASM 复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/tree-sitter.zh-CN.md)。
+`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/builtin-<工作区标识>.json.gz`，并提供内部文件排除规则。快照 schema `c-insight-builtin-v4-encoding-…` 包含编码元数据；只读写当前命名空间，不探测、迁移或删除旧名称和扩展私有缓存。`SnapshotCache.save(changed, snapshot, current?)` 保留原子写入和代次保护，不再包含迁移状态或清理路径；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用词法着色。底层 Tree-sitter 依赖和 WASM 技术名称不变，复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/builtin-index.zh-CN.md)。
+
+引擎配置由纯模型 `analysisEngineModel.ts` 严格解析，只接受 `clangd`、`microsoft`、`builtin`。`analysisEngine.ts` 在激活及引擎设置变化时报告无效值；普通 `readConfiguration()` 不读取引擎，运行期诊断使用启动时已捕获的引擎，避免一次无效编辑破坏后台 UI。启动无效时不创建分析后端；运行期无效时保留当前引擎。会话解析拒绝旧 `tree-sitter` 标记，不将其丢弃后解释为默认 clangd。
 
 ### 4.3 clangd 生命周期层 `src/clangd`
 
