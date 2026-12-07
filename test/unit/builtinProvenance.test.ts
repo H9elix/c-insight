@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { BuiltinParser } from "../../src/builtin/parser";
 import { BuiltinIndex } from "../../src/builtin/index";
 import { copySourceProof, sourceProof, tagSourceResult } from "../../src/builtin/sourceProvenance";
 import * as path from "node:path";
 
+let assets: string;
+before(async () => {
+  assets = await mkdtemp(path.join(tmpdir(), "c-insight-provenance-wasm-"));
+  for (const [pkg, file] of [["web-tree-sitter", "web-tree-sitter.wasm"], ["tree-sitter-c", "tree-sitter-c.wasm"], ["tree-sitter-cpp", "tree-sitter-cpp.wasm"]]) {
+    await copyFile(path.resolve("node_modules", pkg, file), path.join(assets, file));
+  }
+});
+after(async () => { if (assets) await rm(assets, { recursive: true, force: true }); });
+
 describe("source index result provenance", () => {
   it("tags copied definitions, symbols, outlines and call sites without modifying shared models", async () => {
-    const parser = new BuiltinParser(); await parser.initialize(path.resolve("dist/tree-sitter"));
+    const parser = new BuiltinParser(); await parser.initialize(assets);
     const target = parser.parse("file:///target.c", "void target(void) {}\n"), caller = parser.parse("file:///caller.c", "void caller(void) { target(); }\n");
     const index = new BuiltinIndex(); index.replace([target, caller]);
     const from = index.query("textDocument/prepareCallHierarchy", { textDocument: { uri: target.uri }, position: { line: 0, character: 5 } }) as any[];
