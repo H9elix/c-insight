@@ -1,6 +1,6 @@
 # C Insight 历史问题驱动测试指南
 
-本指南基于当前 `0.25.0` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `60` 条记录。
+本指南基于当前 `0.25.0` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `61` 条记录。
 
 本指南及案例库中的源码和测试链接面向 GitHub 或完整源码工作副本；从已安装扩展阅读时，请到项目仓库打开这些文件。
 
@@ -43,6 +43,7 @@
 | --- | --- | --- |
 | 内置索引编码和缓存策略 | 058–060 | `builtinEncoding`、`builtinWorker` 检查混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
+| clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `scripts/probe-clangd-macro-encoding.mjs` 直接比较定义／使用处的 USR、SymbolID、引用与包含定义选项，覆盖 ASCII／UTF-8／GB2312／GBK、中文前后、CRLF 和打开顺序；不经 UI，不转换业务源码。现场版本及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038 | `builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
 | 内置索引保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、暖缓存先查询、受控暂停构建时查询旧代次、批次统一提交、失败重试、范围隔离及覆盖层；`builtinSnapshotCache` 检查废弃代次不提交。`builtinProvenance` 和内置宿主 `builtinNonblocking` 检查来源、旧位置拒绝、提交零额外查询/重绘与失败锁存；原增删改名、预算、特殊文件名和显式完整刷新继续覆盖。性能入口为 `benchmark:builtin:update`，实际工程 UI 与峰值内存另测 |
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
@@ -166,6 +167,8 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 31. 显式索引维护（关联 CI-REG-059）：内置索引模式从命令面板、工程诊断标题及详情执行更新和强制重建。更新重用未变化文件；强制重建确认后实际重新解析，重用数为零，取消不启动任务。进度以内存提交为完成点，不等待快照；现有调用树和预览不主动重查或替换。重建期间仍可查旧索引，重复请求合并，期间保存不遗漏，配置/根变化不提交旧范围。空工程、跳过、缓存不可写与任务失败有准确提示。clangd 只显示一个重启入口，Microsoft 不显示内置索引控件；旧 `cInsight.index.refresh` 隐藏但仍按引擎兼容分发。实际重载、原生菜单与 Remote 环境人工核对。
 
 32. 内置索引命名与配置（关联 CI-REG-059、060）：选择 `builtin`，设置、命令与诊断应显示内置索引／Built-in Index，缓存使用 `builtin-` 文件名。旧 `tree-sitter` 或无效值启动时明确报错，不启动 clangd，也不改写设置；运行期填错仍保持原引擎，普通 UI 配置读取不抛错。旧快照和私有缓存不参与查询且原样保留，旧名称标记的浏览会话不被当作 clangd 恢复。修正为 `builtin` 并重新加载后，检查首次建立、再次加载重用、更新／重建入口及独立书签。自动检查为 `analysisEngineConfiguration`、`workspaceSession`、缓存测试和 `test:e2e:engine-configuration`。
+
+33. clangd 宏编码身份（CI-REG-061）：GB 系编码头文件在宏定义前有中文，ASCII C 文件调用该宏；分别从定义及使用处查引用和调用者，记录包含定义开关、USR／ID 和实际使用点数。对照 UTF-8、纯 ASCII、中文位于宏之后、CRLF 和先开头文件。等后台索引完成，避免把空结果一律归为索引时序或旧宏根缺陷；若位置身份不同，记录引擎兼容问题，不以同名文本补全伪装语义结果。当前仅诊断，现场 UI 及修复另验。
 
 ## 7. 新问题登记模板与维护流程
 

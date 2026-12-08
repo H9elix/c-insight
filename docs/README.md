@@ -26,6 +26,7 @@
 
 - [历史问题驱动测试指南](validation/regression-testing-guide.zh-CN.md)：按修改范围选择测试、自动与人工边界、高频冒烟清单，以及以后收到问题时的持续登记流程。
 - [内置索引验证](validation/builtin-index.zh-CN.md)：独立后端、缓存、真实宿主、FFmpeg 规模测量及人工验收。
+- [clangd 宏编码身份诊断](validation/clangd-macro-encoding.zh-CN.md)：GB 系编码宏定义与使用处的裸协议对照、USR／SymbolID 失配及引用数量边界。
 - [历史问题与回归案例库](validation/historical-issues.zh-CN.md)：57 条稳定编号场景，包含历史现象、已确认与未确认的原因、复现预期及测试入口，新反馈在此增补。
 - [工程文件验证](validation/project-files.zh-CN.md)：文件清单、筛选、排序、焦点跟随、独立锁定和居中定位的自动覆盖与人工检查。
 - [组合视图验证](validation/combined-views.zh-CN.md)：多实例共享结果、局部显示状态、可见性需求、分隔条和悬停扩展的自动与人工检查。
