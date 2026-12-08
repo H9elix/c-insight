@@ -96,6 +96,8 @@ gh workflow run marketplace-publish.yml --ref main --repo H9elix/c-insight
 
 若部分上传失败，在对应 **Marketplace publishing** 运行中选择 **Re-run failed jobs**，同版本已存在的目标会跳过，补传其余目标。若主干版本已经前进，旧版本重跑会因提交／版本不一致而停止，应先按具体运行核对，不降低守卫。GitHub Release 发布成功不等于商城已经可下载，发布交付仍需分别核对 Actions 上传结果与商城实际版本。
 
+若操作连接调用重试 API 返回 403，可由维护者在 GitHub 网页使用有 Actions 写权限的账户执行 **Re-run jobs → Re-run failed jobs**。操作连接的重试权限与工作流中的 Marketplace OIDC 发布权限分别管理，不需要为此重建 Release。
+
 `marketplacePublication.test.ts` 覆盖可信上下文、成功运行与 Tag 绑定、正式附件清单及 URL、先校验后取凭据、全平台命令、环境隔离和脱敏失败。真实上传仅在获授权的发布中执行。
 
 ## 7. 自动发布验证记录
@@ -108,6 +110,6 @@ gh workflow run marketplace-publish.yml --ref main --repo H9elix/c-insight
 
 `2026-12-07`，内置索引经维护者验收后合回 main，发布提交 `8ac4070` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47857069493)成功后才推送 `v0.25.0` 注释标签。[Release](https://github.com/H9elix/c-insight/actions/runs/47858933726)成功生成 7 个平台专用 VSIX、Universal 和统一 `SHA256SUMS`；正文与双语说明一致，保留 0.24／0.23 功能概述。正式附件的 CRC、平台、原生资源／权限、WASM、公共载荷、代码和摘要验证通过，Linux 包内 `rg --version` 成功。
 
-首轮[商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746)因独立校验依赖本地 `dist` 而在取凭据前停止，未上传。`b6cc76c` 改为直接对照锁定依赖中的 WASM，并增加无本地构建目录及有效头部篡改测试；[修复提交 CI](https://github.com/H9elix/c-insight/actions/runs/47860348898)成功。无需重新创建 Release 或更换正式安装包。
+首轮[商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746/attempts/1)因独立校验依赖本地 `dist` 而在取凭据前停止，未上传。`b6cc76c` 改为直接对照锁定依赖中的 WASM，并增加无本地构建目录及有效头部篡改测试；[修复提交 CI](https://github.com/H9elix/c-insight/actions/runs/47860348898)成功。正式 Tag 和安装包保持不变。
 
-`2026-12-08`，GitHub 当前正文与全部附件大小、公布摘要再次核对一致。操作连接调用商城重试 API 返回 403，任务未重跑；明确版本的商城 Linux x64 下载端点仍为 404。维护者需在原任务右上角选择 **Re-run jobs → Re-run failed jobs**，成功后再下载 8 个商城包与 GitHub 附件逐字节核对。权限及回归证据见 [CI-REG-046](../validation/historical-issues.zh-CN.md#ci-reg-046)。
+`2026-12-08`，维护者在网页重试后，[第二次商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746/attempts/2)成功。8 个商城下载端点全部返回 `0.25.0`，解码 HTTP 压缩后的 VSIX 与 GitHub 正式附件逐字节一致；实际版本、发布者、CRC 和 SHA-256 均核验通过。GitHub 当前正文、全部附件大小及公布摘要也匹配验证结果。重试权限及回归证据见 [CI-REG-046](../validation/historical-issues.zh-CN.md#ci-reg-046)。
