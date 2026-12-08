@@ -103,3 +103,11 @@ gh workflow run marketplace-publish.yml --ref main --repo H9elix/c-insight
 `2026-11-29`，`0.24.1` 首次执行完整自动链路：[主干 CI](https://github.com/H9elix/c-insight/actions/runs/46167325234)、[GitHub Release](https://github.com/H9elix/c-insight/actions/runs/46167747484)及 [Marketplace publishing](https://github.com/H9elix/c-insight/actions/runs/46167853421) 均成功。发布提交为 `46c78f1`，随后才推送 `v0.24.1` 注释标签；GitHub 正文与版本化说明一致，保留原样的 0.24／0.23 双语功能概述。
 
 下载的 8 个 GitHub VSIX 和 `SHA256SUMS` 通过独立归档、目标、原生资源、权限及 SHA-256 检查，全部文件同时匹配 GitHub 公布的摘要；Linux x64 包内程序执行 `rg --version` 成功。Marketplace 的 8 个直接安装包下载端点均返回对应 `0.24.1`，解码 HTTP 压缩后逐字节匹配 GitHub 附件，版本、发布者和目标标记一致。商城公开目录与自动上传任务分别核验，不以其中一个代替另一个。
+
+## 8. 0.25.0 内置索引发布记录
+
+`2026-12-07`，内置索引经维护者验收后合回 main，发布提交 `8ac4070` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47857069493)成功后才推送 `v0.25.0` 注释标签。[Release](https://github.com/H9elix/c-insight/actions/runs/47858933726)成功生成 7 个平台专用 VSIX、Universal 和统一 `SHA256SUMS`；正文与双语说明一致，保留 0.24／0.23 功能概述。正式附件的 CRC、平台、原生资源／权限、WASM、公共载荷、代码和摘要验证通过，Linux 包内 `rg --version` 成功。
+
+首轮[商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746)因独立校验依赖本地 `dist` 而在取凭据前停止，未上传。`b6cc76c` 改为直接对照锁定依赖中的 WASM，并增加无本地构建目录及有效头部篡改测试；[修复提交 CI](https://github.com/H9elix/c-insight/actions/runs/47860348898)成功。无需重新创建 Release 或更换正式安装包。
+
+`2026-12-08`，GitHub 当前正文与全部附件大小、公布摘要再次核对一致。操作连接调用商城重试 API 返回 403，任务未重跑；明确版本的商城 Linux x64 下载端点仍为 404。维护者需在原任务右上角选择 **Re-run jobs → Re-run failed jobs**，成功后再下载 8 个商城包与 GitHub 附件逐字节核对。权限及回归证据见 [CI-REG-046](../validation/historical-issues.zh-CN.md#ci-reg-046)。

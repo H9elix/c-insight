@@ -602,7 +602,7 @@
 - OIDC 客户端修正：将发布工具精确锁定为 `4.1.0`，只变更该开发依赖，不修改扩展正式版本或运行时。请求格式断言在旧版上先失败，升级后 6 项认证专项及完整质量门通过；新版工具生成的 7 个平台专用包和 Universal 均通过 CRC、目标、原生程序／权限、公共内容与 SHA-256 校验，依赖审计为零漏洞。升级后的真实凭据交换应在新提交上从 `main` 新建手动认证任务；重跑旧任务会继续使用原提交，不能验证升级。
 - 真实认证确认（`2026-11-25`，提交 `e887644`）：用户从 `main` 新建的[认证任务](https://github.com/H9elix/c-insight/actions/runs/45627977173)整体和全部步骤均成功，OIDC 短期凭据交换及发布者访问检查通过，H9elix 可信策略匹配已获实测确认；同提交[主干 CI](https://github.com/H9elix/c-insight/actions/runs/45627616674)全部通过。未创建版本 Tag、GitHub Release 或 Marketplace 上传，实际商城发布与安装仍需后续授权和验证。
 - 历史问题与约定：发布曾受冒烟失败、版本/打包身份、依赖审计及上传方式影响；用户要求新改动先临时包、验收后再正式版本和发布。
-- 定位与现状：必须区分本地打包、推送主干、Tag、GitHub Release 与商城发布。Release 流水线验证标签及双语说明，创建 VSIX 与校验和；Marketplace 不是现有 GitHub Release 的自动结果。
+- 定位与现状：必须区分本地打包、推送主干、Tag、GitHub Release 与商城发布。Release 流水线验证标签及双语说明，创建 VSIX 与校验和；后续可信发布任务处理 Marketplace 上传，上传和可下载状态另行核验。
 - 复现与预期：未验收不发布，先主干对应提交 CI 成功再推注释 Tag；下载正式 VSIX 和 `SHA256SUMS` 验证，检查正文与仓库说明一致、包内版本/发布者/代码正确。网络审计失败不能当通过，不能覆盖旧发布来隐藏失败。
 - 覆盖：[发布说明契约](../../test/unit/releaseNotesContract.test.ts)、[仓库身份与包装契约](../../test/unit/publicRepositoryContract.test.ts)、[CI](../../.github/workflows/ci.yml)及[Release 工作流](../../.github/workflows/release.yml)；公开附件与商城状态另行核验。
 - `0.22.27` 依赖修复（`2026-11-10`）：初始审计发现 15 项漏洞（12 项中危、3 项高危）。受控覆盖 minimatch 11 后虽审计为零，三项兼容性断言仍失败：新版移除了客户端使用的 `makeRe()`，因此否定“只覆盖版本即可发布”的方案。维护者授权构建兼容补丁，将两处有效性判断改为解析结果检查，匹配仍使用 `match()`；客户端版本、补丁数量与位置由构建守卫核对。
@@ -611,6 +611,7 @@
 - `0.25.0` 发布准备（`2026-12-07`）：在线审计发现 3 个依赖告警，分别涉及 minimatch 通配模式编译／缓存、glob 排除规则及开发工具 cross-spawn 的 Windows 参数传递。核对[匹配器公告](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)、[glob 公告](https://github.com/advisories/GHSA-qxr8-q827-836c)及[进程调用公告](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)后，保持主版本，将定向覆盖更新为 minimatch `11.0.10`、glob `14.0.8`，锁文件的 cross-spawn 更新为 `7.1.2`；在线复审为零告警。现有两处客户端构建适配不变，兼容测试同时锁定实际解析版本，发布仍等待完整质量门和真实宿主检查。
 - 干净构建测试夹具（`2026-12-07`，`0.25.0` 发布准备）：首个[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47856133295)的安装和审计通过，质量门仅 `builtinProvenance` 失败。该测试在 bundle 执行之前读取 `dist/tree-sitter/`，本地已有构建资产掩盖了干净检出时的 `ENOENT`；不是发布包缺少 WASM，也不是引擎运行故障。修正为与其他解析器测试一致，在独立临时目录从锁定依赖复制三个真实 WASM，结束后清理，不依赖先运行打包。未通过的 CI 不创建版本标签；后续仍须验证完整新提交。
 - 下载附件独立校验（`2026-12-07`）：发布提交 `8ac4070` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47857069493)与[Release](https://github.com/H9elix/c-insight/actions/runs/47858933726)成功，8 个正式包、正文、代码和校验和已独立核验。但[商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746)在取凭据之前因校验器读取本地 `dist/tree-sitter/` 报 `ENOENT`；商城设计为下载附件、不重建，因此没有该目录。校验参考改为锁定依赖中的原始 WASM，与原生程序采用同一来源原则，不减弱头部或哈希校验。`releasePackaging` 增加没有本地 WASM 的下载包验证及有效头部但内容被改的拒绝检查。正式标签和附件保持不变，修正主干校验工具后再重试商城任务。
+- 修复验证与重试权限（`2026-12-08`）：`b6cc76c` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/47860348898)全部成功；无本地构建资产时，正式下载包的独立校验也通过。本轮再核对 GitHub 当前正文、9 个附件的大小及公布摘要，均匹配已验证下载。通过现有 GitHub 连接重试商城任务时，API 返回 `403 Resource not accessible by integration`，重试未执行；这是操作连接的权限边界，不是 OIDC 认证失败或插件运行故障。同日明确版本的 Linux x64 商城下载端点仍返回 404。需维护者在原商城任务中执行 **Re-run failed jobs**，之后再核验上传结果与 8 个可下载平台包，不改动正式 Tag 或附件。
 
 <a id="ci-reg-047"></a>
 
