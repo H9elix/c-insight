@@ -77,6 +77,14 @@ jobs:
       - name: Run compiler macro navigation regressions
         run: npm run test:e2e:command-line-macros
 
+      - name: Run GB-encoded macro identity regressions
+        run: xvfb-run -a npm run test:e2e:macro-encoding
+
+      - name: Check macro encoding fallback on the minimum supported VS Code
+        env:
+          C_INSIGHT_VSCODE_TEST_VERSION: "1.95.0"
+        run: xvfb-run -a npm run test:e2e:macro-encoding
+
       - name: Run disabled compiler macro branch regressions
         env:
           C_INSIGHT_MACRO_FEATURE: "0"

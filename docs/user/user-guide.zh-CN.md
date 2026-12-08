@@ -1447,12 +1447,26 @@ C Insight 有两类查询。
 | `cInsight.microsoft.callersMode` | string | `"references"` | `"references"`、`"native"`、`"disabled"` | Microsoft 模式的调用者（Callers）展开实现：引用（References）近似回退、cpptools 原生传入调用（Incoming Calls）或禁用；不影响 clangd |
 | `cInsight.clangd.path` | string | `""` | 可执行文件路径 | 空值从 `PATH` 自动寻找 `clangd-22`、`clangd-21`、`clangd-20`、`clangd`；明确路径用于固定版本 |
 | `cInsight.clangd.arguments` | string[] | `[]` | 任意 clangd CLI 参数数组 | 附加在 C Insight 管理参数之后；错误或重复参数可能导致 clangd 启动失败 |
+| `cInsight.clangd.macroEncodingFallback` | boolean | `false` | `true` / `false` | 补全 GB 系编码宏定义因磁盘与编辑器字节偏移不同而遗漏的引用和调用者；资源级配置，下一次查询生效，无需重启 clangd |
 | `cInsight.clangd.logLevel` | string | `"info"` | `"error"`、`"info"`、`"verbose"` | 控制传给 clangd 的日志等级 |
 | `cInsight.compileCommandsDir` | string | `""` | 目录路径 | 指定包含 `compile_commands.json` 的目录；相对路径按第一个工作区根解析，空值启用自动发现；不展开 `${workspaceFolder}` |
 | `cInsight.fallbackFlags` | string[] | `["-std=c++17"]` | 编译参数数组 | 当前文件没有编译命令时，通过 clangd initialization options 使用的后备参数 |
 | `cInsight.backgroundIndex` | boolean | `true` | `true` / `false` | 启用或关闭 clangd `--background-index` |
 
-`cInsight.engine` 变化会提示 Reload Window。其余 clangd 配置只在 clangd 模式生效并触发 clangd 重启；`clangd.arguments` 中不需要添加 `--stdio`。`--query-driver` 属于这里，但 `--sysroot`、`--target`、`-mcpu`、`-I` 和 `-D` 属于每个文件的编译参数，不能作为 clangd 服务参数直接加入。C Insight 默认管理：
+宏编码兼容（macro encoding fallback）用于 clangd 的 GB2312／GBK／GB18030 宏定义：当磁盘原始字节与编辑器文本的 UTF-8 字节偏移不同，定义处查询可能遗漏跨文件引用和调用者。默认关闭；首次查询存在该风险的已保存宏定义时，右下角会提示开启，并说明额外兼容查询可能影响性能。同一工作区每次窗口会话最多提示一次，“此工作区不再提醒”跨重启保存。仅设置了 GBK 编码但宏之前没有偏移差异时不提示。
+
+“为当前工程开启”写入单文件夹工程的 `.vscode/settings.json`；多根工作区只修改当前文件所属根目录。WSL／SSH 下修改远程工程设置，不修改桌面端用户配置。工作区外文件提供“打开设置”入口。开启后可手动刷新引用或调用者；切换配置不会主动刷新固定或隐藏视图。
+
+```json
+{
+  "cInsight.engine": "clangd",
+  "cInsight.clangd.macroEncodingFallback": true
+}
+```
+
+兼容查询核对磁盘宏身份，再合并原始引用，不按同名文本补全，也不查询宏展开后函数的全部调用者。结果按需缓存；首次查询或缓存失效后的查询可能较慢。每次兼容过程最长 10 秒，最多缓存 32 个宏、合计 20,000 个位置；超出缓存预算的结果仍完整返回。只检查已打开且已保存、大小不超过 8 MiB 的文件。修改未保存、宏身份无法确认或兼容超时时保留原始结果，并在集中可靠性状态中说明；文件保存、显式刷新、相关配置变化或 clangd 重启后重新核对。该设置不改变 Microsoft 或内置索引。
+
+`cInsight.engine` 变化会提示 Reload Window。`cInsight.clangd.macroEncodingFallback` 在下一次查询生效；其他上述 clangd 配置只在 clangd 模式生效并触发 clangd 重启。`clangd.arguments` 中不需要添加 `--stdio`。`--query-driver` 属于这里，但 `--sysroot`、`--target`、`-mcpu`、`-I` 和 `-D` 属于每个文件的编译参数，不能作为 clangd 服务参数直接加入。C Insight 默认管理：
 
 ```text
 --background-index

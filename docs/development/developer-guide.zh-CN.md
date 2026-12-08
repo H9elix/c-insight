@@ -129,6 +129,10 @@ AnalysisService（调度、计时、统一结果）
 | 文件 | 管理的功能 |
 | --- | --- |
 | `clangdManager.ts` | 定位、启动、重启和停止一个 clangd；持有客户端状态、配置变化、索引进度、编译数据库目录和意外退出后的有界恢复接线。 |
+| `macroEncodingModel.ts` | 核对 GB 系编码磁盘文本、宏名称位置及字节偏移，验证宏 USR 偏移分量，并合并引用。 |
+| `macroEncodingFallback.ts` | 共享引用入口的按需兼容查询；串行临时内存文档、独立观察者取消、超时、有界缓存、失效和集中可靠性状态。所有额外 RPC 仍经过 AnalysisService 的请求调度和计时，不嵌套占用调度槽。 |
+| `macroEncodingNotice.ts` | 编码风险提示、会话去重、工作区持久忽略和最小范围开启配置。 |
+| `privateMacroDocuments.ts` | 跟踪临时文档及有界关闭记录，防止临时诊断和位置泄漏到 UI。 |
 | `clangdRecovery.ts` | 维护三分钟滑动窗口内最多四次的自动重启预算，并识别 `EPIPE`/流已销毁等进程退出后的次生传输错误。 |
 | `navigationLanguageClient.ts` | `LanguageClient` 子类及 clangd 导航连接行为；同一轮断连只保留一条简洁传输诊断，连接重新运行后恢复正常记录。 |
 | `languageClientFeatureFilter.ts` | 过滤会造成全局命令冲突的执行命令功能（Execute Command feature），同时保留文档同步和导航提供程序（Provider）。 |

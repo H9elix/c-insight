@@ -10,7 +10,8 @@ export type ReliabilityIssueCode =
   | "source-index-partial"
   | "source-index-cache"
   | "source-index-updating"
-  | "source-index-update-failed";
+  | "source-index-update-failed"
+  | "macro-encoding";
 
 export interface ReliabilityIssue {
   code: ReliabilityIssueCode;
@@ -49,12 +50,14 @@ export interface ReliabilityInputs {
   sourceIndexCacheWarning?: string;
   sourceIndexUpdating?: boolean;
   sourceIndexUpdateError?: boolean;
+  macroEncodingIssue?: string;
 }
 
 export function evaluateReliability(
   inputs: ReliabilityInputs,
 ): AnalysisReliability {
   const issues: ReliabilityIssue[] = [];
+  if (inputs.macroEncodingIssue) issues.push({ code: "macro-encoding", message: inputs.macroEncodingIssue });
   if (inputs.syntaxOnly) {
     issues.push({ code: "syntax-index", message: "Built-in Index source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
     if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check skip reasons, size budgets and source encoding settings.` });

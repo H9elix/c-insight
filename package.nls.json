@@ -161,6 +161,7 @@
   "configuration.cInsight.microsoft.callersMode.enumDescription.2": "Disable Callers expansion in Microsoft engine mode.",
   "configuration.cInsight.clangd.path.description": "Path to the clangd executable. Empty uses PATH.",
   "configuration.cInsight.clangd.arguments.description": "Additional arguments passed to clangd.",
+  "configuration.cInsight.clangd.macroEncodingFallback.description": "Recover references and callers at saved GB-encoded macro definitions whose disk and editor byte offsets differ. Adds compatibility queries and may affect performance. Applies on the next query without restarting clangd.",
   "configuration.cInsight.compileCommandsDir.description": "Directory containing compile_commands.json. Empty automatically searches the workspace root and common build directories.",
   "configuration.cInsight.diagnostics.reportRedaction.description": "Redact filesystem paths, or paths plus macro definitions/fallback flags, from copied and exported Project Diagnostics reports.",
   "configuration.cInsight.followCursorDetailsDelay.description": "Additional idle delay before loading references and first-level caller/callee counts.",

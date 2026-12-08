@@ -248,5 +248,6 @@
   "configuration.cInsight.textSearch.inlineResultLimit.description": "独立／组合搜索视图内显示的匹配数量。完整结果仍可在大窗口浏览，并用于替换。",
   "configuration.cInsight.textSearch.maximumFiles.description": "已弃用且不再生效。原生文本搜索不单独限制候选文件数量。",
   "configuration.cInsight.textSearch.maximumMatches.description": "已弃用且不再生效。请使用 search.maxResults（null 表示不限制匹配数量）。",
-  "configuration.cInsight.textSearch.maximumFileMegabytes.description": "已弃用且不再生效。原生文本搜索不单独限制单文件大小。"
+  "configuration.cInsight.textSearch.maximumFileMegabytes.description": "已弃用且不再生效。原生文本搜索不单独限制单文件大小。",
+  "configuration.cInsight.clangd.macroEncodingFallback.description": "补全已保存的 GB 系编码宏定义因磁盘与编辑器字节偏移不同而遗漏的引用和调用者。额外兼容查询可能影响性能；下一次查询生效，无需重启 clangd。"
 }

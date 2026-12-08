@@ -88,6 +88,7 @@
   ],
   "scripts": {
     "compile": "tsc -p .",
+    "test:e2e:macro-encoding": "npm run build && node dist/test/e2e/runMacroEncodingTest.js",
     "bundle": "node scripts/bundle-extension.mjs && node scripts/copy-webview-assets.mjs && node scripts/copy-search-assets.mjs && node scripts/copy-tree-sitter-assets.mjs",
     "build": "npm run compile && npm run bundle",
     "watch": "tsc -p . --watch",
@@ -1992,6 +1993,12 @@
           },
           "default": [],
           "description": "%configuration.cInsight.clangd.arguments.description%"
+        },
+        "cInsight.clangd.macroEncodingFallback": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "%configuration.cInsight.clangd.macroEncodingFallback.description%"
         },
         "cInsight.clangd.logLevel": {
           "type": "string",

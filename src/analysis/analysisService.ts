@@ -30,6 +30,8 @@ import { MicrosoftSemanticProvider } from "./microsoftSemanticProvider";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import type { AnalysisBackend } from "../builtin/builtinService";
 import { copySourceProof } from "../builtin/sourceProvenance";
+import { MacroEncodingFallback } from "../clangd/macroEncodingFallback";
+import { isPrivateMacroDocument } from "../clangd/privateMacroDocuments";
 
 export interface RequestTimingStats {
   measured: number;
@@ -80,6 +82,7 @@ interface SymbolDetails {
 }
 
 export class AnalysisService {
+  private readonly macroEncoding?: MacroEncodingFallback;
   private readonly microsoft = new MicrosoftSemanticProvider();
   private readonly scheduler = new RequestScheduler();
   private readonly tokenIds = new WeakMap<vscode.CancellationToken, number>();
@@ -101,7 +104,21 @@ export class AnalysisService {
     private readonly output?: vscode.OutputChannel,
     private readonly engine: AnalysisEngine = configuredAnalysisEngine(),
     private readonly backend?: AnalysisBackend,
-  ) {}
+    context?: vscode.ExtensionContext,
+  ) {
+    if (engine === "clangd") this.macroEncoding = new MacroEncodingFallback(manager, {
+      request: <T>(client: import("vscode-languageclient/node").LanguageClient, method: string, params: unknown, token: vscode.CancellationToken) =>
+        this.scheduler.schedule(`macro-encoding:${method}:${JSON.stringify(params)}:token-${this.tokenId(token)}`, requestPriority(method), async () => {
+          if (token.isCancellationRequested || manager.languageClient !== client || !client.isRunning()) throw new vscode.CancellationError();
+          return this.measure<T>(`macro-encoding/${method}`, () => client.sendRequest<T>(method, params, token), token);
+        }, token),
+    }, context);
+  }
+
+  get onDidChangeMacroEncodingStatus() { return this.macroEncoding?.onDidChangeStatus; }
+  macroEncodingIssue(uri: vscode.Uri | undefined): string | undefined { return this.macroEncoding?.issue(uri); }
+  invalidateMacroEncoding(): void { this.macroEncoding?.invalidate(); }
+  dispose(): void { this.macroEncoding?.dispose(); }
 
   requestSchedulerStats(): RequestSchedulerStats {
     return this.scheduler.stats();
@@ -220,7 +237,10 @@ export class AnalysisService {
       },
       token,
     );
-    return this.toLocations(result);
+    const locations = this.macroEncoding
+      ? await this.macroEncoding.references(uri, position, includeDeclaration, result ?? [], token)
+      : result;
+    return this.toLocations(locations);
   }
 
   async hover(
@@ -670,7 +690,7 @@ export class AnalysisService {
       return [];
     }
     const list = Array.isArray(result) ? result : [result];
-    return list.map((item) => {
+    return list.filter(item => !isPrivateMacroDocument("targetUri" in item ? item.targetUri : item.uri)).map((item) => {
       if ("targetUri" in item) {
         return {
           uri: vscode.Uri.parse(item.targetUri),

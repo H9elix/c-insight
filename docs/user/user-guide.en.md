@@ -514,6 +514,19 @@ The `cInsight.documentSymbols.*` family controls Document Symbols presentation a
 
 The [Chinese configuration tables](user-guide.zh-CN.md#configuration) enumerate every key, default, range and meaning.
 
+`cInsight.clangd.macroEncodingFallback` is a resource-scoped boolean, default `false`. It recovers references and macro callers when a saved GB2312/GBK/GB18030 macro definition has different disk and editor UTF-8 byte offsets. When a macro-definition query detects this risk with fallback disabled, a bottom-right notification explains the performance cost and offers **Enable for This Project**, **Open Settings**, or **Do Not Remind for This Workspace**. It appears at most once per workspace/window session; opting out persists across reloads. An unaffected GB-encoded macro does not trigger it.
+
+Enabling writes to the current project's `.vscode/settings.json`, or only the containing folder in a multi-root workspace. In WSL/SSH this is the remote project, not desktop user settings. Files outside a workspace offer the Settings action. The setting applies on the next query without restarting clangd; manually refresh existing results. Changing it does not query pinned or hidden views.
+
+```json
+{
+  "cInsight.engine": "clangd",
+  "cInsight.clangd.macroEncodingFallback": true
+}
+```
+
+Compatibility queries verify the exact disk macro identity and merge references, not same-name text matches or all callers of an expanded function. First queries and cache misses may take longer. Each operation has a 10-second deadline; caching holds at most 32 macros and 20,000 locations in total, without truncating results beyond that budget. Inspection is limited to open, saved files up to 8 MiB. Unsaved definitions, unverified identities and timeouts retain the original results, with a centralized reliability explanation. Saving files, explicit Refresh, relevant configuration changes and clangd restarts invalidate the cache. Microsoft and the Built-in Index are unaffected.
+
 ### 7.2 Editor menu and shortcuts
 
 All commands are available from the Command Palette under **C Insight**. Context menus and view title bars expose commands relevant to the current editor, view, or selected node.

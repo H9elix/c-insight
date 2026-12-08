@@ -188,6 +188,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
           .filter((item) => isMissingInclude(item.message)).length
       : 0;
     const reliability = evaluateReliability({
+      macroEncodingIssue: this.engine === "clangd" ? this.analysis.macroEncodingIssue(document?.uri) : undefined,
       clangdState: state,
       engineLabel,
       indexStatus: this.engine === "builtin" ? state === "indexing" ? "indexing" : "idle" : this.manager.currentIndexProgress.status,

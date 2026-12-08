@@ -53,7 +53,10 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
   const d = dependencies;
   registerViewCommands(register, d.viewDiscovery);
   registerCombinedCommands(register, d.combinedViews);
-  registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => d.analysis.refreshSourceIndex());
+  registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => {
+    d.analysis.invalidateMacroEncoding();
+    return d.analysis.refreshSourceIndex();
+  });
   registerBuiltinIndexCommands(register, d.analysis);
   registerNavigationCommands(
     register,

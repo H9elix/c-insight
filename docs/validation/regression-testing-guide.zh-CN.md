@@ -43,7 +43,7 @@
 | --- | --- | --- |
 | 内置索引编码和缓存策略 | 058–060 | `builtinEncoding`、`builtinWorker` 检查混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
-| clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `scripts/probe-clangd-macro-encoding.mjs` 直接比较定义／使用处的 USR、SymbolID、引用与包含定义选项，覆盖 ASCII／UTF-8／GB2312／GBK、中文前后、CRLF 和打开顺序；不经 UI，不转换业务源码。现场版本及 Windows／Remote 另核对 |
+| clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038 | `builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
 | 内置索引保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、暖缓存先查询、受控暂停构建时查询旧代次、批次统一提交、失败重试、范围隔离及覆盖层；`builtinSnapshotCache` 检查废弃代次不提交。`builtinProvenance` 和内置宿主 `builtinNonblocking` 检查来源、旧位置拒绝、提交零额外查询/重绘与失败锁存；原增删改名、预算、特殊文件名和显式完整刷新继续覆盖。性能入口为 `benchmark:builtin:update`，实际工程 UI 与峰值内存另测 |
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
@@ -168,7 +168,7 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 
 32. 内置索引命名与配置（关联 CI-REG-059、060）：选择 `builtin`，设置、命令与诊断应显示内置索引／Built-in Index，缓存使用 `builtin-` 文件名。旧 `tree-sitter` 或无效值启动时明确报错，不启动 clangd，也不改写设置；运行期填错仍保持原引擎，普通 UI 配置读取不抛错。旧快照和私有缓存不参与查询且原样保留，旧名称标记的浏览会话不被当作 clangd 恢复。修正为 `builtin` 并重新加载后，检查首次建立、再次加载重用、更新／重建入口及独立书签。自动检查为 `analysisEngineConfiguration`、`workspaceSession`、缓存测试和 `test:e2e:engine-configuration`。
 
-33. clangd 宏编码身份（CI-REG-061）：GB 系编码头文件在宏定义前有中文，ASCII C 文件调用该宏；分别从定义及使用处查引用和调用者，记录包含定义开关、USR／ID 和实际使用点数。对照 UTF-8、纯 ASCII、中文位于宏之后、CRLF 和先开头文件。等后台索引完成，避免把空结果一律归为索引时序或旧宏根缺陷；若位置身份不同，记录引擎兼容问题，不以同名文本补全伪装语义结果。当前仅诊断，现场 UI 及修复另验。
+33. clangd 宏编码身份（CI-REG-061）：GB 系编码头文件在宏定义前有中文，ASCII C 文件调用该宏；关闭 `cInsight.clangd.macroEncodingFallback` 时，确认右下角只提示一次且说明性能影响，关闭状态不发兼容 RPC。开启后分别从定义及使用处查引用和调用者，核对实际使用点、包含定义选项及无临时位置；对照 UTF-8、ASCII、中文后置、CRLF 和先开头文件。检查“为当前工程开启”在单根／多根及 WSL／SSH 下的设置范围，以及跨重启忽略。修改未保存、身份不确定、超时和取消不得套用旧宏身份；固定／隐藏视图不因配置变化主动查询。裸协议偏移失配与插件兼容结果分别记录，不以同名文本补全伪装语义结果。
 
 ## 7. 新问题登记模板与维护流程
 

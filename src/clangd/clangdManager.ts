@@ -25,6 +25,7 @@ import {
   updateIndexProgress,
 } from "./indexProgress";
 import { NavigationLanguageClient } from "./navigationLanguageClient";
+import { isPrivateMacroDocument } from "./privateMacroDocuments";
 
 export class ClangdManager implements vscode.Disposable {
   private client?: LanguageClient;
@@ -148,6 +149,13 @@ export class ClangdManager implements vscode.Disposable {
         fallbackFlags: config.fallbackFlags,
       },
       middleware: {
+        handleDiagnostics: (uri, diagnostics, next) => {
+          if (!isPrivateMacroDocument(uri.toString())) next(uri, diagnostics);
+        },
+        provideReferences: async (document, position, context, token, next) => {
+          const result = await next(document, position, context, token);
+          return result?.filter(item => !isPrivateMacroDocument(item.uri.toString()));
+        },
         handleWorkDoneProgress: (token, params, next) => {
           if (
             token === "backgroundIndexProgress" ||

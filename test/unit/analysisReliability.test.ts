@@ -6,6 +6,12 @@ import {
 } from "../../src/diagnostics/analysisReliability";
 
 describe("analysis reliability", () => {
+  it("reports macro encoding compatibility problems in the centralized reliability state", () => {
+    const result = evaluateReliability({ clangdState: "ready", indexStatus: "idle", hasCompilationDatabase: true,
+      currentSourceFile: false, hasCompileCommand: true, missingIncludes: 0, macroEncodingIssue: "Macro identity could not be verified" });
+    assert.equal(result.level, "limited");
+    assert.deepEqual(result.issues, [{ code: "macro-encoding", message: "Macro identity could not be verified" }]);
+  });
   it("keeps the committed source index available while updating or after a build failure", () => {
     const state = { clangdState: "ready", indexStatus: "idle" as const, hasCompilationDatabase: false, currentSourceFile: true, hasCompileCommand: false, missingIncludes: 0, syntaxOnly: true };
     assert.equal(evaluateReliability({ ...state, sourceIndexUpdating: true }).level, "limited");

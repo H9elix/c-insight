@@ -75,7 +75,8 @@ export async function activate(
   const builtin = engine === "builtin" ? new BuiltinService(context, output) : undefined;
   builtinService = builtin;
   if (builtin) context.subscriptions.push(builtin);
-  const analysis = new AnalysisService(manager, output, engine, builtin);
+  const analysis = new AnalysisService(manager, output, engine, builtin, context);
+  context.subscriptions.push(analysis);
   const callRepository = new CallHierarchyRepository(analysis);
   const navigationHistory = new NavigationHistoryExplorer();
   const bookmarks = new BookmarkExplorer(context);
@@ -143,6 +144,9 @@ export async function activate(
     engine,
     callRepository,
   );
+  if (analysis.onDidChangeMacroEncodingStatus) context.subscriptions.push(analysis.onDidChangeMacroEncodingStatus(() => {
+    void projectDiagnostics.refresh();
+  }));
   workspaceSession = new WorkspaceSessionManager(context, {
     capture: () => ({
       engine,
@@ -845,6 +849,9 @@ export async function activate(
       scheduleProviderConflictCheck(undefined, 0);
     }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
+      if (event.affectsConfiguration("cInsight.clangd.macroEncodingFallback")) {
+        views.markCallHierarchyDirty();
+      }
       if (
         event.affectsConfiguration("C_Cpp.intelliSenseEngine") ||
         event.affectsConfiguration("clangd.enable")
