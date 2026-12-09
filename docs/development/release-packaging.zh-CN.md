@@ -113,3 +113,11 @@ gh workflow run marketplace-publish.yml --ref main --repo H9elix/c-insight
 首轮[商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746/attempts/1)因独立校验依赖本地 `dist` 而在取凭据前停止，未上传。`b6cc76c` 改为直接对照锁定依赖中的 WASM，并增加无本地构建目录及有效头部篡改测试；[修复提交 CI](https://github.com/H9elix/c-insight/actions/runs/47860348898)成功。正式 Tag 和安装包保持不变。
 
 `2026-12-08`，维护者在网页重试后，[第二次商城任务](https://github.com/H9elix/c-insight/actions/runs/47859279746/attempts/2)成功。8 个商城下载端点全部返回 `0.25.0`，解码 HTTP 压缩后的 VSIX 与 GitHub 正式附件逐字节一致；实际版本、发布者、CRC 和 SHA-256 均核验通过。GitHub 当前正文、全部附件大小及公布摘要也匹配验证结果。重试权限及回归证据见 [CI-REG-046](../validation/historical-issues.zh-CN.md#ci-reg-046)。
+
+## 9. 0.25.1 宏编码兼容发布记录
+
+`2026-12-09`，维护者验收宏编码兼容临时构建后授权发布。发布提交 `d01eb30` 的首轮主干 CI 在既有组合主题测试页初始化阶段超时；维护者在网页发起的[第二次运行](https://github.com/H9elix/c-insight/actions/runs/48300972772/attempts/2)全部通过，未更改产品或断言，随后才推送指向该确切提交的 `v0.25.1` 注释标签。首次失败和操作连接的 Actions 重试权限边界见 CI-REG-045／046。
+
+[Release 工作流](https://github.com/H9elix/c-insight/actions/runs/48304291302)成功生成 7 个平台专用包、Universal 和统一的 [SHA256SUMS](https://github.com/H9elix/c-insight/releases/download/v0.25.1/SHA256SUMS)，正文只包含双语功能更新，保留 0.25／0.24／0.23 功能概述。全部正式附件下载后核对版本、发布者、目标、CRC、原生资源／权限、WASM、摘要和本地正式构建载荷；Linux 包内的搜索程序实际执行通过。
+
+[Marketplace 发布](https://github.com/H9elix/c-insight/actions/runs/48304556763)通过可信身份自动上传，无需手动重试。8 个明确版本下载端点全部返回 `0.25.1`，解码 HTTP 压缩后的 VSIX 与 GitHub 正式附件逐字节一致。其他系统的实际安装，以及 WSL／SSH 配置和原 GBK 工程性能，继续按平台与 CI-REG-061 清单检查。

@@ -78,4 +78,10 @@ xvfb-run -a npm run test:e2e:macro-encoding
 CINSIGHT_TEST_CLANGD20=/usr/bin/clangd C_INSIGHT_VSCODE_TEST_VERSION=1.95.0 xvfb-run -a npm run test:e2e:macro-encoding
 ```
 
-宿主测试创建临时合成工程并清理，使用独立 VS Code 用户数据；请求总并发设为 1，核对 GBK 的 C17／C++17、GB2312／CRLF、GB18030、UTF-8、ASCII、中文后置及含空格路径的引用、包含定义及宏调用者。URI 对比规范化百分号转义和 Windows 盘符路径，避免把相同文件的编码表示误判为另一个定义。通知交互、WSL／SSH 目标配置和原业务工程由维护者在临时包中确认。
+宿主测试创建临时合成工程并清理，使用独立 VS Code 用户数据；请求总并发设为 1，核对 GBK 的 C17／C++17、GB2312／CRLF、GB18030、UTF-8、ASCII、中文后置及含空格路径的引用、包含定义及宏调用者。URI 对比规范化百分号转义和 Windows 盘符路径，避免把相同文件的编码表示误判为另一个定义。通知交互、WSL／SSH 目标配置和原业务工程按目标环境清单核对。
+
+## 7. 正式发布
+
+维护者于 `2026-12-09` 接受临时构建。同提交 `d01eb30` 的[第二次主干 CI](https://github.com/H9elix/c-insight/actions/runs/48300972772/attempts/2)全部成功，包含新增宏身份回归，随后推送指向该提交的 `v0.25.1` 注释标签。[GitHub Release](https://github.com/H9elix/c-insight/releases/tag/v0.25.1)及[Marketplace 自动发布](https://github.com/H9elix/c-insight/actions/runs/48304556763)成功，7 个平台包和 Universal 全部下载并通过平台、版本、CRC、原生资源、WASM 和 SHA-256 检查；商城下载与 GitHub 附件逐字节一致。
+
+本次未更改已验收的运行逻辑或默认关闭策略。首轮组合主题页初始化失败及重跑结果保留在 CI-REG-045，发布门与权限证据见 CI-REG-046；不将该次测试页超时归为宏编码身份缺陷。
