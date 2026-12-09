@@ -8,6 +8,8 @@ C Insight is a Source Insight-style C/C++ code-browsing extension for VS Code. I
 
 C Insight uses managed `clangd` by default, or explicitly selected Microsoft C/C++ language service (cpptools). A bundled Built-in Index provides syntax-based browsing without a compiler or compilation database. Definitions, references and relationships are presented as a connected browsing workspace.
 
+For GB-encoded source, optional clangd macro encoding fallback recovers references and macro callers at affected definitions. A risk notification explains the performance cost and offers project-scoped enablement; see the [configuration guide](docs/user/user-guide.en.md#configuration).
+
 ![C Insight workspace with Document Symbols, Context, Code Preview, Callers, and References visible together](.github/readme-assets/overview.png)
 
 ## Why C Insight?

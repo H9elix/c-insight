@@ -8,6 +8,8 @@ C Insight 是一款在 VS Code 中提供 Source Insight 风格 C/C++ 源码浏�
 
 C Insight 默认使用自身管理的 `clangd` 进程，也可以明确选择已安装的 Microsoft C/C++ language service (cpptools)，或无需编译环境的内置索引。它把定义、引用和调用等分析结果组织成相互关联的源码浏览工作区。
 
+对于 GB 系编码源码，可选的 clangd 宏编码兼容能够补全受影响定义处的引用和调用者。风险提示会说明性能影响，并提供当前工程的开启入口，详见[配置说明](docs/user/user-guide.zh-CN.md#configuration)。
+
 ![文档符号、上下文、代码预览、调用者和引用同时可见的 C Insight 工作区](.github/readme-assets/overview.png)
 
 ## 为什么使用 C Insight？

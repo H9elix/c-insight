@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.1
+
+- Added opt-in `cInsight.clangd.macroEncodingFallback` to recover references and macro callers at saved GB2312/GBK/GB18030 definitions when disk and editor byte offsets differ, retaining macro identity and merging original results.
+- Added a one-time encoding-risk notification with a performance warning, project-scoped enable action, Settings shortcut and persistent workspace opt-out.
+- Share compatibility queries across References and Callers, with bounded caching, cancellation and timeouts. Unsaved definitions or unverified identities retain original results and report their status centrally; setting changes apply on the next query without restarting clangd or refreshing pinned/hidden views.
+
 ## 0.25.0
 
 - Added Built-in Index (`cInsight.engine: builtin`) as a third analysis engine, with bundled C/C++ syntax parsing, definitions/declarations, symbols, references and source-derived call relationships without a compiler or language service.
