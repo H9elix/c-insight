@@ -1,6 +1,6 @@
 # C Insight 文档索引
 
-本文档集对应 C Insight `0.25.1`，按用途分为以下五类。项目介绍和快速开始见 [English README](../README.md) 或[简体中文 README](../README.zh-CN.md)；源码、Issue 与发布包位于 [GitHub 仓库](https://github.com/H9elix/c-insight)。
+本文档集对应 C Insight `0.25.2`，按用途分为以下五类。项目介绍和快速开始见 [English README](../README.md) 或[简体中文 README](../README.zh-CN.md)；源码、Issue 与发布包位于 [GitHub 仓库](https://github.com/H9elix/c-insight)。
 
 ## 用户文档 `user/`
 
@@ -27,7 +27,7 @@
 - [历史问题驱动测试指南](validation/regression-testing-guide.zh-CN.md)：按修改范围选择测试、自动与人工边界、高频冒烟清单，以及以后收到问题时的持续登记流程。
 - [内置索引验证](validation/builtin-index.zh-CN.md)：独立后端、缓存、真实宿主、FFmpeg 规模测量及人工验收。
 - [clangd 宏编码身份诊断](validation/clangd-macro-encoding.zh-CN.md)：GB 系编码宏定义与使用处的裸协议对照、USR／SymbolID 失配及引用数量边界。
-- [历史问题与回归案例库](validation/historical-issues.zh-CN.md)：57 条稳定编号场景，包含历史现象、已确认与未确认的原因、复现预期及测试入口，新反馈在此增补。
+- [历史问题与回归案例库](validation/historical-issues.zh-CN.md)：61 条稳定编号场景，包含历史现象、已确认与未确认的原因、复现预期及测试入口，新反馈在此增补。
 - [工程文件验证](validation/project-files.zh-CN.md)：文件清单、筛选、排序、焦点跟随、独立锁定和居中定位的自动覆盖与人工检查。
 - [组合视图验证](validation/combined-views.zh-CN.md)：多实例共享结果、局部显示状态、可见性需求、分隔条和悬停扩展的自动与人工检查。
 - [搜索与替换验证](validation/text-search.zh-CN.md)：文本范围、匹配／编码／忽略规则、替换冲突和撤销、可见性、组合呈现及资源预算。
@@ -44,7 +44,7 @@
 
 ## 版本发布 `releases/`
 
-- [C Insight 0.25.1 发布说明](releases/v0.25.1.md)：与 GitHub Release 正文一致的中英双语功能更新；同目录保留旧版本发布记录。
+- [C Insight 0.25.2 发布说明](releases/v0.25.2.md)：与 GitHub Release 正文一致的中英双语功能更新；同目录保留旧版本发布记录。
 
 每个 `package.json` 版本必须存在对应的 `releases/v<version>.md`。质量门检查版本、中英双语、比较链接和未完成占位符，Tag 发布工作流直接使用该文件作为 GitHub Release 正文。
 

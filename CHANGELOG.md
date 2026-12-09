@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.2
+
+- Select the first navigable match while filtering Document Symbols or Project Files, retaining input focus and existing sort order. Enter opens the current match immediately; empty results and IME confirmation do not open stale selections. Independent and combined views use the same interaction.
+- Open Project Files results in ordinary editor tabs by default on double-click, Enter or Open Location, including non-text resources. The resource-scoped `cInsight.projectFiles.persistentOpen` setting defaults to `true`; disable it to allow VS Code preview tabs. Changes apply to the next open using the target file's settings.
+
 ## 0.25.1
 
 - Added opt-in `cInsight.clangd.macroEncodingFallback` to recover references and macro callers at saved GB2312/GBK/GB18030 definitions when disk and editor byte offsets differ, retaining macro identity and merging original results.
