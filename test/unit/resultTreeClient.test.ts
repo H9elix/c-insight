@@ -21,6 +21,7 @@ class Element {
   offsetHeight = 40;
   id = "";
   focused = false;
+  onFocus?: () => void;
   scrollCalls: Array<{top:number;behavior:string}> = [];
   constructor(readonly tag = "div") {}
   classList = {
@@ -46,16 +47,23 @@ class Element {
     return matches ? this : this.parent?.closest(selector);
   }
   contains(other: Element): boolean { return other === this || this.children.some((child) => child.contains(other)); }
-  focus(): void { this.focused = true; }
+  focus(): void { this.focused = true; this.onFocus?.(); }
   scrollTo(options: {top:number;behavior:string}): void { this.scrollCalls.push(options); this.scrollTop=options.top; }
   get firstElementChild(): Element | undefined { return this.children[0]; }
 }
 
-function harness(persistentFilter = false, trackInteraction = false) {
+function harness(persistentFilter = false, trackInteraction = false, selectFirstMatch = false, deferFrames = false) {
   const elements = new Map(["tree", "canvas", "filter", "menu", "collapse", "filter-toggle", "toolbar", "filter-clear", "empty", "status"]
     .map((id) => [id, new Element()]));
   elements.get("toolbar")!.dataset.persistentFilter = String(persistentFilter);
   elements.get("toolbar")!.dataset.trackInteraction = String(trackInteraction);
+  elements.get("toolbar")!.dataset.selectFirstMatch = String(selectFirstMatch);
+  let activeElement: Element | undefined;
+  for (const element of elements.values()) element.onFocus = () => {
+    for (const other of elements.values()) other.focused = false;
+    element.focused = true; activeElement = element;
+  };
+  const frames: Array<() => void> = [];
   const documentListeners = new Map<string, Array<(event: any) => void>>();
   let documentFocused = false, reducedMotion = false;
   const messages: any[] = [];
@@ -67,6 +75,7 @@ function harness(persistentFilter = false, trackInteraction = false) {
     Element, Date: { now: () => now },
     acquireVsCodeApi: () => ({ postMessage: (value: unknown) => messages.push(value), getState: () => ({}), setState: () => undefined }),
     document: {
+      get activeElement() { return activeElement; },
       body: new Element("body"),
       getElementById: (id: string) => elements.get(id),
       createElement: (tag: string) => new Element(tag),
@@ -77,7 +86,7 @@ function harness(persistentFilter = false, trackInteraction = false) {
     },
     window: { addEventListener: (name: string, listener: (event: any) => void) => windowListeners.set(name, listener), innerWidth: 600, innerHeight: 400,
       matchMedia: () => ({matches:reducedMotion}) },
-    requestAnimationFrame: (callback: () => void) => callback(),
+    requestAnimationFrame: (callback: () => void) => { if (deferFrames) frames.push(callback); else callback(); },
     queueMicrotask: (callback: () => void) => callback(),
     ResizeObserver: class { constructor(callback: () => void) { resizeCallback = callback; } observe(): void {} },
     setTimeout: (callback: () => void) => { timers.set(++nextTimer, callback); return nextTimer; },
@@ -100,21 +109,91 @@ function harness(persistentFilter = false, trackInteraction = false) {
   };
   const focus = (focused: boolean): void => {
     documentFocused = focused;
+    if (!focused) { activeElement = undefined; for (const element of elements.values()) element.focused = false; }
     for (const listener of documentListeners.get(focused ? "focusin" : "focusout") ?? []) listener({});
     windowListeners.get(focused ? "focus" : "blur")?.({});
   };
   const input = (value: string): number => {
-    focus(true); elements.get("filter")!.value = value;
+    focus(true); elements.get("filter")!.focus(); elements.get("filter")!.value = value;
     elements.get("filter")!.listeners.get("input")!({});
     return messages.at(-1)?.inputRevision ?? 0;
   };
-  return { elements, messages, state, dispatch, receive, focus, input, advance: (ms: number) => { now += ms; },
+  return { elements, messages, state, dispatch, receive, focus, input,
+    filterKey: (key: string, extra = {}) => elements.get("filter")!.listeners.get("keydown")!({ key, preventDefault: () => undefined, ...extra }),
+    flushFrames: () => { const pending = frames.splice(0); pending.forEach(frame => frame()); },
+    advance: (ms: number) => { now += ms; },
     reducedMotion: (enabled:boolean) => { reducedMotion=enabled; },
     resize: (height: number) => { elements.get("tree")!.clientHeight = height; resizeCallback?.(); },
     flushResize: () => { const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach(callback => callback()); } };
 }
 
 describe("custom result tree browser interaction", () => {
+  it("selects the first filtered result without stealing input focus or activating it", () => {
+    const h = harness(true, true, true); h.state(false, 10);
+    h.dispatch("click", h.elements.get("canvas")!.children[5]);
+    h.messages.length = 0;
+    h.input("function_");
+    const selected = h.elements.get("canvas")!.children.filter(row => row.classList.contains("selected"));
+    assert.equal(selected.length, 1); assert.equal(selected[0].dataset.id, "node-0");
+    assert(h.elements.get("filter")!.focused); assert(!h.elements.get("tree")!.focused);
+    assert.equal(h.messages.filter(message => message.type === "activate").length, 0);
+    h.filterKey("Enter");
+    assert.equal(h.messages.at(-1).id, "node-0"); assert.equal(h.messages.at(-1).intent, "open");
+    assert(h.elements.get("filter")!.focused);
+  });
+
+  it("reselects after input and backspace, but never opens a hidden stale selection", () => {
+    const h = harness(true, true, true); h.state(false, 10);
+    h.input("function_8"); h.filterKey("Enter"); assert.equal(h.messages.at(-1).id, "node-8");
+    h.input("function_"); h.filterKey("Enter"); assert.equal(h.messages.at(-1).id, "node-0");
+    h.input("no match"); const before = h.messages.length; h.filterKey("Enter");
+    assert.equal(h.messages.length, before);
+    assert.equal(h.elements.get("filter")!.attributes["aria-activedescendant"], undefined);
+    assert.equal(h.elements.get("canvas")!.children.length, 0);
+  });
+
+  it("skips ancestor context and non-navigable rows and enters the selected matching child", () => {
+    const h = harness(true, true, true);
+    const parent = {id:"parent",label:"Container",depth:0,expandable:true,navigable:true};
+    const action = {id:"action",label:"read action",depth:1,parent:"parent",navigable:false,actionable:true};
+    const child = {id:"child",label:"reader",depth:1,parent:"parent",navigable:true};
+    const next = {id:"next",label:"read_next",depth:1,parent:"parent",navigable:true};
+    h.receive({type:"state",rows:[parent],filterRows:[parent,action,child,next]});
+    h.input("read");
+    assert.equal(h.elements.get("canvas")!.children.find(row => row.classList.contains("selected"))!.dataset.id, "child");
+    h.filterKey("ArrowDown"); assert(h.elements.get("tree")!.focused);
+    h.dispatch("keydown", h.elements.get("tree")!, {key:"ArrowDown"});
+    assert.equal(h.messages.at(-1).id, "next");
+    h.receive({type:"patch",rows:[{...next,description:"metadata"}]});
+    assert.equal(h.elements.get("canvas")!.children.find(row => row.classList.contains("selected"))!.dataset.id, "next");
+    h.input("rea"); h.filterKey("Enter"); assert.equal(h.messages.at(-1).id, "child");
+  });
+
+  it("flushes the latest filter before Enter even before the scheduled animation frame", () => {
+    const h = harness(true, true, true, true); h.state(false, 10);
+    h.input("function_1"); h.input("function_8"); h.filterKey("Enter");
+    assert.equal(h.messages.at(-1).id, "node-8");
+    h.flushFrames(); assert.equal(h.messages.filter(message => message.type === "activate").length, 1);
+  });
+
+  it("does not open a result when Enter confirms an IME composition", () => {
+    const h = harness(true, true, true); h.state(false, 3);
+    h.elements.get("filter")!.listeners.get("compositionstart")!({});
+    h.input("function_1"); h.filterKey("Enter");
+    h.elements.get("filter")!.listeners.get("compositionend")!({});
+    h.filterKey("Enter", {isComposing:true}); h.filterKey("Enter", {keyCode:229});
+    assert.equal(h.messages.filter(message => message.type === "activate").length, 0);
+    h.filterKey("Enter", {keyCode:13}); assert.equal(h.messages.at(-1).id, "node-1");
+  });
+
+  it("replaces removed candidates during filtering, and leaves non-opted-in views unchanged", () => {
+    const h = harness(true, true, true); h.state(false, 3); h.input("function");
+    h.receive({type:"state",rows:[{id:"replacement",label:"function_new",depth:0,navigable:true}]});
+    h.filterKey("Enter"); assert.equal(h.messages.at(-1).id, "replacement");
+    const unchanged = harness(true, true); unchanged.state(); unchanged.input("function");
+    unchanged.filterKey("Enter");
+    assert.equal(unchanged.messages.filter(message => message.type === "activate").length, 0);
+  });
   it("restores the followed target after repeated expanded wheel browsing, including when already out of view (CI-REG-056)",()=>{
     const h=harness(true,true),tree=h.elements.get("tree")!;
     h.resize(120);h.state(false,100);h.receive({type:"autoFollowPolicy",blocked:false});

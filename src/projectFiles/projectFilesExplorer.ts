@@ -33,7 +33,7 @@ export class ProjectFilesExplorer implements vscode.Disposable {
   constructor(extensionUri: vscode.Uri, registerView: ViewRegistrar = (...args) => vscode.window.registerWebviewViewProvider(...args)) {
     this.provider.setInteractionScope(VIEWS.PROJECT_FILES);
     this.view = new WebviewResultTree(VIEWS.PROJECT_FILES, this.provider, extensionUri, {
-      persistentFilter: true, hideCollapseAll: true, trackInteraction: true, hideBookmarkAction: true,
+      persistentFilter: true, selectFirstMatchOnFilter: true, hideCollapseAll: true, trackInteraction: true, hideBookmarkAction: true,
       filterTitle: vscode.l10n.t("Filter files by name or path"),
       onActivate: (node, intent, revision, _context, presentation) => this.activate(node, intent, revision, presentation),
     });

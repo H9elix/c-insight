@@ -260,6 +260,8 @@ Symbol Search keeps an editable input fixed at the top of the view while results
 
 ### 3.13 Document Symbols
 
+Typing a filter keeps focus in the input and selects the first directly matching navigable symbol in the current order, skipping ancestors shown only for context. Press Enter to open it, or Down to enter the list and choose another result; editing the query selects the first match again. Matching and sorting stay unchanged, with no automatic preview or engine query. No matches means Enter opens nothing, and Enter during IME composition only confirms input.
+
 Document Symbols shows the active document hierarchy with theme-aware icons for symbol kinds.
 
 Document Symbols has a persistent top search inputusing the same surface as Project Files. It performs case-insensitive name-substring matching over all symbols already loaded for the active document, including members inside collapsed classes or structs. Results retain matching nodes and their ancestor context without querying an engine or loading other files. The × button and Escape clear the query without hiding the field; Ctrl+F/Cmd+F focuses it. Empty matches display a symbol-specific message. Search arrows, left/right keys and Collapse All affect only the matching projection, leaving ordinary expansion records intact. Single-click preview and double-click/Enter editor navigation remain unchanged.
@@ -279,6 +281,8 @@ Document Symbols highlights the deepest loaded symbol containing the active edit
 <a id="project-files"></a>
 
 ### 3.14 Project Files
+
+Typing a filter keeps input focus and selects the first navigable match in the current sort order. Continue typing or press Enter to open it; Down enters the list for manual selection, while a changed query selects its first match again. Empty results cannot open an old selection, and IME confirmation does not navigate. Filtering does not rescan files or load previews. Existing clear, lock and successful-open follow rules remain unchanged.
 
 **Project Files** is a shared Webview result view next to Document Symbols. It starts collapsed and enumerates only when shown. The view can be moved to the bottom panel or another view group.
 

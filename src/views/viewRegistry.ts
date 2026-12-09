@@ -241,7 +241,7 @@ export class ViewRegistry implements vscode.Disposable {
       ]).has(id);
       const treeView = this.lifecycle.createTreeView(id, provider, tracksNavigation,
         id === VIEWS.SYMBOLS ? {
-          persistentFilter: true, filterLoadedChildren: true, trackInteraction: true,
+          persistentFilter: true, filterLoadedChildren: true, selectFirstMatchOnFilter: true, trackInteraction: true,
           onActivate: (node, intent, revision, contextAction, presentation) => this.activateDocumentSymbol(node, intent, revision, contextAction, presentation),
           filterTitle: vscode.l10n.t("Filter symbols by name"),
           clearTitle: vscode.l10n.t("Clear symbol filter"),

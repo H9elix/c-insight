@@ -22,6 +22,7 @@ interface ResultTreeAction { command: string; label: string }
 
 export interface ResultTreeOptions {
   persistentFilter?: boolean;
+  selectFirstMatchOnFilter?: boolean;
   filterTitle?: string;
   clearTitle?: string;
   noMatchesTitle?: string;
@@ -162,6 +163,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       collapseTitle: vscode.l10n.t("Collapse All"),
       filterTitle: this.options.filterTitle ?? vscode.l10n.t("Filter visible results"),
       persistentFilter: this.options.persistentFilter,
+      selectFirstMatchOnFilter: this.options.selectFirstMatchOnFilter,
       hideCollapseAll: this.options.hideCollapseAll,
       trackInteraction: this.options.trackInteraction,
       clearTitle: this.options.clearTitle ?? vscode.l10n.t("Clear file filter"),

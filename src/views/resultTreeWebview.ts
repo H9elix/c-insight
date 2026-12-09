@@ -46,6 +46,7 @@ interface ResultTreeWebviewOptions {
   expandTitle: string;
   collapseNodeTitle: string;
   persistentFilter?: boolean;
+  selectFirstMatchOnFilter?: boolean;
   hideCollapseAll?: boolean;
   clearTitle?: string;
   noMatchesTitle?: string;
@@ -97,9 +98,9 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     #menu button:hover, #menu button:focus { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
     @media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none !important; } }
   </style></head><body>
-  <div id="toolbar" data-ci-hover-pause data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}">
+  <div id="toolbar" data-ci-hover-pause data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
     <div id="filter-box" class="${options.persistentFilter ? "persistent" : ""}">
-      <input id="filter" ${options.persistentFilter ? "" : "hidden"} type="search" spellcheck="false" autocomplete="off" aria-label="${escape(options.filterTitle)}" placeholder="${escape(options.filterTitle)}">
+      <input id="filter" ${options.persistentFilter ? "" : "hidden"} type="search" spellcheck="false" autocomplete="off" aria-controls="tree" aria-label="${escape(options.filterTitle)}" placeholder="${escape(options.filterTitle)}">
       <button id="filter-clear" hidden type="button" title="${escape(options.clearTitle ?? "Clear")}" aria-label="${escape(options.clearTitle ?? "Clear")}">×</button>
     </div>
     <button id="filter-toggle" ${options.persistentFilter ? "hidden" : ""} title="${escape(options.filterTitle)}" aria-label="${escape(options.filterTitle)}"><span class="codicon codicon-filter"></span></button>
@@ -121,12 +122,14 @@ export const resultTreeClientScript = String.raw`
   const filter = document.getElementById('filter');
   const menu = document.getElementById('menu');
   const persistentFilter = document.getElementById('toolbar')?.dataset.persistentFilter === 'true';
+  const selectFirstMatchOnFilter = document.getElementById('toolbar')?.dataset.selectFirstMatch === 'true';
   const trackInteraction = document.getElementById('toolbar')?.dataset.trackInteraction === 'true';
   let viewFocused = false, inputRevision = 0, autoFollowBlocked = true, rejectedOpenTarget, lastAutoFollowId;
   const clearFilter = document.getElementById('filter-clear');
   const empty = document.getElementById('empty');
   const status = document.getElementById('status');
   let rows = [], visibleRows = [], selected, pendingClick, interval = 500;
+  let selectFilteredFirst = false, composing = false;
   let filterRows;
   const collapsedMatches = new Set();
   let rowHeight = 24, scheduled = false, menuRow;
@@ -255,6 +258,19 @@ export const resultTreeClientScript = String.raw`
     if (empty) empty.hidden = !persistentFilter || !filter.value || visibleRows.length > 0;
     canvas.style.height = (visibleRows.length * rowHeight) + 'px';
     if (restoreScroll && rows.length) { tree.scrollTop = restoreScroll; restoreScroll = 0; }
+    if (selectFirstMatchOnFilter && needle && (selectFilteredFirst ||
+      (document.activeElement === filter && !visibleRows.some(row => row.id === selected && row.navigable && row.searchText.includes(needle))))) {
+      // Parent-chain context is visible, but only direct navigable matches are candidates.
+      const index = visibleRows.findIndex(row => row.navigable && row.searchText.includes(needle));
+      selected = visibleRows[index]?.id;
+      pendingClick = undefined;
+      if (index >= 0) {
+        if (index * rowHeight < tree.scrollTop) tree.scrollTop = index * rowHeight;
+        else if ((index + 1) * rowHeight > tree.scrollTop + tree.clientHeight) tree.scrollTop = (index + 1) * rowHeight - tree.clientHeight;
+      }
+      persist();
+    }
+    selectFilteredFirst = false;
     const begin = Math.max(0, Math.floor(tree.scrollTop / rowHeight) - 10);
     const end = Math.min(visibleRows.length, begin + Math.ceil(tree.clientHeight / rowHeight) + 21);
     const fragment = document.createDocumentFragment();
@@ -299,6 +315,10 @@ export const resultTreeClientScript = String.raw`
     const selectedIndex = visibleRows.findIndex(row => row.id === selected);
     if (selectedIndex >= begin && selectedIndex < end) tree.setAttribute('aria-activedescendant', 'row-' + selectedIndex);
     else tree.removeAttribute('aria-activedescendant');
+    if (selectFirstMatchOnFilter) {
+      if (selectedIndex >= begin && selectedIndex < end) filter.setAttribute('aria-activedescendant', 'row-' + selectedIndex);
+      else filter.removeAttribute('aria-activedescendant');
+    }
     if (resolveIds.length) post({ type: 'resolve', ids: resolveIds.slice(0, 400) });
     if (resolved.size > 100000) resolved.clear();
   }
@@ -399,16 +419,28 @@ export const resultTreeClientScript = String.raw`
   function resetFilter() {
     inputRevision++;
     collapsedMatches.clear();
-    filter.value = ''; tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; draw();
+    filter.value = ''; tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; selectFilteredFirst = false; draw();
     if (persistentFilter) filter.focus();
     if (trackInteraction) interaction(true);
   }
   clearFilter?.addEventListener('click', resetFilter);
-  filter.addEventListener('input', () => { inputRevision++; collapsedMatches.clear(); if (trackInteraction) interaction(true); tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; if (persistentFilter) scheduleDraw(); else draw(); });
+  filter.addEventListener('input', () => { inputRevision++; collapsedMatches.clear(); if (trackInteraction) interaction(true); tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; selectFilteredFirst = selectFirstMatchOnFilter && !!filter.value; if (persistentFilter) scheduleDraw(); else draw(); });
+  filter.addEventListener('compositionstart', () => { composing = true; });
+  filter.addEventListener('compositionend', () => { composing = false; if (selectFirstMatchOnFilter) { selectFilteredFirst = !!filter.value; draw(); } });
   filter.addEventListener('keydown', event => {
+    if (composing || event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') { if (persistentFilter) resetFilter(); else { filter.value = ''; filter.hidden = true; draw(); tree.focus(); } }
     else if ((event.ctrlKey || event.metaKey) && event.key === 'f') { event.preventDefault(); filter.focus(); }
-    else if (event.key === 'ArrowDown') { event.preventDefault(); focusRow(visibleRows[0]); }
+    else if (selectFirstMatchOnFilter && event.key === 'Enter') {
+      event.preventDefault(); pendingClick = undefined;
+      // Flush a pending animation-frame filter before choosing an open target.
+      draw();
+      const needle = filter.value.toLocaleLowerCase();
+      const eligible = row => row.navigable && (!needle || row.searchText.includes(needle));
+      const row = visibleRows.find(row => row.id === selected && eligible(row)) ?? visibleRows.find(eligible);
+      if (row) { selected = row.id; draw(); persist(); post({type:'activate',id:row.id,intent:'open'}); }
+    }
+    else if (event.key === 'ArrowDown') { event.preventDefault(); if (selectFirstMatchOnFilter) draw(); focusRow(selectFirstMatchOnFilter ? visibleRows.find(row => row.id === selected) ?? visibleRows[0] : visibleRows[0]); }
   });
   window.addEventListener('message', event => {
     const message = event.data;

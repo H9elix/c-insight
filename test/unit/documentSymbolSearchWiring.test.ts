@@ -34,6 +34,17 @@ describe("document symbol persistent search wiring", () => {
     assert.match(html, /id="empty" hidden[^>]*>No matching symbols</);
   });
 
+  it("opts only symbol and file filtering into first-match keyboard selection", () => {
+    const registry = readFileSync("src/views/viewRegistry.ts", "utf8");
+    const files = readFileSync("src/projectFiles/projectFilesExplorer.ts", "utf8");
+    const adapter = readFileSync("src/views/resultTreeView.ts", "utf8");
+    assert.equal((registry.match(/selectFirstMatchOnFilter: true/g) ?? []).length, 1);
+    assert.match(registry, /id === VIEWS\.SYMBOLS \? \{\s*persistentFilter: true, filterLoadedChildren: true, selectFirstMatchOnFilter: true/);
+    assert.match(files, /persistentFilter: true, selectFirstMatchOnFilter: true/);
+    assert.match(adapter, /selectFirstMatchOnFilter: this\.options\.selectFirstMatchOnFilter/);
+    assert.match(adapter, /new WebviewResultTree\(this\.id, this\.provider, this\.extensionUri, this\.options\)/);
+  });
+
   it("places an independent lock pair in the same slot beside sort and refresh", () => {
     const manifest = JSON.parse(readFileSync("package.json", "utf8"));
     const menus = manifest.contributes.menus["view/title"] as Array<{ command: string; when: string; group: string }>;
