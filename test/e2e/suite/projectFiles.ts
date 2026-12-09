@@ -77,13 +77,16 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand("cInsight.test.resultTreeInteraction", "cInsight.projectFiles", { type: "activate", id: target.id, intent: "open" });
   assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), target.uri);
   assert.equal(vscode.window.activeTextEditor?.selection.active.line, 0);
+  assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview, false, "Project Files defaults to an ordinary tab");
   await vscode.commands.executeCommand("cInsight.test.resultTreeInteraction", "cInsight.projectFiles", { type: "activate", id: binary.id, intent: "open" });
   await wait(async () => {
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
     return input instanceof vscode.TabInputCustom && input.uri.toString() === uri("pixel.png").toString() ? true : undefined;
   }, "Image did not open in its default resource editor");
+  assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview, false, "Resource editors use the same persistent-open setting");
   await wait(async () => (await state()).files.find(file => file.active && file.uri === uri("pixel.png").toString()), "Resource editor activity not marked");
 
+  await verifyPersistentOpening(folders, rows!);
   await verifyProjectFilesFollowing(folders);
 
   await vscode.commands.executeCommand("workbench.action.toggleSidebarVisibility");
@@ -146,4 +149,37 @@ export async function run(): Promise<void> {
   await config.update("maximumFiles", 50000, vscode.ConfigurationTarget.Workspace);
   await wait(async () => { const value = await state(); return !value.scanning && !value.dirty && !value.truncated && value.files.length > 1000 ? true : undefined; }, "Restoring the limit failed");
   console.log("PROJECT_FILES: multi-root inventory, excludes, natural sort, active text/resource files, edit/sort no-rescan, file events, hidden reconciliation, cancelled/serialized stale-result rejection, preview/open, binary fallback, and explicit limits passed.");
+}
+
+async function verifyPersistentOpening(folders: readonly vscode.WorkspaceFolder[], rows: Row[]): Promise<void> {
+  const config = vscode.workspace.getConfiguration("cInsight.projectFiles");
+  const folderConfig = vscode.workspace.getConfiguration("cInsight.projectFiles", folders[0].uri);
+  const previous = config.inspect("persistentOpen")?.workspaceValue;
+  const previousFolder = folderConfig.inspect("persistentOpen")?.workspaceFolderValue;
+  const target = (root: number, name: string) => rows.find(row => row.uri === vscode.Uri.joinPath(folders[root].uri, name).toString())!;
+  const open = async (row: Row, contextMenu = false) => {
+    assert(row);
+    await vscode.commands.executeCommand("cInsight.test.resultTreeInteraction", "cInsight.projectFiles", contextMenu
+      ? {type:"action",id:row.id,command:"cInsight.openLocation"} : {type:"activate",id:row.id,intent:"open"});
+  };
+  const tabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs);
+  const hasFile = (uri: string) => tabs().some(tab => tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri);
+  try {
+    await config.update("persistentOpen", false, vscode.ConfigurationTarget.Workspace);
+    const a = target(0,"src/file2.c"), b = target(0,"src/file10.c");
+    await open(a); assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview,true);
+    await open(b); assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview,true);
+    assert(!hasFile(a.uri!), "A preview tab can be replaced when persistence is disabled");
+    assert(hasFile(target(1,"readme.md").uri!), "An earlier ordinary Project Files tab must stay open");
+    await folderConfig.update("persistentOpen", true, vscode.ConfigurationTarget.WorkspaceFolder);
+    await open(a); assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview,false);
+    await open(b, true); assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview,false, "Open Location promotes an existing preview tab");
+    await open(target(1,"src/main.c"));
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.isPreview,true, "The setting follows the target folder, not the active file");
+    assert(hasFile(a.uri!) && hasFile(b.uri!), "Ordinary tabs are retained after another preview opens");
+    console.log("PROJECT_FILES_PERSISTENT: default text/resource tabs, live toggle, replacement, Open Location and multi-root scope passed.");
+  } finally {
+    await folderConfig.update("persistentOpen", previousFolder, vscode.ConfigurationTarget.WorkspaceFolder);
+    await config.update("persistentOpen", previous, vscode.ConfigurationTarget.Workspace);
+  }
 }

@@ -739,6 +739,8 @@ Import 书签校验 JSON 格式后提供两种方式：
 
 ### 3.14 工程文件（Project Files）
 
+双击、Enter 或右键“打开位置”默认使用普通编辑器标签页，后续打开其他文件不会替换该标签。`cInsight.projectFiles.persistentOpen` 为资源级布尔配置，默认 `true`；设为 `false` 后允许预览标签页，实际是否预览仍遵循 VS Code 的编辑器设置。下一次打开生效，按目标文件所在文件夹读取，不改变已打开标签、全局编辑器设置或其他 C Insight 视图。图片等非文本资源也遵循该策略；单击仍只在代码预览中查看。持久打开不表示自动保存文件或保证跨重启恢复。
+
 输入过滤词时，搜索框保持焦点，列表自动选中当前排序中的第一个可打开结果；可继续输入或直接按 Enter 打开。向下键进入列表后可手动选择其他结果，再修改输入则重新选首项。无匹配时不打开旧结果，中文输入法确认不触发导航；过滤和候选选择不扫描工程或自动加载预览。清空、锁定及成功打开后的跟随规则不变。
 
 工程文件以平铺列表显示当前工作区的全部类型文件，包括源码、头文件、脚本、文档和资源，而不仅是已经打开的文件。它默认位于文档符号附近并保持折叠；展开窗口才首次枚举文件，也可以在 C Insight 容器的视图菜单中启用。窗口可以拖动到底部面板或其他视图组。
@@ -1656,6 +1658,7 @@ PROJECT DIAGNOSTICS 的 `Runtime performance` 会显示最近一次语义请求�
 | `cInsight.projectFiles.sortBy` | string | `"name"` | `"name"`、`"path"`、`"type"` | 分别按文件名、相对路径或文件类型升序排列；立即重排，不重扫 |
 | `cInsight.projectFiles.followActiveEditor` | boolean | `true` | `true` / `false` | 高亮活动文件；视图未聚焦且未锁定时定位，必要时清空遮挡目标的筛选；关闭立即移除标记，不影响未锁定时显式打开后的清空 |
 | `cInsight.projectFiles.maximumFiles` | integer | `50000` | 1000–200000 | 文件清单加载上限；改变后在窗口可见时重新枚举，隐藏时等待再次显示 |
+| `cInsight.projectFiles.persistentOpen` | boolean | `true` | `true` / `false` | 工程文件双击、Enter、右键打开默认使用普通标签；关闭后允许预览标签。资源级配置按目标文件读取，下一次打开生效，不改变其他视图 |
 
 <a id="settings-combined-views"></a>
 

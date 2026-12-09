@@ -16,6 +16,7 @@ import type { TreeNode } from "../views/treeNode";
 import { ContextController } from "../context/contextController";
 import { RegisterCommand } from "./commandRegistrar";
 import { assertSourceLocation } from "../utils/sourceLocationGuard";
+import { projectFileOpenOptions } from "../projectFiles/projectFileOpenOptions";
 
 export type ActivePosition = () => { uri: vscode.Uri; position: vscode.Position } | undefined;
 
@@ -43,7 +44,8 @@ export function registerNavigationCommands(
       history.record(location, candidate.previewMode ?? "reference",
         candidate.previewTitle ?? candidate.label ?? "Location", "selection");
     }
-    await showEditorLocation(document, location.range);
+    await showEditorLocation(document, location.range,
+      candidate.contextValue === "projectFile" ? projectFileOpenOptions(location.uri) : undefined);
   });
   register(INTERNAL_COMMANDS.ACTIVATE_TREE_LOCATION, async (
     value: unknown,
@@ -79,7 +81,7 @@ export function registerNavigationCommands(
     preview.preserveForEditorOpen();
     const navigation = controller.beginProgrammaticNavigation(location);
     try {
-      await openEditorLocation(location);
+      await openEditorLocation(location, node.contextValue === "projectFile" ? projectFileOpenOptions(location.uri) : undefined);
       controller.completeProgrammaticNavigation(navigation);
     } catch (error) {
       controller.cancelProgrammaticNavigation(navigation);
@@ -129,7 +131,7 @@ function treeLocationKey(scope: string, node: TreeNode): string {
   return `${scope}\0${stableNode}`;
 }
 
-async function openEditorLocation(location: LocationResult): Promise<void> {
+async function openEditorLocation(location: LocationResult, options?: vscode.TextDocumentShowOptions): Promise<void> {
   const document = await vscode.workspace.openTextDocument(location.uri);
-  await showEditorLocation(document, location.range);
+  await showEditorLocation(document, location.range, options);
 }

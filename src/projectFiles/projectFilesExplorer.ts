@@ -6,6 +6,7 @@ import { isGitMetadata, isKnownBinaryFile, ProjectFileEntry, projectFileLimit, p
 import { ResultTreeFollowController } from "../views/resultTreeFollowController";
 import type { ViewRegistrar } from "../views/viewDiscovery";
 import { discoverWithoutBuiltinCache, isBuiltinCacheEvent } from "../builtin/cachePolicy";
+import { projectFileOpenOptions } from "./projectFileOpenOptions";
 
 /** File-system presentation only. No AnalysisService, compilation database or document-content watcher. */
 export class ProjectFilesExplorer implements vscode.Disposable {
@@ -276,7 +277,7 @@ export class ProjectFilesExplorer implements vscode.Disposable {
         }
         if (!current()) return false;
         if (external) {
-          if (intent === "open") await vscode.commands.executeCommand("vscode.open", uri);
+          if (intent === "open") await vscode.commands.executeCommand("vscode.open", uri, projectFileOpenOptions(uri));
           else void vscode.window.showInformationMessage(vscode.l10n.t("This file cannot be previewed as text here. Double-click to open it in VS Code."));
         } else {
           await vscode.commands.executeCommand(INTERNAL_COMMANDS.ACTIVATE_TREE_LOCATION, node, VIEWS.PROJECT_FILES, intent);

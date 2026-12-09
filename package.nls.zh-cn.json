@@ -238,6 +238,7 @@
   "configuration.cInsight.projectFiles.sortBy.description": "工程文件列表的升序排列方式：文件名、相对路径或文件类型。",
   "configuration.cInsight.projectFiles.followActiveEditor.description": "高亮活动文件；工程文件未聚焦且未锁定时自动定位，必要时清空遮挡目标的筛选。关闭不影响未锁定时显式打开后的自动清空。",
   "configuration.cInsight.projectFiles.maximumFiles.description": "工程文件列表最多加载的文件数。达到上限时提示列表和搜索可能不完整。",
+  "configuration.cInsight.projectFiles.persistentOpen.description": "双击、Enter 或打开位置时，将工程文件结果打开为普通编辑器标签页；关闭后允许使用 VS Code 预览标签页。下一次打开生效，也适用于非文本资源；不改变代码预览或其他视图。",
   "command.cInsight.projectFiles.lock.title": "C Insight: 锁定工程文件自动定位",
   "command.cInsight.projectFiles.unlock.title": "C Insight: 解锁工程文件自动定位",
   "view.cInsight.textSearch.name": "搜索与替换",

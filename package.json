@@ -2084,6 +2084,12 @@
           "default": true,
           "description": "%configuration.cInsight.projectFiles.followActiveEditor.description%"
         },
+        "cInsight.projectFiles.persistentOpen": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "%configuration.cInsight.projectFiles.persistentOpen.description%"
+        },
         "cInsight.projectFiles.maximumFiles": {
           "type": "integer",
           "default": 50000,
