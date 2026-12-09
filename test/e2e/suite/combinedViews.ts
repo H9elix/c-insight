@@ -10,6 +10,7 @@ import { verifyCombinedHoverSize } from "./combinedHoverSize";
 import { verifyCombinedViewportFollow } from "./combinedViewportFollow";
 import { verifyViewPickerCancellation, verifyViewPickerOpening } from "./viewDiscovery";
 import { verifyPreviewHeader } from "./previewHeader";
+import { verifyFilterFirst } from "./filterFirst";
 
 interface Pane {role: string; visible: boolean; generation: number; acknowledged?: number}
 interface Surface {slot: number; ready: boolean; visible: boolean; panes: Pane[]}
@@ -44,6 +45,7 @@ export async function run(): Promise<void> {
   await verifyViewPickerCancellation();
   await verifyPreviewHeader();
   await verifyCombinedTheme();
+  await verifyFilterFirst();
   const layout = {enabled: true, title: "Browser", direction: "horizontal", views: ["symbols", "callers", "callees", "references", "preview"], ratios: [1, 1, 1, 1, 1]};
   try {
     if (!process.env.C_INSIGHT_COMBINED_SEEDED) {

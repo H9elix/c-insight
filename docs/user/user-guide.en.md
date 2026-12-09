@@ -282,7 +282,7 @@ Document Symbols highlights the deepest loaded symbol containing the active edit
 
 ### 3.14 Project Files
 
-Double-click, Enter and Open Location use ordinary editor tabs by default, so opening another file does not replace that tab. The resource-scoped boolean `cInsight.projectFiles.persistentOpen` defaults to `true`; `false` allows preview tabs subject to VS Code's own editor settings. It is read for the target file on each open, without converting existing tabs or changing global settings or other C Insight views. Images and other non-text resources follow the same policy; single-click still previews. Persistence does not mean saving file contents or guaranteeing restoration after restart.
+Double-click, Enter and Open Location use ordinary editor tabs by default, so opening another file does not replace that tab. The resource-scoped boolean `cInsight.projectFiles.persistentOpen` defaults to `true`; `false` allows preview tabs subject to VS Code's own editor settings. It is read for the target file on each open, without converting existing tabs or changing global settings or other C Insight views. Images and other non-text resources follow the same policy; single-click behavior is unchanged and does not open an editor tab.
 
 Typing a filter keeps input focus and selects the first navigable match in the current sort order. Continue typing or press Enter to open it; Down enters the list for manual selection, while a changed query selects its first match again. Empty results cannot open an old selection, and IME confirmation does not navigate. Filtering does not rescan files or load previews. Existing clear, lock and successful-open follow rules remain unchanged.
 

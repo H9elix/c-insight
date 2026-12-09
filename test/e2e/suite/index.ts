@@ -4,6 +4,7 @@ import { verifyMacroCallerRepositoryRegressions } from "./macroCallerRegressions
 import { verifyEditorNavigationHistory } from "./editorNavigationRegressions";
 import { verifyPreviewColors } from "./previewColorRegressions";
 import { verifyDocumentSymbolSearch } from "./documentSymbolSearch";
+import { verifyFilterFirst } from "./filterFirst";
 
 const extensionId = "H9elix.c-insight";
 
@@ -323,6 +324,7 @@ async function runClangdAcceptance(): Promise<void> {
   await verifyEditorNavigationHistory();
   await verifyPreviewColors();
   await verifyDocumentSymbolSearch();
+  await verifyFilterFirst();
 }
 
 interface SymbolSearchProbe {
