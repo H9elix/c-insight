@@ -12,6 +12,10 @@ Built-in Index provides syntax-derived browsing without a compiler or language s
 
 Compiler-macro definition locations, automatic Code Preview placement and workspace-symbol indexing remain unresolved under [CI-REG-049](../validation/historical-issues.zh-CN.md#ci-reg-049). Deferred fourth-phase work is listed below.
 
+## Code Preview: possible improvements
+
+- [ ] Evaluate an explicit **Query from this location** (以此位置查询) action for a selected definition. Keep ordinary candidate browsing preview-only. On demand, target visible, unpinned Callers, Callees and References without moving the editor cursor. Reuse a matching call root where possible. Check shared callers across conditional branches: choosing one implementation does not determine the active build or resolve ambiguous uses.
+
 <a id="planned-text-search-semantics"></a>
 
 ## Native text search and query snapshots
