@@ -54,9 +54,12 @@ export async function run(): Promise<void> {
   progress.dispose();
   for (const phase of ["loading", "scanning", "files", "organizing"]) assert(startup.some(event => event.phase === phase), phase);
   const checking = startup.find(event => event.phase === "files")!;
-  assert.match(checking.text, /^\$\(sync~spin\) C Insight: \d+%$/);
+  assert.match(checking.text, /^\$\(sync~spin\) C Insight: Indexing \d+%$/);
   assert.match(checking.tooltip, /Building index \d+% · \d+:\d\d/);
-  for (const event of startup) assert.doesNotMatch(event.text, /\d+:\d\d/);
+  for (const event of startup) {
+    assert(event.text.startsWith("$(sync~spin) C Insight: Indexing "));
+    assert.doesNotMatch(event.text, /\d+:\d\d/);
+  }
   assert.match(checking.tooltip, /Files processed: 0 \/ \d+/);
   assert.match(checking.tooltip, /Waiting for a queryable index/);
   assert.doesNotMatch(status.text, /sync~spin/);

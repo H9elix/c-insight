@@ -114,7 +114,7 @@ AnalysisService（调度、计时、统一结果）
 
 内置索引的 `indexProgress.ts` 分别管理工作线程的文件计数和扩展宿主的批次计时。按文件处理结果累计解析、复用或跳过，每 200 ms 至多报告一次常规进度，阶段变化立即发送。宿主通过批次 ID 丢弃过期事件，使用单调时钟计入首次加载和文件发现，内存提交确认后停止，不等待压缩写盘。成功耗时按建立／重建、全量核对及增量更新分开保存在窗口内存中。
 
-`BuiltinService.onDidChangeProgress` 独立于查询、提交和缓存持久化事件。状态栏直接显示百分比，未知进度时显示阶段名，计时放在悬停提示和工程诊断中。可见的工程诊断限频刷新，维护命令不创建常驻进度通知。`src/diagnostics/builtinProgressPresentation.ts` 统一阶段、计时和文件统计文案。
+`BuiltinService.onDidChangeProgress` 独立于查询、提交和缓存持久化事件。状态栏在 `Indexing` 后显示百分比或阶段名，计时放在悬停提示和工程诊断中。可见的工程诊断限频刷新，维护命令不创建常驻进度通知。`src/diagnostics/builtinProgressPresentation.ts` 统一阶段、计时和文件统计文案。
 
 `resourceLimits.ts` 统一查询与构建线程的堆上限：分别按模型预算八倍/四倍计算，最低 256 MiB、最高 2 GiB。重建保留两代数据，需要更高查询堆上限；这不是预分配。查询线程在准备模型及分段建表时检查可用堆余量，预留堆上限的 1/16，限定为 32–128 MiB；不足时中止事务，避免等到线程退出才报错。该检查不能覆盖所有原生分配或系统内存不足。`npm run benchmark:builtin:rebuild -- /path/to/source` 在内存中只读检查完整建立、强制重建及其间查询，不写工程或缓存，报告的是整个测试进程的 RSS 峰值。
 

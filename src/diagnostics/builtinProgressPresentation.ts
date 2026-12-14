@@ -39,8 +39,9 @@ export function progressPresentation(progress: BuiltinProgress, available: boole
   const percentage = filePercentage(progress);
   const time = indexDuration(progress.elapsedMs, true);
   const phase = phaseLabel(progress);
-  const status = percentage === undefined ? phase : `${percentage}%`;
-  const title = `${phase}${percentage === undefined ? "" : ` ${status}`} · ${time}`;
+  const percent = percentage === undefined ? "" : ` ${percentage}%`;
+  const status = percentage === undefined ? `Indexing · ${phase}` : `Indexing${percent}`;
+  const title = `${phase}${percent} · ${time}`;
   const files = progress.files;
   const details: string[] = [];
   if (files) {
