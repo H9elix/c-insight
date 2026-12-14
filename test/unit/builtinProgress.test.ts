@@ -38,7 +38,8 @@ describe("Built-in Index progress", () => {
 
   it("includes loading but excludes idle time and persistence, and separates later checks and increments", () => {
     let now = 0;
-    const tracker = new BuiltinProgressTracker(() => {}, () => now);
+    let completedAt = "2026-01-02T10:11:12.000Z";
+    const tracker = new BuiltinProgressTracker(() => {}, () => now, () => new Date(completedAt));
     try {
       const load = tracker.start("build", true);
       now = 560; tracker.finish(load, true);
@@ -47,19 +48,22 @@ describe("Built-in Index progress", () => {
       now += 13000;
       assert.equal(tracker.snapshot.progress?.elapsedMs, 13560);
       tracker.finish(build, true);
+      const first = { operation: "build", elapsedMs: 13560, completedAt };
+      // Adjusting the wall clock must not affect elapsed time or an earlier build.
+      completedAt = "2026-01-02T09:12:13.000Z";
       now += 10000;
       const check = tracker.start("check");
       now += 850; tracker.finish(check, true);
       const update = tracker.start("incremental");
       now += 9; tracker.finish(update, true);
-      assert.deepEqual(tracker.snapshot.timings, { build: { operation: "build", elapsedMs: 13560 }, checkMs: 850, incrementalMs: 9 });
+      assert.deepEqual(tracker.snapshot.timings, { build: first, checkMs: 850, incrementalMs: 9 });
       const failed = tracker.start("rebuild");
       now += 500; tracker.finish(failed, false);
       assert.equal(tracker.snapshot.progress, undefined);
-      assert.equal(tracker.snapshot.timings.build?.elapsedMs, 13560);
+      assert.deepEqual(tracker.snapshot.timings.build, first);
       const rebuilt = tracker.start("rebuild");
       now += 345; tracker.finish(rebuilt, true);
-      assert.deepEqual(tracker.snapshot.timings, { build: { operation: "rebuild", elapsedMs: 345 } });
+      assert.deepEqual(tracker.snapshot.timings, { build: { operation: "rebuild", elapsedMs: 345, completedAt } });
     } finally { tracker.reset(); }
   });
 

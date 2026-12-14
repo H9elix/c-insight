@@ -69,10 +69,20 @@ describe("source-index maintenance command handlers", () => {
     f.state.engine = "builtin"; f.state.folders = []; assert.equal(await f.update(), false);
     assert.equal(f.calls.length, 0); assert.equal(f.progress.length, 0); assert(!f.messages.some(m => m.kind === "confirm"));
   });
-  it("reports skipped files and memory-only storage together", async () => {
+  it("keeps skipped files in the tooltip and diagnostics, not in completion notifications", async () => {
+    for (const rebuild of [false, true]) {
+      const f = fixture(); f.state.confirm = "Rebuild Index";
+      f.analysis.sourceIndexStatus.skipped = 2;
+      assert(await (rebuild ? f.rebuild() : f.update()));
+      const result = f.messages.at(-1)!;
+      assert.equal(result.kind, "info");
+      assert.doesNotMatch(result.text, /skipped/);
+    }
+  });
+  it("still warns about memory-only storage when some files are skipped", async () => {
     const f = fixture(); Object.assign(f.analysis.sourceIndexStatus, { cacheMode: "memory", skipped: 2 });
     assert.equal(await f.update(), true); const warning = f.messages.find(m => m.kind === "warning")!;
-    assert.match(warning.text, /2 files were skipped/); assert.match(warning.text, /in memory/);
+    assert.doesNotMatch(warning.text, /skipped/); assert.match(warning.text, /in memory/);
   });
   it("finishes on failure without waiting for the error toast and offers Reload Window for a failed worker", async () => {
     const f = fixture(); let dismiss!: (s: string) => void;

@@ -186,3 +186,5 @@ npm run benchmark:builtin:rebuild -- /path/to/source
 上述单轮测量不含宿主文件发现、状态栏渲染和后台写盘。状态栏从初始化或本轮发现开始计时，到内存索引提交为止。
 
 VS Code `1.95.0` 和 `1.130.0` 隔离宿主检查首次加载、扫描、文件进度、整理、耗时保留、短增量静默、长增量可查询及强制重建。`builtinProgress` 检查节流、阶段、过期消息和耗时隔离；`builtinWorker` 覆盖预算回填；`builtinIndexCommands` 检查更新和重建过程中无常驻进度通知、保留重建确认和完成提示；`projectDiagnosticsModel` 检查文本导出。手工核对中英文状态栏、悬停更新和实际 Remote 工程的扫描与重建：中英文界面均保留 `Indexing`，处理文件时显示百分比，无法计算时显示阶段名，单文件解析慢时悬停计时仍推进。关联 CI-REG-059。
+
+两版宿主还检查建立和重建后的悬停首行、跳过 GBK 文件时的正常背景色和跳过数量，以及注入更新失败后的单项警告和重试恢复。`reliabilityStatusPresentation` 检查警告计数与结果完整性分离，`builtinProgress` 用独立时钟核对成功时刻和耗时，`builtinIndexCommands` 区分跳过文件与缓存异常的完成通知。人工验收时对照扩展宿主时区核对完成时刻，检查窄窗口中的自然换行、真实主题下的颜色和手动重建通知。

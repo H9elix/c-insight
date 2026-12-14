@@ -62,9 +62,19 @@ export async function run(): Promise<void> {
   }
   assert.match(checking.tooltip, /Files processed: 0 \/ \d+/);
   assert.match(checking.tooltip, /Waiting for a queryable index/);
-  assert.doesNotMatch(status.text, /sync~spin/);
-  assert.match((status.tooltip as vscode.MarkdownString).value, /Last index build:/);
-  assert(builtin.status.timings?.build);
+  const assertLastBuild = (operation: "build" | "rebuild") => {
+    const record = builtin.status.timings?.build;
+    assert(record); assert.equal(record.operation, operation);
+    const date = new Date(record.completedAt);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " ");
+    const tooltip = (status.tooltip as vscode.MarkdownString).value;
+    assert(tooltip.startsWith(`Built-in Index · Last index ${operation}: ${local} (duration: `), tooltip);
+    assert.match(tooltip, /C Insight analysis is ready\./);
+    assert.match(tooltip, /Notes:.*Macro expansion/s);
+    assert.equal(status.text, "$(check) C Insight");
+    assert.equal(status.backgroundColor, undefined);
+  };
+  assertLastBuild("build");
   assert.equal(builtin.status.cacheFile, expectedCache.cacheFile); assert.equal(builtin.status.cacheMode, "project");
   assert.match(pathBasename(expectedCache.cacheFile!), /^builtin-[a-f0-9]{64}\.json\.gz$/);
   assert.equal((await vscode.workspace.fs.readFile(vscode.Uri.file(expectedCache.cacheFile!))).length > 0, true);
@@ -143,10 +153,10 @@ export async function run(): Promise<void> {
   await views.preview.showLocation(shadowDefinitions[0], "definition", "TRACE");
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
-  await verifyEncoding(builtin, analysis, root);
+  await verifyEncoding(builtin, analysis, root, status);
   await verifyNonblocking(builtin, analysis, views, root, status);
   await verifyIndexMaintenance(builtin, analysis, views);
-  assert.match((status.tooltip as vscode.MarkdownString).value, /Last index rebuild:/);
+  assertLastBuild("rebuild");
   await verifyRuntimeEngineConfiguration(analysis, manager, views);
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { emptyBuiltinStats } from "../../src/builtin/model";
 import {
+  type ProjectDiagnosticsReport,
   analyzeCompileCommand,
   compilationCommand,
   isMissingInclude,
@@ -254,13 +255,16 @@ describe("project diagnostics model", () => {
     assert.match(renderProjectDiagnosticsText(encodingReport), /Source index skips: encoding=3, binary=1/);
     const updateReport = { ...encodingReport, sourceIndex: { ...encodingReport.sourceIndex, generation: 4, available: true, updating: false, updateError: "failed at /private/source.c" } };
     assert.match(renderProjectDiagnosticsText(updateReport), /generation: 4; available true/);
-    const progressText = renderProjectDiagnosticsText({ ...report, sourceIndex: {
-      ...emptyBuiltinStats(), timings: { build: { operation: "rebuild", elapsedMs: 10606 }, checkMs: 15, incrementalMs: 3 },
+    const completedAt = "2026-01-02T03:04:05.123Z";
+    const progressReport: ProjectDiagnosticsReport = { ...report, sourceIndex: {
+      ...emptyBuiltinStats(), timings: { build: { operation: "rebuild", elapsedMs: 10606, completedAt }, checkMs: 15, incrementalMs: 3 },
       progress: { operation: "check", phase: "files", elapsedMs: 3025,
         files: { phase: "files", completed: 4, total: 10, parsed: 2, reused: 1, skipped: 1 } },
-    } });
+    } };
+    const progressText = renderProjectDiagnosticsText(progressReport);
+    assert.equal(redactProjectDiagnosticsReport(progressReport, "paths").sourceIndex?.timings?.build?.completedAt, completedAt);
     assert.match(progressText, /check \/ files; 3025 ms; processed 4\/10; parsed 2, reused 1, skipped 1/);
-    assert.match(progressText, /Last index rebuild: 10606 ms/);
+    assert(progressText.includes(`Last index rebuild: 10606 ms; completed at ${completedAt}`));
     assert.match(progressText, /Last full index check: 15 ms/);
     assert.match(progressText, /Last incremental update: 3 ms/);
     assert.equal(redactProjectDiagnosticsReport(updateReport, "paths").sourceIndex?.updateError, "<redacted-source-index-update-error>");

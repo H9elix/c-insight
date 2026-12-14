@@ -3,6 +3,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { ClangdManager } from "../clangd/clangdManager";
 import { AnalysisService } from "../analysis/analysisService";
+import { emptyBuiltinStats } from "../builtin/model";
 import { CallHierarchyRepository } from "../callHierarchy/callHierarchyRepository";
 import {
   AnalysisEngine,
@@ -35,6 +36,7 @@ import {
 } from "./projectDiagnosticsModel";
 import {
   AnalysisReliability,
+  builtinReliability,
   evaluateReliability,
 } from "./analysisReliability";
 
@@ -196,23 +198,18 @@ export class ProjectDiagnostics implements vscode.Disposable {
           .getDiagnostics(document.uri)
           .filter((item) => isMissingInclude(item.message)).length
       : 0;
-    const reliability = evaluateReliability({
+    const reliability = this.engine === "builtin" ? builtinReliability(sourceIndex ?? emptyBuiltinStats(), engineLabel) : evaluateReliability({
       macroEncodingIssue: this.engine === "clangd" ? this.analysis.macroEncodingIssue(document?.uri) : undefined,
       clangdState: state,
       engineLabel,
-      indexStatus: this.engine === "builtin" ? state === "indexing" ? "indexing" : "idle" : this.manager.currentIndexProgress.status,
-      syntaxOnly: this.engine === "builtin",
-      sourceIndexSkipped: sourceIndex?.skipped,
-      sourceIndexCacheWarning: sourceIndex?.cacheWarning,
-      sourceIndexUpdating: Boolean(sourceIndex?.available && sourceIndex?.updating && !sourceIndex?.updateError),
-      sourceIndexUpdateError: Boolean(sourceIndex?.updateError),
+      indexStatus: this.manager.currentIndexProgress.status,
       indexPercentage: this.engine === "clangd" ? this.manager.currentIndexProgress.percentage : undefined,
       hasCompilationDatabase:
         this.engine === "microsoft" ? true : Boolean(database),
       currentSourceFile:
         this.engine === "microsoft" ? false : currentIsSource,
       hasCompileCommand: this.engine === "microsoft" ? true : Boolean(entry),
-      missingIncludes: this.engine === "builtin" ? 0 : currentMissingIncludes,
+      missingIncludes: currentMissingIncludes,
     });
 
     const extension = extensionInformation(this.context);

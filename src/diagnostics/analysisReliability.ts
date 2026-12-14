@@ -1,3 +1,5 @@
+import type { BuiltinIndexStats } from "../builtin/model";
+
 export type ReliabilityLevel = "reliable" | "limited" | "unavailable";
 
 export type ReliabilityIssueCode =
@@ -51,6 +53,18 @@ export interface ReliabilityInputs {
   sourceIndexUpdating?: boolean;
   sourceIndexUpdateError?: boolean;
   macroEncodingIssue?: string;
+}
+
+export function builtinReliability(source: BuiltinIndexStats, engineLabel: string): AnalysisReliability {
+  return evaluateReliability({
+    clangdState: source.state, engineLabel, syntaxOnly: true,
+    indexStatus: source.state === "indexing" ? "indexing" : "idle",
+    sourceIndexSkipped: source.skipped,
+    sourceIndexCacheWarning: source.cacheWarning,
+    sourceIndexUpdating: Boolean(source.available && source.updating && !source.updateError),
+    sourceIndexUpdateError: Boolean(source.updateError),
+    hasCompilationDatabase: false, currentSourceFile: false, hasCompileCommand: false, missingIncludes: 0,
+  });
 }
 
 export function evaluateReliability(

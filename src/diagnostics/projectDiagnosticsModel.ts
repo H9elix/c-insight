@@ -241,7 +241,7 @@ export function renderProjectDiagnosticsText(
     lines.push(`Source index progress: ${progress.operation} / ${progress.phase}; ${progress.elapsedMs} ms` +
       (files ? `; processed ${files.completed}/${files.total ?? "?"}; parsed ${files.parsed}, reused ${files.reused}, skipped ${files.skipped}` : ""));
   }
-  if (timings?.build) lines.push(`Last index ${timings.build.operation}: ${timings.build.elapsedMs} ms`);
+  if (timings?.build) lines.push(`Last index ${timings.build.operation}: ${timings.build.elapsedMs} ms; completed at ${timings.build.completedAt}`);
   if (timings?.checkMs !== undefined) lines.push(`Last full index check: ${timings.checkMs} ms`);
   if (timings?.incrementalMs !== undefined) lines.push(`Last incremental update: ${timings.incrementalMs} ms`);
   if (report.sourceIndex?.generation !== undefined) lines.push(`Source index generation: ${report.sourceIndex.generation}; available ${Boolean(report.sourceIndex.available)}; updating ${Boolean(report.sourceIndex.updating)}; pending ${Boolean(report.sourceIndex.pendingChanges)}`);

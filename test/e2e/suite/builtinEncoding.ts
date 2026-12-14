@@ -4,7 +4,7 @@ import iconv from "iconv-lite";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import type { BuiltinService } from "../../../src/builtin/builtinService";
 
-export async function verifyEncoding(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri): Promise<void> {
+export async function verifyEncoding(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri, status: vscode.StatusBarItem): Promise<void> {
   const config = vscode.workspace.getConfiguration("files", root);
   const keys = ["encoding", "autoGuessEncoding", "candidateGuessEncodings"];
   const originals = keys.map(key => config.inspect(key)?.workspaceValue);
@@ -30,6 +30,12 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     await builtin.whenIdle();
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 0);
     assert((builtin.status.skipReasons?.encoding ?? 0) >= 2);
+    await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
+    assert.equal(status.text, "$(check) C Insight");
+    assert.equal(status.backgroundColor, undefined);
+    const tooltip = (status.tooltip as vscode.MarkdownString).value;
+    assert.match(tooltip, /Notes:.*Macro expansion/s);
+    assert(tooltip.includes(`${builtin.status.skipped} files were skipped`));
     await set("encoding", "gbk");
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 1, "Encoding change must invalidate unchanged disk files");
     await set("encoding", "utf8"); await set("autoGuessEncoding", true); await set("candidateGuessEncodings", ["utf8", "gb2312"]);

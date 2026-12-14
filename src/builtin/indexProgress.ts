@@ -18,7 +18,7 @@ export interface BuiltinProgress {
 }
 
 export interface BuiltinTimings {
-  build?: { operation: "build" | "rebuild"; elapsedMs: number };
+  build?: { operation: "build" | "rebuild"; elapsedMs: number; completedAt: string };
   checkMs?: number;
   incrementalMs?: number;
 }
@@ -73,7 +73,11 @@ export class BuiltinProgressTracker {
   private history: BuiltinTimings = {};
   private timer?: ReturnType<typeof setInterval>;
 
-  constructor(private readonly changed: () => void, private readonly now = () => performance.now()) {}
+  constructor(
+    private readonly changed: () => void,
+    private readonly now = () => performance.now(),
+    private readonly wallClock = () => new Date(),
+  ) {}
 
   get snapshot(): { progress?: BuiltinProgress; timings: BuiltinTimings } {
     const task = this.active;
@@ -109,7 +113,7 @@ export class BuiltinProgressTracker {
       if (task.loading) this.loadingMs = elapsedMs;
       else if (operation === "incremental") this.history = { ...this.history, incrementalMs: elapsedMs };
       else if (operation === "check") this.history = { build: this.history.build, checkMs: elapsedMs };
-      else this.history = { build: { operation, elapsedMs } };
+      else this.history = { build: { operation, elapsedMs, completedAt: this.wallClock().toISOString() } };
     }
     this.stop();
   }

@@ -1,5 +1,8 @@
 import * as vscode from "vscode";
-import { filePercentage, type BuiltinProgress, type BuiltinTimings } from "../builtin/indexProgress";
+import { filePercentage, showIndexActivity, type BuiltinProgress, type BuiltinTimings } from "../builtin/indexProgress";
+import type { BuiltinIndexStats } from "../builtin/model";
+import { builtinReliability, type ReliabilityIssue } from "./analysisReliability";
+import { reliabilityStatusPresentation } from "./reliabilityStatusPresentation";
 
 export function indexDuration(ms: number, live = false): string {
   if (!live && ms < 1000) return `${ms} ms`;
@@ -8,18 +11,74 @@ export function indexDuration(ms: number, live = false): string {
   return live ? clock : `${clock}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
+function localTimestamp(iso: string): string {
+  const date = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-");
+  return day + " " + [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":");
+}
+
 export function timingLines(timings?: BuiltinTimings): string[] {
   if (!timings) return [];
   const lines: string[] = [];
   if (timings.build) {
-    const time = indexDuration(timings.build.elapsedMs);
+    const completed = localTimestamp(timings.build.completedAt);
+    const duration = indexDuration(timings.build.elapsedMs);
     lines.push(timings.build.operation === "rebuild"
-      ? vscode.l10n.t("Last index rebuild: {time}", { time })
-      : vscode.l10n.t("Last index build: {time}", { time }));
+      ? vscode.l10n.t("Last index rebuild: {completed} (duration: {duration})", { completed, duration })
+      : vscode.l10n.t("Last index build: {completed} (duration: {duration})", { completed, duration }));
   }
   if (timings.checkMs !== undefined) lines.push(vscode.l10n.t("Last full index check: {time}", { time: indexDuration(timings.checkMs) }));
   if (timings.incrementalMs !== undefined) lines.push(vscode.l10n.t("Last incremental update: {time}", { time: indexDuration(timings.incrementalMs) }));
   return lines;
+}
+
+function builtinMessage(issue: ReliabilityIssue, source: BuiltinIndexStats): string {
+  switch (issue.code) {
+    case "syntax-index":
+      return vscode.l10n.t("Syntax-based results may include inactive branches. Macro expansion and semantic Type Hierarchy are not available.");
+    case "source-index-partial":
+      return vscode.l10n.t("{count} files were skipped; see Project Diagnostics.", { count: source.skipped });
+    case "source-index-update-failed":
+      return source.available
+        ? vscode.l10n.t("Index update failed. The previous index remains available. Refresh to retry.")
+        : vscode.l10n.t("Indexing failed. Refresh to retry.");
+    case "clangd-not-ready":
+      return vscode.l10n.t("The Built-in Index is unavailable.");
+    default:
+      return issue.message;
+  }
+}
+
+export function builtinStatusPresentation(source: BuiltinIndexStats) {
+  const label = vscode.l10n.t("Built-in Index");
+  // Diagnostics are debounced. Use the current batch for both health and progress.
+  const reliability = builtinReliability(source, label);
+  reliability.issues = reliability.issues.filter(issue =>
+    issue.code !== "indexing" && issue.code !== "source-index-updating");
+  const current = source.progress;
+  const active = current && showIndexActivity(current) && source.state !== "failed"
+    ? progressPresentation(current, Boolean(source.available)) : undefined;
+  const presentation = reliabilityStatusPresentation(reliability, undefined, (problems, notes) => {
+    const timings = timingLines(source.timings);
+    const header = source.timings?.build ? `${label} · ${timings.shift()}` : label;
+    const lines = [header];
+    if (active) lines.push(active.title, ...active.details);
+    lines.push(...timings);
+    const bullet = (issue: ReliabilityIssue) => `• ${builtinMessage(issue, source)}`;
+    if (problems.length) lines.push("", ...problems.map(bullet));
+    else if (!active) lines.push("", source.available
+      ? vscode.l10n.t("C Insight analysis is ready.")
+      : vscode.l10n.t("Waiting for a queryable index."));
+    if (notes.length) lines.push("", vscode.l10n.t("Notes:"), ...notes.map(bullet));
+    lines.push("", vscode.l10n.t("Click to open Project Diagnostics."));
+    return lines.join("\n");
+  });
+  if (active) {
+    presentation.text = `$(sync~spin) C Insight: ${active.status}`;
+    presentation.severity = "warning";
+  }
+  return presentation;
 }
 
 function phaseLabel(progress: BuiltinProgress): string {

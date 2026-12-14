@@ -1,9 +1,35 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { initialIndexProgress } from "../../src/clangd/indexProgress";
+import { emptyBuiltinStats, type BuiltinIndexStats } from "../../src/builtin/model";
+import { builtinReliability } from "../../src/diagnostics/analysisReliability";
 import { reliabilityStatusPresentation } from "../../src/diagnostics/reliabilityStatusPresentation";
 
 describe("reliability status bar presentation", () => {
+  const ready = { ...emptyBuiltinStats(), state: "ready" as const, available: true };
+  it("treats builtin limitations as notes without changing result completeness", () => {
+    for (const skipped of [0, 3]) {
+      const reliability = builtinReliability({ ...ready, skipped }, "Built-in Index");
+      const status = reliabilityStatusPresentation(reliability, initialIndexProgress(false));
+      assert.equal(status.text, "$(check) C Insight");
+      assert.equal(status.severity, "normal");
+      assert.match(status.tooltip, /Macro expansion/);
+      assert.equal(status.tooltip.includes("3 files were skipped"), skipped > 0);
+      assert.equal(reliability.level, "limited");
+      assert.equal(reliability.issues.length, skipped ? 2 : 1);
+    }
+  });
+  it("counts only operational warnings and retains hard errors alongside notes", () => {
+    const source = { ...ready, skipped: 2, cacheWarning: "Cache unavailable" };
+    const present = (stats: BuiltinIndexStats) => reliabilityStatusPresentation(builtinReliability(stats, "Built-in Index"), initialIndexProgress(false));
+    const status = present(source);
+    assert.equal(status.text, "$(warning) C Insight: 1 issue");
+    assert.equal(status.severity, "warning");
+    assert.match(status.tooltip, /Cache unavailable/);
+    assert.match(status.tooltip, /2 files were skipped/);
+    assert.equal(present({ ...source, updateError: "failed" }).text, "$(warning) C Insight: 2 issues");
+    assert.equal(present({ ...source, state: "failed", available: false }).severity, "error");
+  });
   it("shows background source updates without marking the index unavailable", () => {
     const result = reliabilityStatusPresentation({ level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));
     assert.match(result.text, /Updating index/); assert.match(result.tooltip, /last committed/); assert.equal(result.severity, "warning");

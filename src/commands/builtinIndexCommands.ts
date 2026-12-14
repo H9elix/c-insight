@@ -38,12 +38,11 @@ export function registerBuiltinIndexCommands(register: RegisterCommand, analysis
       const messages = [vscode.l10n.t("Built-in Index is queryable: {files} files, {parsed} parsed, {reused} reused. Current results were retained.", {
         files: stats?.files ?? 0, parsed: stats?.parsed ?? 0, reused: stats?.reused ?? 0,
       })];
-      if (stats?.skipped) messages.push(vscode.l10n.t("{count} files were skipped; see Project Diagnostics.", { count: stats.skipped }));
       const memoryOnly = stats?.cacheMode === "memory" || Boolean(stats?.cacheWarning);
       messages.push(memoryOnly
         ? vscode.l10n.t("The index is available in memory; see Project Diagnostics for cache storage details.")
         : vscode.l10n.t("Disk snapshot saving continues in the background when needed."));
-      if (stats?.skipped || memoryOnly) void vscode.window.showWarningMessage(messages.join(" "));
+      if (memoryOnly) void vscode.window.showWarningMessage(messages.join(" "));
       else void vscode.window.showInformationMessage(messages.join(" "));
       return true;
     } catch (error) {
