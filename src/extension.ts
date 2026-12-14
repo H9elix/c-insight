@@ -751,6 +751,7 @@ export async function activate(
     manager.onDidChangeState((state) => {
       void projectDiagnostics.refresh();
       if (state === "restarting" || state === "starting") {
+        views.preview.invalidateCandidates();
         views.markResultsStale("clangd restarted");
         views.invalidateCallHierarchy();
         typeHierarchy.invalidate();
@@ -766,6 +767,7 @@ export async function activate(
       }
       indexWasRunning = progress.status === "indexing";
       if (indexCompleted) {
+        views.preview.invalidateCandidates();
         void controller.refreshPreferredDefinitionLocations();
       }
       reliabilityStatusBar.update(
@@ -966,7 +968,10 @@ export async function activate(
         void projectDiagnostics.refresh();
       }
     }),
-    builtin.onDidCommit(() => views.markCallHierarchyDirty()),
+    builtin.onDidCommit(() => {
+      views.markCallHierarchyDirty();
+      views.preview.invalidateCandidates();
+    }),
     builtin.onDidChange(() => scheduleProjectDiagnosticsRefresh(150)),
     builtin.onDidInvalidate(() => {
       views.markCallHierarchyDirty();

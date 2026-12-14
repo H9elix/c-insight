@@ -34,7 +34,7 @@ import { PREVIEW_CONTENT_SETTINGS, previewColorStyle } from "./previewColors";
 import { previewHeader, type PreviewHeader } from "./previewHeader";
 import { PREVIEW_HEADER_CLIENT } from "./previewHeaderClient";
 import { PreviewCandidates, type PreviewCandidate } from "./previewCandidates";
-import { pickCandidate, previewOrigin } from "./previewCandidatePicker";
+import { pickCandidate, previewOrigin, supplementCandidates } from "./previewCandidatePicker";
 export type PreviewMode = NavigationMode;
 export type ExplicitPreviewSource = Exclude<NavigationSource, "context">;
 
@@ -118,6 +118,7 @@ export class CodePreviewProvider
   private readonly clearGuard: PreviewClearGuard;
   private readonly ownership: PreviewOwnership;
   private readonly presentations = new Set<CodePreviewProvider>();
+  private candidateSession = 0;
   private pickerCancellation?: vscode.CancellationTokenSource;
   private pendingCandidate?: PreviewCandidate;
   readonly onDidChangeVisibility = this.visibilityEmitter.event;
@@ -230,9 +231,9 @@ export class CodePreviewProvider
   ): Promise<void> {
     this.pickerCancellation?.cancel();
     const generation = ++this.shared.locationGeneration;
-    if (sourceProof(location.range) || source === "interaction" && candidates) {
+    if (sourceProof(location.range) || (source === "interaction" && candidates)) {
       const document = await vscode.workspace.openTextDocument(location.uri);
-      if (generation !== this.shared.locationGeneration) return;
+      if (generation !== this.shared.locationGeneration || (source === "context" && !this.acceptsContextUpdates)) return;
       assertSourceLocation(document, location.range);
     }
     const next: PreviewState = {
@@ -240,7 +241,7 @@ export class CodePreviewProvider
       mode,
       title: title ?? previewModeLabel(mode),
       candidates,
-      session: candidates && (candidates === this.state?.candidates ? this.state.session : generation),
+      session: candidates && (candidates === this.state?.candidates ? this.state.session : ++this.candidateSession),
     };
     const sameTarget = this.state?.mode === mode &&
       sameDefinitionLocation(this.state.location, location);
@@ -248,12 +249,13 @@ export class CodePreviewProvider
       this.navigationHistory.record(location, mode, next.title, source);
     }
     this.state = next;
+    // Even a metadata-only switch back to the visible target supersedes an in-flight render.
+    for (const view of this.allPresentations()) view.renderGeneration++;
     await Promise.all(this.allPresentations().map(view => view.rendered && view.rendered.version === view.rendered.document.version &&
       sameDefinitionLocation(view.rendered.target, location) ? view.updateMetadata(next) : view.render()));
   }
 
   private async updateMetadata(state: PreviewState): Promise<void> {
-    this.renderGeneration++;
     if (!this.view) {
       return;
     }
@@ -360,6 +362,9 @@ export class CodePreviewProvider
   handleDocumentChange(event: vscode.TextDocumentChangeEvent): void {
     this.presentations.forEach(view => view.handleDocumentChange(event));
     const document = event.document;
+    if (!this.owner && event.contentChanges.length && this.state?.candidates?.includesFile(document.uri.toString())) {
+      this.invalidateCandidates(true);
+    }
     const prefix = `${document.uri.toString()}\0`;
     for (const key of this.semanticTokens.keys()) {
       if (key.startsWith(prefix)) {
@@ -393,6 +398,28 @@ export class CodePreviewProvider
       this.documentChangeTimer = undefined;
       void this.render();
     }, 200);
+  }
+
+  /** Invalidate without re-running any queries or changing the displayed source. */
+  invalidateCandidates(sourceChanged = false): void {
+    const state = this.state;
+    const list = state?.candidates;
+    if (!state || !list) return;
+    this.pickerCancellation?.cancel();
+    if (!sourceChanged && !list.workspaceLoaded) return;
+    if (this.pendingCandidate) {
+      this.shared.locationGeneration++;
+      this.pendingCandidate = undefined;
+    }
+    const current = list.find(state.location);
+    const keep = current?.group === "workspace" && current.symbol;
+    state.candidates = sourceChanged ? undefined : new PreviewCandidates(
+      list.origin, list.definitions, list.declarations, keep ? [keep] : undefined, false,
+    );
+    state.session = state.candidates ? ++this.candidateSession : undefined;
+    this.allPresentations().forEach(view => {
+      if (view.rendered && sameDefinitionLocation(view.rendered.target, state.location)) void view.updateMetadata(state);
+    });
   }
 
   sessionState(): PreviewSessionState | undefined {
@@ -618,7 +645,7 @@ export class CodePreviewProvider
 
   private async browseCandidates(action: "candidatePrevious" | "candidateNext" | "candidateList"): Promise<void> {
     const state = this.state;
-    const list = state?.candidates;
+    let list = state?.candidates;
     if (!state || !list) return;
     const current = this.pendingCandidate ?? list.find(state.location);
     if (!current) return;
@@ -628,7 +655,15 @@ export class CodePreviewProvider
     if (action === "candidateList") {
       const cancellation = this.pickerCancellation = new vscode.CancellationTokenSource();
       try {
-        const choice = await pickCandidate(list, state.location, cancellation.token);
+        const initial = list;
+        const load = initial.workspaceLoaded && initial.declarations ? undefined : async () => {
+          const loaded = await supplementCandidates(this.analysis, initial, cancellation.token);
+          if (cancellation.token.isCancellationRequested || this.state !== state) throw new vscode.CancellationError();
+          if (loaded.find(state.location)) state.candidates = loaded;
+          list = loaded;
+          return loaded;
+        };
+        const choice = await pickCandidate(initial, state.location, cancellation.token, load);
         if (!choice || cancellation.token.isCancellationRequested || this.state !== state) return;
         row = choice.row;
         if (choice.open) {
@@ -636,9 +671,10 @@ export class CodePreviewProvider
             {location: row.location}, VIEWS.PREVIEW, "open");
           return;
         }
-        if (row === list.find(state.location)) return;
+        if (sameDefinitionLocation(row.location, state.location)) return;
       } finally {
         if (this.pickerCancellation === cancellation) this.pickerCancellation = undefined;
+        cancellation.cancel();
         cancellation.dispose();
       }
     } else {
@@ -1281,9 +1317,12 @@ function htmlDocument(
     @container (max-width: 420px) { .symbol-part { display: none; } }
     @container (max-width: 260px) { .preview-kind, .location::before { display: none; } }
     @container (max-width: 320px) {
-      .title:has(.candidates:not([hidden])) { flex: none; min-width: 0; }
-      .title:has(.candidates:not([hidden])) :is(.preview-kind,.location) { display: none; }
+      .title:has(.candidates:not([hidden])) .preview-kind { display: none; }
       .candidates button { padding-inline: 2px; }
+    }
+    @container (max-width: 215px) {
+      .title:has(.candidates:not([hidden])) { flex: none; min-width: 0; }
+      .title:has(.candidates:not([hidden])) .location { display: none; }
     }
     [hidden] { display: none !important; }
     .code {

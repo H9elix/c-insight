@@ -61,7 +61,7 @@ VS Code 已经提供“转到定义”和“查找所有引用”等命令。C I
 | 序号 | 视图 | 可以做什么 |
 | --- | --- | --- |
 | 1 | [上下文（Context）](docs/user/user-guide.zh-CN.md#view-context) | 查看当前符号、签名、定义／声明和已查询的关系数量 |
-| 2 | [代码预览（Code Preview）](docs/user/user-guide.zh-CN.md#view-preview) | 在不移动主编辑器的情况下阅读源码，继续浏览定义，滚动加载上下文并使用预览历史 |
+| 2 | [代码预览（Code Preview）](docs/user/user-guide.zh-CN.md#view-preview) | 不移动编辑器光标就能对照候选定义、声明和工程同名符号，滚动阅读源码并回看预览历史 |
 | 3 | [引用（References）](docs/user/user-guide.zh-CN.md#view-references) | 查看准确使用位置，按类型、文件、函数或证据分组，并搜索、筛选、分页和导出 |
 | 4 | [调用者（Callers）](docs/user/user-guide.zh-CN.md#view-callers) | 逐个查看调用当前符号的位置，向上展开调用链，查询宏自身使用及可选的成员实例分类 |
 | 5 | [被调用者（Callees）](docs/user/user-guide.zh-CN.md#view-callees) | 查看当前函数调用了哪些函数，预览每个调用点并向下展开 |

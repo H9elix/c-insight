@@ -46,6 +46,7 @@ export class PreviewCandidates {
     readonly definitions: readonly LocationResult[],
     readonly declarations?: readonly LocationResult[],
     symbols?: readonly CandidateSymbol[],
+    readonly workspaceLoaded = symbols !== undefined,
   ) {
     for (const location of definitions) this.add("definition", location);
     for (const location of declarations ?? []) this.add("declaration", location);
@@ -56,10 +57,7 @@ export class PreviewCandidates {
         a.location.range.start.character - b.location.range.start.character);
       for (const symbol of matches) this.add("workspace", symbol.location, symbol);
     }
-    this.workspaceLoaded = symbols !== undefined;
   }
-
-  readonly workspaceLoaded: boolean;
 
   private add(group: CandidateGroup, location: LocationResult, symbol?: CandidateSymbol): void {
     const id = key(location);

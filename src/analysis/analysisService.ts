@@ -416,16 +416,16 @@ export class AnalysisService {
     );
   }
 
-  async workspaceSymbols(query: string): Promise<SymbolInformation[]> {
+  async workspaceSymbols(query: string, token?: vscode.CancellationToken): Promise<SymbolInformation[]> {
     if (this.engine === "microsoft") {
-      return this.microsoftRequest(`workspaceSymbols:${query}`, undefined, () =>
+      return this.microsoftRequest(`workspaceSymbols:${query}`, token, () =>
         this.microsoft.workspaceSymbols(query),
       );
     }
     return (
       (await this.request<SymbolInformation[] | null>("workspace/symbol", {
         query,
-      })) ?? []
+      }, token)) ?? []
     );
   }
 

@@ -62,7 +62,7 @@ Run **C Insight: Open View…** to find these views by name or purpose. Each nam
 | No. | View | What you can do |
 | --- | --- | --- |
 | 1 | [Context](docs/user/user-guide.en.md#view-context) | Inspect the current symbol, signature, definition/declaration links and queried relationship counts |
-| 2 | [Code Preview](docs/user/user-guide.en.md#view-preview) | Read source without moving the editor, follow definitions, scroll buffered context and revisit preview history |
+| 2 | [Code Preview](docs/user/user-guide.en.md#view-preview) | Compare candidate definitions, declarations and same-name symbols without moving the editor, scroll through source and revisit preview history |
 | 3 | [References](docs/user/user-guide.en.md#view-references) | Browse exact uses with classification, grouping, search, scope/evidence filters, paging and export |
 | 4 | [Callers](docs/user/user-guide.en.md#view-callers) | Inspect every incoming occurrence, follow caller chains, retain macro-use scope and optionally classify member instances |
 | 5 | [Callees](docs/user/user-guide.en.md#view-callees) | Inspect outgoing calls and their exact source locations, then expand deeper |

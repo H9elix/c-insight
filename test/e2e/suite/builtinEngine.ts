@@ -18,6 +18,7 @@ import { verifyEncoding } from "./builtinEncoding";
 import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
+import { verifyPreviewCandidates } from "./previewCandidates";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -124,6 +125,7 @@ export async function run(): Promise<void> {
   const previewDeadline = Date.now() + 15000;
   while (!preview.view?.webview.html.includes("report") && Date.now() < previewDeadline) await new Promise(resolve => setTimeout(resolve, 50));
   assert(preview.view?.webview.html.includes("report"), "Real Code Preview must render the source");
+  await verifyPreviewCandidates(views, analysis, root);
   const macro = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "macros.c"));
   const macroRoots = await callRepository.prepare(macro.uri, new vscode.Position(1, 9), undefined, { macroCallers: true });
   const macroCalls = await callRepository.incomingResult(macroRoots[0]);

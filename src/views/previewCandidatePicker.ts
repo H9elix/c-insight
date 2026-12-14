@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
+import type { AnalysisService } from "../analysis/analysisService";
 import type { LocationResult } from "../models/types";
 import { symbolKindIconId } from "../symbols/symbolPresentation";
-import { bareSymbolName, candidateGroups, PreviewCandidates, type PreviewCandidate, type PreviewOrigin } from "./previewCandidates";
+import { bareSymbolName, candidateGroups, PreviewCandidates, type CandidateSymbol, type PreviewCandidate, type PreviewOrigin } from "./previewCandidates";
 
 export function previewOrigin(uri: vscode.Uri, position: vscode.Position, fallback?: string): PreviewOrigin {
   const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.toString());
@@ -10,7 +11,34 @@ export function previewOrigin(uri: vscode.Uri, position: vscode.Position, fallba
   return {uri, position, name, version: document?.version};
 }
 
-interface CandidateItem extends vscode.QuickPickItem {
+/** Supplement only the list requested by the user; never publish into Symbol Search. */
+export async function supplementCandidates(
+  analysis: AnalysisService,
+  initial: PreviewCandidates,
+  token: vscode.CancellationToken,
+): Promise<PreviewCandidates> {
+  const {origin} = initial;
+  const [declarations, symbols] = await Promise.allSettled([
+    initial.declarations ?? analysis.declaration(origin.uri, origin.position, token),
+    origin.name ? analysis.workspaceSymbols(origin.name, token) : [],
+  ]);
+  if (token.isCancellationRequested) throw new vscode.CancellationError();
+  const matches: CandidateSymbol[] | undefined = symbols.status === "fulfilled" ? [] : undefined;
+  if (symbols.status === "fulfilled" && matches) {
+    for (const symbol of symbols.value) {
+      if (!symbol.location?.range || bareSymbolName(symbol.name) !== origin.name) continue;
+      const location = analysis.toVsLocation(symbol.location);
+      // Microsoft returns VS Code's zero-based SymbolKind; LSP uses one-based kinds.
+      const kind = symbol.kind + (analysis.analysisEngine === "microsoft" ? 1 : 0);
+      matches.push({name: symbol.name, container: symbol.containerName, kind,
+        location, path: vscode.workspace.asRelativePath(location.uri)});
+    }
+  }
+  return new PreviewCandidates(origin, initial.definitions,
+    declarations.status === "fulfilled" ? declarations.value : undefined, matches);
+}
+
+export interface CandidateItem extends vscode.QuickPickItem {
   row?: PreviewCandidate;
 }
 
@@ -85,11 +113,13 @@ export function pickCandidate(
     publish(initial);
     picker.busy = !!load;
     picker.show();
+    const failed = () => {
+      if (!done) picker.title = vscode.l10n.t("Some candidates could not be loaded. Reopen the list to retry.");
+    };
     if (load) void load().then(list => {
       if (!done) publish(list);
-    }).catch(() => {
-      if (!done) picker.title = vscode.l10n.t("Some candidates could not be loaded. Reopen the list to retry.");
-    }).finally(() => {
+      if (!list.workspaceLoaded || !list.declarations) failed();
+    }).catch(failed).finally(() => {
       if (!done) picker.busy = false;
     });
   });
