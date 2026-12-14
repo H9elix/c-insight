@@ -59,6 +59,8 @@ import {
 } from "../utils/hierarchyExport";
 import { shouldUpdatePinnedView } from "../utils/viewPin";
 import { CodePreviewProvider, PreviewMode } from "./codePreviewProvider";
+import { PreviewCandidates, type PreviewOrigin } from "./previewCandidates";
+import { previewOrigin } from "./previewCandidatePicker";
 import { ReferenceExplorer } from "./referenceExplorer";
 import { SourceLineCache } from "./sourceLineCache";
 import { MutableTreeProvider, TreeNode, viewStatusNode } from "./treeNode";
@@ -119,6 +121,7 @@ export class ViewRegistry implements vscode.Disposable {
     };
   }
   private currentSymbolName?: string;
+  private currentPreviewOrigin?: PreviewOrigin;
   private currentPreferredLocation?: PreferredFunctionLocation<LocationResult>;
   private reliability: AnalysisReliability = {
     level: "reliable",
@@ -335,6 +338,10 @@ export class ViewRegistry implements vscode.Disposable {
       primary,
     );
     this.currentPreferredLocation = preferredLocation;
+    const origin = previewOrigin(context.uri, context.position, context.name ?? primary?.raw.name);
+    this.currentPreviewOrigin = origin;
+    const candidates = new PreviewCandidates(origin, context.definitions, context.declarations);
+    const previewTitle = this.currentSymbolName ?? (origin.name || "Symbol");
     const hover = context.hover?.replace(/```[\w+-]*|```/g, "").trim();
     const roots: TreeNode[] = [
       {
@@ -372,6 +379,8 @@ export class ViewRegistry implements vscode.Disposable {
           index === 0 ? "Definition" : `Definition ${index + 1}`,
           "definition",
         ),
+        previewTitle,
+        previewCandidates: candidates,
         description: `${vscode.workspace.asRelativePath(location.uri)}:${location.range.start.line + 1}`,
       });
     });
@@ -391,6 +400,8 @@ export class ViewRegistry implements vscode.Disposable {
             index === 0 ? "Declaration" : `Declaration ${index + 1}`,
             "declaration",
           ),
+          previewTitle,
+          previewCandidates: candidates,
           description: `${vscode.workspace.asRelativePath(location.uri)}:${location.range.start.line + 1}`,
         });
       });
@@ -446,8 +457,9 @@ export class ViewRegistry implements vscode.Disposable {
       void this.preview.showContextLocation(
         preferredLocation.location,
         preferredLocation.kind === "definition" ? "definition" : "declaration",
-        context.qualifiedName ?? context.name ?? "Symbol",
+        previewTitle,
         context.generation,
+        candidates,
       );
     } else if (this.preview.visible) {
       this.preview.clearContext(context.generation);
@@ -589,8 +601,9 @@ export class ViewRegistry implements vscode.Disposable {
       await this.preview.showContextLocation(
         preferred.location,
         preferred.kind === "definition" ? "definition" : "declaration",
-        this.currentSymbolName ?? "Symbol",
+        this.currentSymbolName ?? (this.currentPreviewOrigin?.name || "Symbol"),
         contextGeneration,
+        this.currentPreviewOrigin && new PreviewCandidates(this.currentPreviewOrigin, definitions, declarations),
       );
     }
     const signature = functionLocationSignature(preferred);

@@ -5,6 +5,7 @@ export interface PreviewHeader {
   fileName: string;
   line: string;
   tooltip: string;
+  candidates?: { index: number; count: number; session: number };
 }
 
 export function previewHeader(kind: string, title: string, relativePath = "", fullPath = "", targetLine?: number): PreviewHeader {

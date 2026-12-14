@@ -177,6 +177,7 @@ AnalysisService（调度、计时、统一结果）
 | `sourceLineCache.ts` | 引用和预览所需源码行的有界缓存。 |
 | `previewRange.ts` | 向上/向下加载、范围裁剪和恢复的纯算法。 |
 | `previewCandidates.ts` | 预览来源、候选定义／声明／工程同名符号的分组、位置去重、精确名称匹配和组内循环。 |
+| `previewCandidatePicker.ts` | 从已打开文档识别原始标识符，构建原生快速选择列表，区分预览、在编辑器中打开与取消。 |
 | `previewHeader.ts` | 单行预览头部的纯展示模型，统一初次渲染与元数据更新，处理重复标题、文件名、目标行号和完整路径提示。 |
 | `previewHeaderClient.ts` | 单行头部的安全 DOM 更新、加载／失败状态与无障碍播报、窄栏工具按钮的局部聚焦滚动。 |
 | `previewHistory.ts` | 代码预览前进/后退和有界记录。 |

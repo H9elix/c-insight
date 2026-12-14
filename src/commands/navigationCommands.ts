@@ -75,7 +75,7 @@ export function registerNavigationCommands(
       source = "history";
     }
     if (activation === "preview") {
-      await preview.showLocation(location, mode, title, source);
+      await preview.showLocation(location, mode, title, source, node.previewCandidates);
       return;
     }
     preview.preserveForEditorOpen();

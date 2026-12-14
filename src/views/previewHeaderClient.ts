@@ -9,6 +9,14 @@ export const PREVIEW_HEADER_CLIENT = String.raw`
       }
       document.querySelector('.symbol-part').hidden = !header.symbol;
       document.querySelector('.location').hidden = !header.fileName;
+      const candidates = document.querySelector('.candidates');
+      if (candidates) {
+        const value = header.candidates;
+        candidates.hidden = !value;
+        candidates.dataset.session = value ? String(value.session) : '';
+        candidates.querySelector('.candidate-list').textContent = value ? (value.index + 1) + '/' + value.count + ' ▾' : '';
+        for (const button of candidates.querySelectorAll('.candidate-step')) button.hidden = !value || value.count < 2;
+      }
       if (title && typeof header.tooltip === 'string') {
         title.title = header.tooltip;
         title.setAttribute('aria-label', header.tooltip);

@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import { NavigationHistoryExplorer } from "../../../src/history/navigationHistoryExplorer";
 import { CodePreviewProvider } from "../../../src/views/codePreviewProvider";
+import { PreviewCandidates } from "../../../src/views/previewCandidates";
 import { embeddedDocument, renderCombinedWebview } from "../../../src/combined/combinedWebview";
 
 interface Inspection {
@@ -11,6 +12,7 @@ interface Inspection {
   errorLabel: string; labelVisible: boolean; announcement: string; footer: boolean; marker?: string;
   top: number; left: number; firstLine: number; lastLine: number; sourceColor: string; kindColor: string;
   buttonVisible: boolean; controlsLeft: number; targetVisible: boolean; targetTop: number; lineHeight: number;
+  count: string; steps: number; candidatesVisible: boolean;
 }
 
 const PROBE = String.raw`
@@ -26,7 +28,10 @@ window.addEventListener('message',event=>{
   if(message.action==='focusLast')document.querySelector('.controls button:last-child').focus();
   const bounds=header.getBoundingClientRect(),box=code.getBoundingClientRect(),controls=document.querySelector('.controls'),controlBox=controls.getBoundingClientRect();
   const lastButton=controls.lastElementChild.getBoundingClientRect(),target=code.querySelector('.line.target')?.getBoundingClientRect();
+  const candidates=document.querySelector('.candidates'),groupBox=candidates.getBoundingClientRect();
   headerTestApi.postMessage({type:'headerInspection',request:message.request,result:{
+    count:candidates.querySelector('.candidate-list').textContent,steps:candidates.querySelectorAll('.candidate-step:not([hidden])').length,
+    candidatesVisible:!candidates.hidden&&groupBox.width>0&&groupBox.right<=candidates.parentElement.getBoundingClientRect().right+1,
     headerHeight:bounds.height,codeTop:box.top,codeBottom:box.bottom,height:document.documentElement.clientHeight,width:document.body.clientWidth,
     overflow:document.body.scrollWidth-document.body.clientWidth,symbol:document.querySelector('.preview-symbol').textContent,
     file:document.querySelector('.preview-file').textContent,line:document.querySelector('.preview-line').textContent,
@@ -94,7 +99,10 @@ export async function verifyPreviewHeader(): Promise<void> {
     provider.resolveWebviewView(view as unknown as vscode.WebviewView);
     const source = await vscode.workspace.openTextDocument({language: "cpp", content: Array.from({length: 500}, (_, i) => `int value_${i} = ${i}; // ${"wide source ".repeat(25)}`).join("\n")});
     const location = {uri: source.uri, range: new vscode.Range(180, 4, 180, 13)};
-    await provider.showLocation(location, "definition", 'header_symbol <unsafe> "value"');
+    const other = {uri: source.uri, range: new vscode.Range(189, 4, 189, 13)};
+    const origin = {uri: source.uri, position: location.range.start, name: "value_180"};
+    await provider.showLocation(location, "definition", 'header_symbol <unsafe> "value"', "selection",
+      new PreviewCandidates(origin, [other, location], []));
     const initialWrites = writes;
     assert(html.includes("&lt;unsafe&gt;")); assert(!html.includes("<unsafe>"));
     const nonce = "preview-header-test", scriptNonce = html.match(/<script nonce="([^"]+)"/)![1];
@@ -111,6 +119,10 @@ export async function verifyPreviewHeader(): Promise<void> {
     for (const name of ["native", "combined"] as const) {
       const value = await inspect(name); baseline.set(name, value);
       assert.equal(value.line, ":181"); assert.equal(value.symbol, 'header_symbol <unsafe> "value"');
+      assert.equal(value.count, "2/2 ▾"); assert.equal(value.steps, 2);
+      const narrow = await inspect(name, {width: 160, action: "focusLast"});
+      assert(narrow.candidatesVisible && narrow.buttonVisible, `Candidates and toolbar must fit in narrow ${name}`);
+      await inspect(name, {width: 0});
       assert.equal(value.footer, false); assert(value.status.includes("500"));
       assert(value.codeTop <= value.headerHeight + 1); assert(Math.abs(value.codeBottom - value.height) < 1, "No footer/padding should occupy code height");
       assert(value.targetVisible, "Initial target must remain visible after the header merge");
@@ -119,11 +131,17 @@ export async function verifyPreviewHeader(): Promise<void> {
     }
     const seeded = new Map<string, Inspection>();
     for (const name of ["native", "combined"] as const) seeded.set(name, await inspect(name));
+    await provider.showLocation(location, "definition", "value_180", "selection", new PreviewCandidates(origin, [location], []));
+    for (const name of ["native", "combined"] as const) {
+      await wait(async () => (await inspect(name)).count === "1/1 ▾", "Single candidate list is missing");
+      assert.equal((await inspect(name)).steps, 0);
+    }
     await provider.showLocation(location, "reference", "updated <symbol>");
     assert.equal(writes, initialWrites, "Metadata updates must not rebuild the source HTML");
     for (const name of ["native", "combined"] as const) {
       await wait(async () => (await inspect(name)).symbol === "updated <symbol>", "Metadata did not reach the compact header");
       const value = await inspect(name), before = seeded.get(name)!;
+      assert(!value.candidatesVisible, "A reference preview must not retain definition controls");
       assert.equal(value.top, before.top); assert.equal(value.left, before.left); assert.equal(value.marker, "retained");
       assert.equal(value.codeTop, baseline.get(name)!.codeTop);
     }

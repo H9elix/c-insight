@@ -4,6 +4,7 @@ import type { NavigationMode } from "../history/navigationHistoryModel";
 import type { NavigationSource } from "../history/navigationHistoryModel";
 import type { TypeHierarchyEvidence } from "../utils/typeHierarchy";
 import type { MemberCallerOccurrenceScope } from "../callHierarchy/memberCallerScopeModel";
+import type { PreviewCandidates } from "./previewCandidates";
 import {
   ViewStatusKind,
   viewStatusPresentation,
@@ -22,6 +23,7 @@ export interface TreeNode {
   location?: LocationResult;
   previewMode?: NavigationMode;
   previewTitle?: string;
+  previewCandidates?: PreviewCandidates;
   navigationSource?: NavigationSource;
   historyEntryId?: number;
   contextValue?: string;
