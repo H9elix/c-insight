@@ -147,7 +147,6 @@ export class AnalysisService {
   }
 
   get sourceIndexStatus() { return this.backend?.status; }
-  get onDidChangeSourceIndexProgress() { return this.backend?.onDidChangeProgress; }
   invalidateSourceIndex(): void { this.backend?.invalidate?.(); }
   async refreshSourceIndex(): Promise<void> { await this.backend?.refresh?.(); }
   async rebuildSourceIndex(): Promise<void> {

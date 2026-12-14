@@ -33,8 +33,8 @@ export class ReliabilityStatusBar implements vscode.Disposable {
       const lines = timingLines(source.timings);
       const current = source.progress;
       if (current && showIndexActivity(current)) {
-        const { title, details } = progressPresentation(current, Boolean(source.available));
-        presentation.text = `$(sync~spin) C Insight: ${title}`;
+        const { status, title, details } = progressPresentation(current, Boolean(source.available));
+        presentation.text = `$(sync~spin) C Insight: ${status}`;
         presentation.severity = "warning";
         lines.unshift(title, ...details);
       }

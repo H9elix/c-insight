@@ -53,7 +53,8 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     assert.doesNotMatch(status.text, /sync~spin/, "Short saves should stay quiet");
     const deadline = Date.now() + 3500;
     while (!status.text.includes("sync~spin") && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
-    assert.match(status.text, /Scanning files · 0:0[1-3]/);
+    assert.equal(status.text, "$(sync~spin) C Insight: Scanning files");
+    assert.match((status.tooltip as vscode.MarkdownString).value, /Scanning files · 0:0[1-3]/);
     assert.match((status.tooltip as vscode.MarkdownString).value, /previous index/);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
     assert(views.status.getRoots().some(node => node.children?.some(child => child.label === "Index progress")));

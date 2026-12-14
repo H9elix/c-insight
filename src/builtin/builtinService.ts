@@ -11,7 +11,6 @@ import { queryHeapLimitMiB } from "./resourceLimits";
 
 export interface AnalysisBackend {
   readonly status?: BuiltinIndexStats;
-  readonly onDidChangeProgress?: vscode.Event<BuiltinIndexStats>;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
   invalidate?(): void;
   refresh?(): Promise<void>;

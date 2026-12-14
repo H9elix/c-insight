@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
-import { progressPresentation } from "../diagnostics/builtinProgressPresentation";
 import { COMMANDS } from "../ids";
 import type { RegisterCommand } from "./commandRegistrar";
 
@@ -33,22 +32,8 @@ export function registerBuiltinIndexCommands(register: RegisterCommand, analysis
     }
     rebuilding ||= rebuild;
     try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: false,
-        title: rebuild ? vscode.l10n.t("Rebuilding the Built-in Index…") : vscode.l10n.t("Updating the Built-in Index…") },
-      async progress => {
-        const subscription = analysis.onDidChangeSourceIndexProgress?.(status => {
-          const current = status.progress;
-          if (!current || current.operation === "incremental") return;
-          // A rebuild may be queued behind an unrelated check.
-          if (current.phase !== "loading" && rebuild !== (current.operation === "rebuild")) return;
-          const { title, details } = progressPresentation(current, Boolean(status.available));
-          progress.report({ message: current.files ? `${title} · ${details[0]}` : title });
-        });
-        try {
-          if (rebuild) await analysis.rebuildSourceIndex();
-          else await analysis.refreshSourceIndex();
-        } finally { subscription?.dispose(); }
-      });
+      if (rebuild) await analysis.rebuildSourceIndex();
+      else await analysis.refreshSourceIndex();
       const stats = analysis.sourceIndexStatus;
       const messages = [vscode.l10n.t("Built-in Index is queryable: {files} files, {parsed} parsed, {reused} reused. Current results were retained.", {
         files: stats?.files ?? 0, parsed: stats?.parsed ?? 0, reused: stats?.reused ?? 0,

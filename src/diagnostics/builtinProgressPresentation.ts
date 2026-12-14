@@ -38,7 +38,9 @@ function phaseLabel(progress: BuiltinProgress): string {
 export function progressPresentation(progress: BuiltinProgress, available: boolean) {
   const percentage = filePercentage(progress);
   const time = indexDuration(progress.elapsedMs, true);
-  const title = `${phaseLabel(progress)}${percentage === undefined ? "" : ` ${percentage}%`} · ${time}`;
+  const phase = phaseLabel(progress);
+  const status = percentage === undefined ? phase : `${percentage}%`;
+  const title = `${phase}${percentage === undefined ? "" : ` ${status}`} · ${time}`;
   const files = progress.files;
   const details: string[] = [];
   if (files) {
@@ -51,5 +53,5 @@ export function progressPresentation(progress: BuiltinProgress, available: boole
   details.push(available
     ? vscode.l10n.t("Queries can use the previous index. Results may be out of date.")
     : vscode.l10n.t("Waiting for a queryable index."));
-  return { title, details };
+  return { status, title, details };
 }

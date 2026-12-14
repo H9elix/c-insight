@@ -471,8 +471,6 @@
   "Rebuild Index": "Rebuild Index",
   "Reparse all included C/C++ files and rebuild the Built-in Index?": "Reparse all included C/C++ files and rebuild the Built-in Index?",
   "This may take time. Source files are not modified, and the previous index remains available until the new index is committed.": "This may take time. Source files are not modified, and the previous index remains available until the new index is committed.",
-  "Rebuilding the Built-in Index…": "Rebuilding the Built-in Index…",
-  "Updating the Built-in Index…": "Updating the Built-in Index…",
   "Built-in Index is queryable: {files} files, {parsed} parsed, {reused} reused. Current results were retained.": "Built-in Index is queryable: {files} files, {parsed} parsed, {reused} reused. Current results were retained.",
   "{count} files were skipped; see Project Diagnostics.": "{count} files were skipped; see Project Diagnostics.",
   "The index is available in memory; see Project Diagnostics for cache storage details.": "The index is available in memory; see Project Diagnostics for cache storage details.",

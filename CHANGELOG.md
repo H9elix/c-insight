@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Show Built-in Index phases, file progress and elapsed time in the status bar, Project Diagnostics and manual maintenance notifications. Hover during indexing for file counts and query availability, or afterward for the last successful build time and subsequent update times.
+- Show Built-in Index file progress in the status bar without a persistent notification. Hover for the phase, elapsed time, file counts and query availability, or check the last successful build and update times afterward. Project Diagnostics also shows these details.
 
 ## 0.25.2
 
