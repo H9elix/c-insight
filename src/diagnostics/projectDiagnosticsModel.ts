@@ -235,6 +235,15 @@ export function renderProjectDiagnosticsText(
   if (report.sourceIndex) lines.push(`Source index: ${report.sourceIndex.files} files, ${report.sourceIndex.symbols} symbols, ${report.sourceIndex.occurrences} occurrences; parsed ${report.sourceIndex.parsed}, reused ${report.sourceIndex.reused}, skipped ${report.sourceIndex.skipped}; ${report.sourceIndex.parseErrorFiles} files with syntax recovery.`);
   if (report.sourceIndex?.cacheMode) lines.push(`Source index storage: ${report.sourceIndex.cacheMode}${report.sourceIndex.cacheFile ? ` (${report.sourceIndex.cacheFile})` : ""}`);
   if (report.sourceIndex?.updateMode) lines.push(`Source index update: ${report.sourceIndex.updateMode}; checked ${report.sourceIndex.checked ?? 0}; persistence ${report.sourceIndex.persistence ?? "idle"}`);
+  const { progress, timings } = report.sourceIndex ?? {};
+  if (progress) {
+    const files = progress.files;
+    lines.push(`Source index progress: ${progress.operation} / ${progress.phase}; ${progress.elapsedMs} ms` +
+      (files ? `; processed ${files.completed}/${files.total ?? "?"}; parsed ${files.parsed}, reused ${files.reused}, skipped ${files.skipped}` : ""));
+  }
+  if (timings?.build) lines.push(`Last index ${timings.build.operation}: ${timings.build.elapsedMs} ms`);
+  if (timings?.checkMs !== undefined) lines.push(`Last full index check: ${timings.checkMs} ms`);
+  if (timings?.incrementalMs !== undefined) lines.push(`Last incremental update: ${timings.incrementalMs} ms`);
   if (report.sourceIndex?.generation !== undefined) lines.push(`Source index generation: ${report.sourceIndex.generation}; available ${Boolean(report.sourceIndex.available)}; updating ${Boolean(report.sourceIndex.updating)}; pending ${Boolean(report.sourceIndex.pendingChanges)}`);
   if (report.sourceIndex?.updateError) lines.push(`Source index update error: ${report.sourceIndex.updateError}`);
   if (report.sourceIndex?.encodings) lines.push(`Source encodings: ${Object.entries(report.sourceIndex.encodings).map(([encoding, count]) => `${encoding}=${count}`).join(", ")}; guessed ${report.sourceIndex.guessedFiles ?? 0}; configured fallback ${report.sourceIndex.encodingFallbacks ?? 0}`);

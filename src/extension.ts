@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
 import { AnalysisService } from "./analysis/analysisService";
 import { BuiltinService } from "./builtin/builtinService";
+import { showIndexActivity } from "./builtin/indexProgress";
 import { configuredAnalysisEngine, showInvalidAnalysisEngine, type AnalysisEngine } from "./analysis/analysisEngine";
 import {
   microsoftProviderStatus,
@@ -294,6 +295,7 @@ export async function activate(
   reliabilityStatusBar.update(
     projectDiagnostics.currentReliability,
     manager.currentIndexProgress,
+    builtin?.status,
   );
   const compilationDatabaseWatcher = vscode.workspace.createFileSystemWatcher(
     "**/compile_commands.json",
@@ -481,7 +483,7 @@ export async function activate(
   );
   viewDiscovery.ready();
   if (context.extensionMode === vscode.ExtensionMode.Test) {
-    context.subscriptions.push(vscode.commands.registerCommand("cInsight.test.builtinRuntime", () => ({ analysis, builtin, manager, views, callRepository })));
+    context.subscriptions.push(vscode.commands.registerCommand("cInsight.test.builtinRuntime", () => ({ analysis, builtin, manager, views, callRepository, reliabilityStatusBar })));
     context.subscriptions.push(
       vscode.commands.registerCommand("cInsight.test.textSearchState", () => textSearch.stateForTest()),
       vscode.commands.registerCommand("cInsight.test.textSearchMessage", (message: unknown) => textSearch.receive(message)),
@@ -801,6 +803,7 @@ export async function activate(
       reliabilityStatusBar.update(
         reliability,
         manager!.currentIndexProgress,
+        builtin?.status,
       );
     }),
     compilationDatabaseWatcher.onDidChange((uri) =>
@@ -953,7 +956,16 @@ export async function activate(
     }),
   );
 
+  let lastProgressRefresh = 0;
   if (builtin) context.subscriptions.push(
+    builtin.onDidChangeProgress(status => {
+      if (status.progress && !showIndexActivity(status.progress)) return;
+      reliabilityStatusBar.update(projectDiagnostics.currentReliability, manager!.currentIndexProgress, status);
+      if (views.isViewVisible(VIEWS.STATUS) && (!status.progress || performance.now() - lastProgressRefresh >= 1000)) {
+        lastProgressRefresh = performance.now();
+        void projectDiagnostics.refresh();
+      }
+    }),
     builtin.onDidCommit(() => views.markCallHierarchyDirty()),
     builtin.onDidChange(() => scheduleProjectDiagnosticsRefresh(150)),
     builtin.onDidInvalidate(() => {

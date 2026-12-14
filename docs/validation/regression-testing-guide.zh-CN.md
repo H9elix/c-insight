@@ -46,6 +46,8 @@
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038 | `builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
+| 内置索引进度与耗时 | 059 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel` 覆盖进度分母、节流、失败、耗时和报告；内置宿主检查状态栏、短更新静默、重建与重绘隔离。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
+
 | 内置索引保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、暖缓存先查询、受控暂停构建时查询旧代次、批次统一提交、失败重试、范围隔离及覆盖层；`builtinSnapshotCache` 检查废弃代次不提交。`builtinProvenance` 和内置宿主 `builtinNonblocking` 检查来源、旧位置拒绝、提交零额外查询/重绘与失败锁存；原增删改名、预算、特殊文件名和显式完整刷新继续覆盖。性能入口为 `benchmark:builtin:update`，实际工程 UI 与峰值内存另测 |
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
@@ -176,6 +178,8 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 35. 工程文件持久标签（CI-REG-024）：默认 `cInsight.projectFiles.persistentOpen=true`，双击、搜索框或列表 Enter、右键打开使用普通标签；图片等资源同样生效。关闭后用新文件验证预览替换，已是普通标签的文件不要求降级；预览是否启用仍受 VS Code 原生设置影响。按目标文件的工作区根读取，切换立即影响下一次打开，不重扫、不改变全局设置或其他视图。核对重复打开、已打开预览页的提升、原生后退/前进、预览保留及锁定/成功清空；持久标签不表示文件已保存或跨重启强制恢复。
 
 36. 栏目启动加载（CI-REG-062）：同一布局和文件分别计时窗口可交互、栏目界面与首批结果，不把某个引擎的后台索引完成当作整窗启动完成。对照 `cInsight.session.restore=false`，保持源码／缓存／其他设置不变，并恢复原设置；总开关不删除已有快照。独立和组合、冷暖索引、保存的深层调用树及非空符号搜索分别测量。优化后先验证栏目能显示，再核对恢复结果、取消、隐藏窗口与用户新操作不会被迟到恢复覆盖；当前现场耗时和优化均待确认。
+
+37. 内置索引进度与耗时（关联 CI-REG-059）：分别用无缓存和有缓存的工程触发查询，检查加载、扫描、文件进度、整理及耗时。短增量更新不闪烁；长更新、强制重建可看到旧索引可用提示。结束后悬停检查建索引耗时，等待快照写盘并再次保存，确认增量耗时另列；任务失败不覆盖成功时间，切换根目录后不沿用旧值。
 
 ## 7. 新问题登记模板与维护流程
 

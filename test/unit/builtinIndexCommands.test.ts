@@ -5,16 +5,23 @@ import { runInNewContext } from "node:vm";
 import * as ts from "typescript";
 import * as ids from "../../src/ids";
 import { emptyBuiltinStats } from "../../src/builtin/model";
+import * as indexProgress from "../../src/builtin/indexProgress";
 import { matchesPaneCondition } from "../../src/combined/combinedModel";
 
 const compiled = ts.transpileModule(readFileSync("src/commands/builtinIndexCommands.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
+const presentation = ts.transpileModule(readFileSync("src/diagnostics/builtinProgressPresentation.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
 function fixture() {
+  const reports: string[] = [];
+  const listeners = new Set<(event: unknown) => void>();
   const commands = new Map<string, () => Promise<boolean>>(), calls: string[] = [], messages: Array<{ kind: string; text: string }> = [], progress: any[] = [];
   const state = { engine: "builtin", folders: [{}] as unknown[], confirm: undefined as string | undefined };
   let operation = async () => {}, answerError = async () => undefined as string | undefined;
   const analysis = { get analysisEngine() { return state.engine; }, sourceIndexStatus: { ...emptyBuiltinStats(), state: "ready", files: 3, cacheMode: "project", persistence: "pending" } as any,
+    onDidChangeSourceIndexProgress: (fn: (event: unknown) => void) => { listeners.add(fn); return { dispose: () => listeners.delete(fn) }; },
     refreshSourceIndex: async () => { calls.push("update"); await operation(); }, rebuildSourceIndex: async () => { calls.push("rebuild"); await operation(); } };
   const vscode = { l10n: { t: (s: string, args: Record<string, unknown> = {}) => s.replace(/\{([^}]+)\}/g, (_m, key: string) => String(args[key])) },
     workspace: { get workspaceFolders() { return state.folders; } }, ProgressLocation: { Notification: 15 },
@@ -23,18 +30,35 @@ function fixture() {
       showInformationMessage: async (text: string) => { messages.push({ kind: "info", text }); },
       showWarningMessage: async (text: string, options?: { modal?: boolean }) => { messages.push({ kind: options?.modal ? "confirm" : "warning", text }); return options?.modal ? state.confirm : undefined; },
       showErrorMessage: (text: string) => { messages.push({ kind: "error", text }); return answerError(); },
-      withProgress: async (options: unknown, task: () => Promise<void>) => { progress.push(options); await task(); },
+      withProgress: async (options: unknown, task: (progress: unknown) => Promise<void>) => {
+        progress.push(options); await task({ report: ({ message }: { message: string }) => reports.push(message) });
+      },
     } };
   const module = { exports: {} as any };
+  const ui = {};
+  runInNewContext(presentation, { exports: ui, require: (id: string) => id === "vscode" ? vscode : indexProgress });
   runInNewContext(compiled, { module, exports: module.exports, require: (id: string) => {
+    if (id === "../diagnostics/builtinProgressPresentation") return ui;
     if (id === "vscode") return vscode; if (id === "../ids") return ids; throw new Error(id);
   } });
   module.exports.registerBuiltinIndexCommands((id: string, fn: () => Promise<boolean>) => commands.set(id, fn), analysis);
-  return { state, analysis, calls, messages, progress, update: commands.get(ids.COMMANDS.BUILTIN_UPDATE_INDEX)!, rebuild: commands.get(ids.COMMANDS.BUILTIN_REBUILD_INDEX)!,
+  return { state, analysis, calls, messages, progress, reports, listeners, update: commands.get(ids.COMMANDS.BUILTIN_UPDATE_INDEX)!, rebuild: commands.get(ids.COMMANDS.BUILTIN_REBUILD_INDEX)!,
     runWith: (fn: typeof operation) => { operation = fn; }, errorWith: (fn: typeof answerError) => { answerError = fn; } };
 }
 
 describe("source-index maintenance command handlers", () => {
+  it("reports only the requested pass with elapsed time and disposes the listener", async () => {
+    const f = fixture(); f.state.confirm = "Rebuild Index";
+    f.runWith(async () => {
+      for (const operation of ["check", "rebuild", "incremental"]) for (const emit of f.listeners) {
+        emit({ progress: { operation, phase: "files", elapsedMs: 128200,
+          files: { completed: 3, total: 8, parsed: 3, reused: 0, skipped: 0 } } });
+      }
+    });
+    assert(await f.rebuild());
+    assert.deepEqual(f.reports, ["Rebuilding index 37% · 2:08 · Files processed: 3 / 8"]);
+    assert.equal(f.listeners.size, 0);
+  });
   it("updates the index only, finishes before persistence, and does not query or refresh results", async () => {
     const f = fixture(); assert.equal(await f.update(), true);
     assert.deepEqual(f.calls, ["update"]); assert.equal(f.progress[0].cancellable, false);
@@ -63,6 +87,7 @@ describe("source-index maintenance command handlers", () => {
     f.runWith(async () => { throw new Error("worker unavailable"); }); f.analysis.sourceIndexStatus.state = "failed";
     f.errorWith(() => new Promise<string>(r => { dismiss = r; }));
     assert.equal(await f.update(), false); assert.equal(f.calls.length, 1);
+    assert.equal(f.listeners.size, 0);
     dismiss("Reload Window"); await Promise.resolve(); assert(f.calls.includes("workbench.action.reloadWindow"));
   });
   it("contributes engine-specific entry points and keeps the legacy restart ID hidden", () => {

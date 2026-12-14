@@ -114,6 +114,8 @@ Download the VSIX matching your extension host's OS and architecture, together w
 
 Built-in Index queries can use the last committed index during background updates. Update the index or force a complete reparse and rebuild while retaining the current browsing results. New data is used on the next deliberate query; C Insight Refresh waits for fresh data and re-queries the current results.
 
+The C Insight status bar shows indexing progress and elapsed time. Hover for file counts during a build or to check the last successful build time afterward.
+
 Changing `cInsight.engine` requires **Developer: Reload Window**. C Insight reports conflicting active semantic providers before changing workspace-scoped settings.
 
 ### 3. Provide real project configuration

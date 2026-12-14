@@ -11,6 +11,7 @@ import { SnapshotScheduler } from "./snapshotScheduler";
 import type { BuiltinCacheLocation } from "./cachePolicy";
 import { tagSourceResult } from "./sourceProvenance";
 import { assertRebuildHeadroom } from "./resourceLimits";
+import { FileProgressReporter, type FileOutcome } from "./indexProgress";
 
 interface DiskEntry extends SourceMetadata { model: IndexedFile }
 interface WorkerMessage { id: number; method: string; params: any }
@@ -117,9 +118,9 @@ async function synchronize(params: any): Promise<unknown> {
   else for (const uri of params.deleted ?? []) { change(uri, undefined); nextSkipped.delete(uri); }
   if (rebuild) { builder?.dispose(); builder = undefined; }
   builder ??= new SourceBuilder(__filename, assets, maximumBytes);
-  const prepare = async (file: SourceFile, notified: boolean) => {
+  const prepare = async (file: SourceFile, notified: boolean): Promise<FileOutcome> => {
     checkMemory();
-    current(); stats.checked = (stats.checked ?? 0) + 1;
+    current();
     const previous = disk.get(file.uri);
     const metadata = !rebuild && previous ? { mtime: previous.mtime, ctime: previous.ctime, size: previous.size, modelBytes: previous.modelBytes, encodingPolicy: previous.encodingPolicy,
       encoding: previous.encoding, origin: previous.origin, fallback: previous.fallback, hash: previous.model.hash } : undefined;
@@ -128,26 +129,34 @@ async function synchronize(params: any): Promise<unknown> {
     if (result.kind === "skip") {
       nextSkipped.set(file.uri, result.reason); change(file.uri, undefined);
       if (result.warning && nextSkipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${result.warning}` });
-      return;
+      return "skipped";
     }
     checkMemory();
     const entry = result.kind === "reuse" ? previous! : { ...result.metadata, model: result.model ? unpackFile(result.model) : previous!.model };
     const allocated = full ? fullEntries.get(file.uri) : changes.has(file.uri) ? changes.get(file.uri) : previous;
     if (bytes - (allocated?.modelBytes ?? 0) + entry.modelBytes > maximumBytes) {
-      nextSkipped.set(file.uri, "budget"); change(file.uri, undefined); return;
+      nextSkipped.set(file.uri, "budget"); change(file.uri, undefined); return "skipped";
     }
     nextSkipped.delete(file.uri); change(file.uri, entry);
-    if (entry.model !== previous?.model) stats.parsed++;
+    return entry.model === previous?.model ? "reused" : "parsed";
   };
   const files: SourceFile[] = params.files;
-  for (let i = 0; i < files.length; i++) {
-    await prepare(files[i], !full);
-    if (i % 32 === 0) publishPersistence();
-  }
+  const progress = new FileProgressReporter(files.length, files =>
+    parentPort?.postMessage({ progressId: params.progressId, files }));
+  const record = (outcome: FileOutcome) => {
+    stats.checked = (stats.checked ?? 0) + 1;
+    if (outcome === "parsed") stats.parsed++;
+    progress.complete(outcome);
+  };
+  for (const file of files) record(await prepare(file, !full));
   if (!full && bytes < diskBytes) {
     const checked = new Set(files.map(file => file.uri)), deleted = new Set<string>(params.deleted ?? []);
-    for (const [uri, reason] of nextSkipped) if (reason === "budget" && !checked.has(uri) && !deleted.has(uri) && candidates.has(uri)) await prepare(candidates.get(uri)!, false);
+    for (const [uri, reason] of nextSkipped) if (reason === "budget" && !checked.has(uri) && !deleted.has(uri) && candidates.has(uri)) {
+      progress.phase("retrying");
+      record(await prepare(candidates.get(uri)!, false));
+    }
   }
+  progress.phase("organizing");
   // Large reconciliations build new posting tables cooperatively, sharing immutable models.
   // Small changes never enumerate/rebuild the full index.
   let draft: BuiltinIndex | undefined;

@@ -21,6 +21,7 @@ import {
   readConfiguration,
 } from "../configuration/configuration";
 import { TreeNode } from "../views/treeNode";
+import { progressPresentation, timingLines } from "./builtinProgressPresentation";
 import {
   CompilationDatabaseEntry,
   DiagnosticsReportRedaction,
@@ -149,6 +150,14 @@ export class ProjectDiagnostics implements vscode.Disposable {
   }> {
     const installation = this.manager.clangdInstallation;
     const sourceIndex = this.analysis.sourceIndexStatus;
+    const builtinProgress = sourceIndex?.progress && progressPresentation(sourceIndex.progress, Boolean(sourceIndex.available));
+    const counts = sourceIndex?.progress ? sourceIndex.progress.files : sourceIndex;
+    const checked = sourceIndex?.progress ? sourceIndex.progress.files?.completed : sourceIndex?.checked;
+    const backgroundState = sourceIndex?.updateError
+      ? (sourceIndex.available ? "Failed; previous index retained" : "Failed")
+      : sourceIndex?.progress || sourceIndex?.updating
+        ? (sourceIndex.available ? "Updating; previous index available" : "Indexing")
+        : sourceIndex?.pendingChanges ? "Pending" : "Idle";
     const state = this.engine === "builtin" ? sourceIndex?.state ?? "idle" : this.manager.currentState;
     const config = readConfiguration();
     const engineLabel = this.engine === "builtin" ? vscode.l10n.t("Built-in Index") : analysisEngineDisplayName(this.engine);
@@ -197,7 +206,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       sourceIndexCacheWarning: sourceIndex?.cacheWarning,
       sourceIndexUpdating: Boolean(sourceIndex?.available && sourceIndex?.updating && !sourceIndex?.updateError),
       sourceIndexUpdateError: Boolean(sourceIndex?.updateError),
-      indexPercentage: this.manager.currentIndexProgress.percentage,
+      indexPercentage: this.engine === "clangd" ? this.manager.currentIndexProgress.percentage : undefined,
       hasCompilationDatabase:
         this.engine === "microsoft" ? true : Boolean(database),
       currentSourceFile:
@@ -242,18 +251,21 @@ export class ProjectDiagnostics implements vscode.Disposable {
         this.engine === "builtin"
           ? [
               detail("Analysis", "Bundled C/C++ syntax index; no external language service", "database"),
+              ...(builtinProgress ? [detail(vscode.l10n.t("Index progress"),
+                [builtinProgress.title, ...builtinProgress.details].join(" · "), "sync")] : []),
+              ...timingLines(sourceIndex?.timings).map(line => detail(vscode.l10n.t("Index timing"), line, "watch")),
               detail("Files", String(sourceIndex?.files ?? 0), "files"),
               detail("Symbols", String(sourceIndex?.symbols ?? 0), "symbol-method"),
               detail("Occurrences", String(sourceIndex?.occurrences ?? 0), "references"),
-              detail("Parsed / reused", `${sourceIndex?.parsed ?? 0} / ${sourceIndex?.reused ?? 0}`, "sync"),
-              detail("Skipped files", String(sourceIndex?.skipped ?? 0), sourceIndex?.skipped ? "warning" : "pass"),
+              detail("Parsed / reused", `${counts?.parsed ?? 0} / ${counts?.reused ?? 0}`, "sync"),
+              detail("Skipped files", String(counts?.skipped ?? 0), counts?.skipped ? "warning" : "pass"),
               detail("Source encodings", Object.entries(sourceIndex?.encodings ?? {}).map(([encoding, count]) => `${encoding}: ${count}`).join(", ") || "—", "symbol-text"),
               detail("Guessed / configured fallback", `${sourceIndex?.guessedFiles ?? 0} / ${sourceIndex?.encodingFallbacks ?? 0}`, "info"),
-              ...Object.entries(sourceIndex?.skipReasons ?? {}).map(([reason, count]) => detail(`Skipped: ${reason}`, String(count), "warning")),
+              ...Object.entries(sourceIndex?.progress ? {} : sourceIndex?.skipReasons ?? {}).map(([reason, count]) => detail(`Skipped: ${reason}`, String(count), "warning")),
               detail("Syntax recovery files", String(sourceIndex?.parseErrorFiles ?? 0), "info"),
-              detail("Update / checked files", `${sourceIndex?.updateMode ?? "idle"} / ${sourceIndex?.checked ?? 0}`, "sync"),
+              detail("Update / checked files", `${sourceIndex?.progress?.operation ?? sourceIndex?.updateMode ?? "idle"} / ${checked ?? 0}`, "sync"),
               detail("Committed generation / available", `${sourceIndex?.generation ?? 0} / ${Boolean(sourceIndex?.available)}`, "database"),
-              detail("Background update", sourceIndex?.updateError ? "Failed; previous index retained" : sourceIndex?.updating ? "Updating; previous index available" : sourceIndex?.pendingChanges ? "Pending" : "Idle", "sync"),
+              detail("Background update", backgroundState, "sync"),
               ...(sourceIndex?.updateError ? [detail("Update error", sourceIndex.updateError, "warning")] : []),
               detail("Cache", sourceIndex?.persistence === "pending" ? "Pending" : sourceIndex?.persistence === "saving" ? "Saving" : sourceIndex?.cacheSaved ? "Saved" : sourceIndex?.cacheLoaded ? "Loaded" : "Not loaded", "database"),
               detail("Cache storage", sourceIndex?.cacheMode === "project" ? "Project directory" : "Memory only", "database"),
@@ -634,6 +646,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
         indexStatus:
           this.engine === "builtin" ? sourceIndex?.state ?? "idle" : this.engine === "microsoft" ? "not-exposed" : progress.status,
         indexProgress:
+          this.engine === "builtin" ? builtinProgress?.title :
           progress.completed !== undefined && progress.total !== undefined
             ? `${progress.completed} / ${progress.total} files`
             : progress.message,

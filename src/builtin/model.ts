@@ -1,3 +1,5 @@
+import type { BuiltinProgress, BuiltinTimings } from "./indexProgress";
+
 /** Serializable, UTF-16 source positions shared by the worker and extension host. */
 export interface SourcePosition { line: number; character: number }
 export interface SourceRange { start: SourcePosition; end: SourcePosition }
@@ -18,6 +20,7 @@ export interface IndexedFile {
   symbols: IndexedSymbol[]; occurrences: IndexedOccurrence[]; scopes: IndexedScope[];
 }
 export interface BuiltinIndexStats {
+  progress?: BuiltinProgress; timings?: BuiltinTimings;
   state: "idle" | "indexing" | "ready" | "failed";
   files: number; symbols: number; occurrences: number;
   parsed: number; reused: number; skipped: number; parseErrorFiles: number;

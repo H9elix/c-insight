@@ -28,8 +28,13 @@ async function waitFor(condition: () => boolean, message: string): Promise<void>
 
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension("H9elix.c-insight"); assert(extension); await extension.activate();
-  const runtime = await vscode.commands.executeCommand<{ analysis: AnalysisService; builtin: BuiltinService; manager: ClangdManager; views: ViewRegistry; callRepository: CallHierarchyRepository }>("cInsight.test.builtinRuntime"); assert(runtime);
+  const runtime = await vscode.commands.executeCommand<{ analysis: AnalysisService; builtin: BuiltinService; manager: ClangdManager; views: ViewRegistry; callRepository: CallHierarchyRepository; reliabilityStatusBar: { item: vscode.StatusBarItem } }>("cInsight.test.builtinRuntime"); assert(runtime);
   const { analysis, builtin, manager, views, callRepository } = runtime;
+  const status = runtime.reliabilityStatusBar.item;
+  const startup: Array<{ phase: string; text: string; tooltip: string }> = [];
+  const progress = builtin.onDidChangeProgress(({ progress }) => {
+    if (progress) startup.push({ phase: progress.phase, text: status.text, tooltip: (status.tooltip as vscode.MarkdownString).value });
+  });
   assert.equal(analysis.analysisEngine, "builtin"); assert.equal(manager.currentState, "stopped");
   assert.equal(builtin.status.state, "idle", "Activation alone must not scan a project");
   const root = vscode.workspace.workspaceFolders![0].uri;
@@ -46,6 +51,15 @@ export async function run(): Promise<void> {
   assert.equal(definitions.length, 1); assert.equal(definitions[0].uri.toString(), vscode.Uri.joinPath(root, "api.c").toString());
   const expectedCache = builtinCacheLocation([{ uri: root.toString(), fsPath: root.fsPath }]);
   await builtin.flush();
+  progress.dispose();
+  for (const phase of ["loading", "scanning", "files", "organizing"]) assert(startup.some(event => event.phase === phase), phase);
+  const checking = startup.find(event => event.phase === "files")!;
+  assert.match(checking.text, /Building index \d+% · \d+:\d\d/);
+  assert.match(checking.tooltip, /Files processed: 0 \/ \d+/);
+  assert.match(checking.tooltip, /Waiting for a queryable index/);
+  assert.doesNotMatch(status.text, /sync~spin/);
+  assert.match((status.tooltip as vscode.MarkdownString).value, /Last index build:/);
+  assert(builtin.status.timings?.build);
   assert.equal(builtin.status.cacheFile, expectedCache.cacheFile); assert.equal(builtin.status.cacheMode, "project");
   assert.match(pathBasename(expectedCache.cacheFile!), /^builtin-[a-f0-9]{64}\.json\.gz$/);
   assert.equal((await vscode.workspace.fs.readFile(vscode.Uri.file(expectedCache.cacheFile!))).length > 0, true);
@@ -125,8 +139,9 @@ export async function run(): Promise<void> {
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root);
-  await verifyNonblocking(builtin, analysis, views, root);
+  await verifyNonblocking(builtin, analysis, views, root, status);
   await verifyIndexMaintenance(builtin, analysis, views);
+  assert.match((status.tooltip as vscode.MarkdownString).value, /Last index rebuild:/);
   await verifyRuntimeEngineConfiguration(analysis, manager, views);
   await vscode.commands.executeCommand("cInsight.goToDefinition");
   const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "api.c"));

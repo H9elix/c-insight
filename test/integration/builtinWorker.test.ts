@@ -9,6 +9,7 @@ import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
 import iconv from "iconv-lite";
 import type { BuiltinIndexStats } from "../../src/builtin/model";
+import type { FileProgress } from "../../src/builtin/indexProgress";
 import { builtinCacheLocation } from "../../src/builtin/cachePolicy";
 
 let temporary: string, assets: string, bundle: string;
@@ -22,10 +23,12 @@ before(async () => {
 after(async () => { if (temporary) await rm(temporary, { recursive: true, force: true }); });
 
 function client(bundlePath = bundle, workerData?: unknown) {
+  const progress: Array<{ progressId: number; files: FileProgress }> = [];
   const worker = new Worker(bundlePath, { workerData }); let id = 0, paused = false;
   let pauseObserver: (() => void) | undefined;
   const waiting = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();
   worker.on("message", message => {
+    if (message.progressId !== undefined) progress.push(message);
     if (message.snapshotPaused) { paused = true; pauseObserver?.(); }
     if (!message.id) return;
     const pending = waiting.get(message.id); waiting.delete(message.id);
@@ -40,7 +43,7 @@ function client(bundlePath = bundle, workerData?: unknown) {
         worker.postMessage({ id: key, method, params });
       });
   };
-  return { send,
+  return { send, progress,
     waitForSnapshotPause: () => new Promise<void>((resolve, reject) => {
       if (paused) { resolve(); return; }
       const timer = setTimeout(() => reject(new Error("Snapshot pause timed out")), 15000);
@@ -489,8 +492,14 @@ describe("bundled Built-in Index worker and persistent index", () => {
       const saved = JSON.parse(gunzipSync(await readFile(cacheFile)).toString());
       const maximumBytes = Math.max(...saved.files.map(([, entry]: [string, { modelBytes: number }]) => entry.modelBytes));
       const sync = { key: "limited", maximumBytes, maximumFileSize: 1024 };
-      const limited = await connection.send("sync", { ...sync, files: source }); assert.equal(limited.stats.files, 1); assert.equal(limited.stats.skipped, 1);
-      const freed = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [source[0].uri] });
+      const limited = await connection.send("sync", { ...sync, files: source, progressId: 5 }); assert.equal(limited.stats.files, 1); assert.equal(limited.stats.skipped, 1);
+      assert.deepEqual(connection.progress.at(-1), { progressId: 5, files: {
+        phase: "organizing", total: 2, completed: 2, parsed: 0, reused: 1, skipped: 1,
+      } });
+      const freed = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [source[0].uri], progressId: 6 });
+      assert.deepEqual([...new Set(connection.progress.filter(event => event.progressId === 6).map(event => event.files.phase))], ["retrying", "organizing"]);
+      assert.equal(connection.progress.at(-1)?.files.total, undefined);
+      assert.equal(connection.progress.at(-1)?.files.completed, 1);
       assert.equal(freed.stats.files, 1); assert.equal(freed.stats.skipped, 0); assert.equal(freed.stats.checked, 1);
     } finally { await connection.stop(); }
   });

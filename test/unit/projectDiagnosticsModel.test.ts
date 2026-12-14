@@ -254,6 +254,15 @@ describe("project diagnostics model", () => {
     assert.match(renderProjectDiagnosticsText(encodingReport), /Source index skips: encoding=3, binary=1/);
     const updateReport = { ...encodingReport, sourceIndex: { ...encodingReport.sourceIndex, generation: 4, available: true, updating: false, updateError: "failed at /private/source.c" } };
     assert.match(renderProjectDiagnosticsText(updateReport), /generation: 4; available true/);
+    const progressText = renderProjectDiagnosticsText({ ...report, sourceIndex: {
+      ...emptyBuiltinStats(), timings: { build: { operation: "rebuild", elapsedMs: 10606 }, checkMs: 15, incrementalMs: 3 },
+      progress: { operation: "check", phase: "files", elapsedMs: 3025,
+        files: { phase: "files", completed: 4, total: 10, parsed: 2, reused: 1, skipped: 1 } },
+    } });
+    assert.match(progressText, /check \/ files; 3025 ms; processed 4\/10; parsed 2, reused 1, skipped 1/);
+    assert.match(progressText, /Last index rebuild: 10606 ms/);
+    assert.match(progressText, /Last full index check: 15 ms/);
+    assert.match(progressText, /Last incremental update: 3 ms/);
     assert.equal(redactProjectDiagnosticsReport(updateReport, "paths").sourceIndex?.updateError, "<redacted-source-index-update-error>");
     assert.equal(paths.currentFile?.path, "<redacted-path>");
     assert.equal(

@@ -7,6 +7,7 @@ import * as changes from "../../src/builtin/changeJournal";
 import * as model from "../../src/builtin/model";
 import * as cache from "../../src/builtin/cachePolicy";
 import * as resources from "../../src/builtin/resourceLimits";
+import * as progress from "../../src/builtin/indexProgress";
 
 const compiled = ts.transpileModule(readFileSync("src/builtin/builtinService.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -30,6 +31,7 @@ function fixture() {
     if (id === "./cachePolicy") return cache;
     if (id === "./changeJournal") return changes;
     if (id === "./resourceLimits") return resources;
+    if (id === "./indexProgress") return progress;
     if (["node:path", "node:worker_threads", "minimatch"].includes(id)) return {};
     throw new Error(`Unexpected maintenance dependency: ${id}`);
   } });
@@ -55,18 +57,25 @@ describe("explicit source-index maintenance", () => {
     f.syncWith(async batch => { if (f.batches.length === 1) await updateGate.promise; else if (batch.rebuild) await rebuildGate.promise; });
     const update = f.service.refresh(); assert.equal(f.service.refresh(), update);
     await flush(); assert.equal(f.batches.length, 1);
+    assert.equal(f.service.status.progress.operation, "check");
     const rebuild = f.service.rebuild(); assert.equal(f.service.rebuild(), rebuild); assert.equal(f.service.refresh(), rebuild);
     assert.equal(await f.service.request("workspace/symbol", {}), "committed-result");
     assert.equal(f.batches.length, 1, "The old batch must finish before another builder starts");
     updateGate.release(); await flush(); assert.equal(f.batches.length, 2); assert(f.batches[1].rebuild);
+    assert.equal(f.service.status.progress.operation, "rebuild");
     f.service.journal.record({ uri: "saved.c", path: "saved.c" }); rebuildGate.release();
     await Promise.all([update, rebuild]); assert.equal(f.batches.length, 3); assert(!f.batches[2].full); assert(!f.batches[2].rebuild);
     assert.equal(f.batches[2].changes[0].uri, "saved.c");
+    assert.equal(f.service.status.progress, undefined);
+    assert.equal(f.service.status.timings.build.operation, "rebuild");
+    assert(f.service.status.timings.incrementalMs >= 0);
     await f.service.refresh(); assert(!f.batches[3].rebuild, "Rebuild must not become the permanent update mode");
   });
   it("retains a failed rebuild for an explicit retry without repeatedly retrying during ordinary browsing", async () => {
     const f = fixture(); f.syncWith(async () => { throw new Error("builder failed"); });
     await assert.rejects(f.service.rebuild(), /builder failed/);
+    assert.equal(f.service.status.progress, undefined);
+    assert.equal(f.service.status.timings.build, undefined);
     assert(f.service.status.available); assert(f.service.status.updateError);
     assert.equal(await f.service.request("workspace/symbol", {}), "committed-result"); assert.equal(f.batches.length, 1);
     f.syncWith(async () => {}); await f.service.refresh(); assert(f.batches[1].rebuild);

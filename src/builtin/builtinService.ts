@@ -6,10 +6,12 @@ import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexS
 import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
 import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
+import { BuiltinProgressTracker, type FileProgress } from "./indexProgress";
 import { queryHeapLimitMiB } from "./resourceLimits";
 
 export interface AnalysisBackend {
   readonly status?: BuiltinIndexStats;
+  readonly onDidChangeProgress?: vscode.Event<BuiltinIndexStats>;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
   invalidate?(): void;
   refresh?(): Promise<void>;
@@ -35,11 +37,16 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   private readonly documentVersions = new Map<string, number>();
   private readonly emitter = new vscode.EventEmitter<BuiltinIndexStats>();
+  private readonly progressEmitter = new vscode.EventEmitter<BuiltinIndexStats>();
+  private readonly progress = new BuiltinProgressTracker(() => {
+    if (!this.disposed) this.progressEmitter.fire(this.status);
+  });
   private readonly invalidationEmitter = new vscode.EventEmitter<void>();
   private readonly commitEmitter = new vscode.EventEmitter<number>();
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly cacheWarnings = new Set<string>();
   readonly onDidChange = this.emitter.event;
+  readonly onDidChangeProgress = this.progressEmitter.event;
   readonly onDidInvalidate = this.invalidationEmitter.event;
   readonly onDidCommit = this.commitEmitter.event;
 
@@ -65,12 +72,13 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       }));
   }
 
-  get status(): BuiltinIndexStats { return { ...this.stats, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
+  get status(): BuiltinIndexStats { return { ...this.stats, ...this.progress.snapshot, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
     pendingChanges: this.journal.pending, fullScans: this.fullScans }; }
 
   invalidate(blockQueries = false): void {
     this.changeRevision++; this.journal.invalidate(); this.buildError = undefined; this.blocked ||= blockQueries;
+    this.progress.reset(blockQueries);
     if (this.worker && this.initialized) void this.send("invalidate", { blockQueries }).catch(() => undefined);
     this.invalidationEmitter.fire();
   }
@@ -130,7 +138,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     if (this.disposed) throw new Error("Built-in Index is disposed");
     if (this.failure) throw this.failure;
     if (!this.initialized) {
-      this.initialized = this.initialize().catch(error => { this.initialized = undefined; throw error; });
+      const loading = this.progress.start("build", true);
+      this.initialized = this.initialize().then(() => this.progress.finish(loading, true), error => {
+        this.initialized = undefined;
+        this.progress.finish(loading, false);
+        throw error;
+      });
     }
     await this.initialized;
   }
@@ -172,7 +185,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     while (this.journal.pending || this.indexing) {
       if (!this.indexing) {
         const batch = this.journal.take();
-        this.indexing = this.synchronize(batch).catch(error => {
+        const operation = batch.rebuild ? "rebuild" : !batch.full ? "incremental" : this.status.available ? "check" : "build";
+        const progressId = this.progress.start(operation);
+        this.indexing = this.synchronize(batch, progressId).then(() => {
+          this.progress.finish(progressId, batch.epoch === this.journal.currentEpoch);
+        }).catch(error => {
+          this.progress.finish(progressId, false);
           if (batch.epoch !== this.journal.currentEpoch) return;
           this.journal.retry(batch); throw error;
         }).finally(() => { this.indexing = undefined; });
@@ -189,7 +207,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       resourceLimits: { maxOldGenerationSizeMb: queryHeapLimitMiB(maximumMiB) },
     });
     this.worker = worker;
-    worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number }) => {
+    worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress }) => {
+      if (this.disposed || this.worker !== worker) return;
+      if (message.progressId !== undefined && message.files) {
+        this.progress.report(message.progressId, message.files);
+        return;
+      }
       if (message.warning) this.output.appendLine(`Built-in Index: ${message.warning}`);
       if (message.stats) {
         this.stats = message.stats; this.emitter.fire(this.status);
@@ -205,6 +228,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       if (this.worker !== worker) return;
       this.worker = undefined; this.initialized = undefined; this.journal.invalidate();
       this.failure = error;
+      this.progress.reset();
       this.stats = { ...this.stats, state: "failed", detail: String(error) }; this.emitter.fire(this.status);
       for (const observer of this.pending.values()) observer.reject(error); this.pending.clear();
       this.output.appendLine(`Built-in Index worker failed: ${String(error)}`);
@@ -242,7 +266,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     return { roots, config, exclude, location, key };
   }
 
-  private async synchronize(batch: SourceChangeBatch): Promise<void> {
+  private async synchronize(batch: SourceChangeBatch, progressId: number): Promise<void> {
     const { config, exclude, location, key } = this.indexScope();
     this.stats = { ...this.stats, state: this.status.available ? "ready" : "indexing", updating: true, updateError: undefined }; this.emitter.fire(this.status);
     let files: vscode.Uri[];
@@ -268,7 +292,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       return !exclude.some(pattern => minimatch(relative, pattern, { dot: true }));
     }).map(uri => ({ uri: uri.toString(), path: uri.fsPath, encodingPolicy: this.sourceEncodingPolicy(uri) }));
     if (batch.epoch !== this.journal.currentEpoch) return;
-    try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key,
+    try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key, progressId,
       maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),
       mode: batch.full ? "full" : "incremental", rebuild: Boolean(batch.rebuild), files: sourceFiles, deleted }); }
     catch (error) {
@@ -301,6 +325,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   dispose(): void {
     this.disposed = true;
+    this.progress.reset();
+    this.progressEmitter.dispose();
     for (const disposable of this.subscriptions) disposable.dispose();
     for (const observer of this.pending.values()) observer.reject(new Error("Built-in Index disposed"));
     this.pending.clear(); void this.worker?.terminate(); this.emitter.dispose(); this.invalidationEmitter.dispose(); this.commitEmitter.dispose();

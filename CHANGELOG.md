@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Show Built-in Index phases, file progress and elapsed time in the status bar, Project Diagnostics and manual maintenance notifications. Hover during indexing for file counts and query availability, or afterward for the last successful build time and subsequent update times.
+
 ## 0.25.2
 
 - Select the first navigable match while filtering Document Symbols or Project Files, retaining input focus and existing sort order. Enter opens the current match immediately; empty results and IME confirmation do not open stale selections. Independent and combined views use the same interaction.

@@ -7,7 +7,7 @@ import type { TreeNode } from "../../../src/views/treeNode";
 import type { CallNode } from "../../../src/models/types";
 import type { HierarchyTreeState } from "../../../src/utils/hierarchyTreeState";
 
-export async function verifyNonblocking(builtin: BuiltinService, analysis: AnalysisService, views: ViewRegistry, root: vscode.Uri): Promise<void> {
+export async function verifyNonblocking(builtin: BuiltinService, analysis: AnalysisService, views: ViewRegistry, root: vscode.Uri, status: vscode.StatusBarItem): Promise<void> {
   const uri = vscode.Uri.joinPath(root, "background-query.c");
   const anchor = vscode.Uri.joinPath(root, "background-anchor.c");
   await vscode.workspace.fs.writeFile(anchor, Buffer.from("void background_anchor(void) {}\n"));
@@ -48,12 +48,24 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     clearTimeout(timer);
     const old = await Promise.race([oldQuery, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Host query waited for background sync")), 2000); })]);
     clearTimeout(timer); assert.equal(old.length, 1); assert(builtin.status.available);
+    const lastBuild = builtin.status.timings?.build;
+    assert.equal(builtin.status.progress?.operation, "incremental");
+    assert.doesNotMatch(status.text, /sync~spin/, "Short saves should stay quiet");
+    const deadline = Date.now() + 3500;
+    while (!status.text.includes("sync~spin") && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.match(status.text, /Scanning files · 0:0[1-3]/);
+    assert.match((status.tooltip as vscode.MarkdownString).value, /previous index/);
+    await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
+    assert(views.status.getRoots().some(node => node.children?.some(child => child.label === "Index progress")));
     assert.equal((await analysis.workspaceSymbols("background_new")).length, 0);
     await assert.rejects(views.preview.showLocation(oldLocation, "definition", "stale"), /changed/);
     await assert.rejects(Promise.resolve(vscode.commands.executeCommand("cInsight.openLocation", oldLocation)), /changed/);
     assert.equal(JSON.stringify(views.preview.sessionState()), state, "Rejected stale preview must not erase the current target");
     const eventsBeforeCommit = callEvents, queries = analysis.requestTimingStats().measured;
     release(); await builtin.whenIdle();
+    assert.doesNotMatch(status.text, /sync~spin/);
+    assert.equal(builtin.status.timings?.build, lastBuild);
+    assert.match((status.tooltip as vscode.MarkdownString).value, /Last incremental update:/);
     assert.equal(analysis.requestTimingStats().measured, queries, "Commit must not issue automatic analysis queries");
     assert.equal(callEvents, eventsBeforeCommit, "Commit must invalidate caches without repainting the tree");
     assert.equal(JSON.stringify(views.preview.sessionState()), state, "Commit must not change Code Preview");
@@ -78,6 +90,8 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     assert.equal((await analysis.workspaceSymbols("background_new")).length, 1);
     await assert.rejects(builtin.whenIdle(), /injected host build failure/);
     assert(builtin.status.available); assert(builtin.status.updateError);
+    assert.equal(builtin.status.progress, undefined);
+    assert.doesNotMatch(status.text, /sync~spin/);
     assert.equal((await analysis.workspaceSymbols("background_new")).length, 1);
     assert(builtin.status.updateError, "Worker replies must not erase a host-side update failure");
     assert.equal(attempts, 1, "Ordinary browsing must not repeatedly retry the failed build");
