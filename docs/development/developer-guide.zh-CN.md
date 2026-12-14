@@ -446,6 +446,7 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 
 - `test/integration/clangdHandshake.test.ts`：真实 clangd 初始化及调用层次（Call Hierarchy）协议。
 - `test/fixtures/basic-cpp/`：隔离的最小 CMake/C++ 工程和编译 flags。
+- `test/fixtures/definition-candidates/`：可直接打开的内置索引测试工程，包含两个条件编译分支和文件私有同名函数。见[候选切换验收步骤](../validation/code-preview-header.zh-CN.md#候选切换示例)。
 - `test/e2e/runTest.ts` + `suite/index.ts`：C Insight/clangd Extension Host 主回归。
 - `test/e2e/runCommandLineMacroTest.ts` + `suite/commandLineMacros.ts`：独立编译参数宏场景，核对精确引用、宏调用者全部位置、根锚点、显式展开函数与源码宏对照；`suite/commandLineMacroAutoRefresh.ts` 检查六种受控可见性和一次悬停共享，非真实布局/原生鼠标覆盖。`suite/commandLineMacroFunctionCalls.ts` 比较宏值 `1`、`0` 时的生效分支和函数式 `-D` 宏展开调用，对比提供程序与树投影的名称及准确位置，保持查询宏与查询函数的范围分离。配合 `scripts/probe-command-line-macros.mjs` 排除 VS Code/插件转换因素。`test/fixtures/command-line-macros/build.mjs` 生成真实编译数据库并编译运行，`test/integration/commandLineMacros.test.ts` 在独立临时目录做两种宏值的编译正负对照；主干 CI 依次运行默认与禁用分支专项。详见[编译参数宏验证](../validation/command-line-macros.zh-CN.md)。
 - `suite/editorNavigationRegressions.ts`：clangd 与 Microsoft 两套 Extension Host 均执行的真实 VS Code 原生后退/前进回归，覆盖关闭文件的旧光标恢复、已打开文件、同文件跳转、树激活、代码预览消息和关系图；临时纯文本夹具位于系统临时目录，不修改用户工程。

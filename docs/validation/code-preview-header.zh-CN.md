@@ -15,6 +15,14 @@ npm run check
 C_INSIGHT_PREVIEW_HEADER_ONLY=1 C_INSIGHT_VSCODE_EXECUTABLE_PATH=/path/to/test/code xvfb-run -a node dist/test/e2e/runCombinedViewTest.js
 ```
 
+## 候选切换示例
+
+用 VS Code 单独打开 [definition-candidates](../../test/fixtures/definition-candidates) 文件夹。工程已启用内置索引和光标跟随，无需编译。打开代码预览，将光标放到 [main.c](../../test/fixtures/definition-candidates/main.c) 第 10 行的 `board_init` 上。
+
+1. 点击 `‹` 或 `›`，检查预览是否在第 4 行（平台 A）和第 6 行（平台 B）之间切换。
+2. 点击 `1/2 ▾` 或 `2/2 ▾`，检查候选定义有两项，声明只有第 1 行，其他同名符号只有 [private.c](../../test/fixtures/definition-candidates/private.c) 第 1 行的私有函数。相似名称 `board_init_alt` 不应出现。
+3. 把编辑器光标移到 `main.c` 第 4 行的函数名上。当前定义组应显示 `1/1 ▾`，仍能打开列表查看其他同名位置。
+
 ## 人工重点
 
 1. 独立及组合视图分别预览定义、声明、引用和调用点，核对类型、有效标题、文件名及目标行号。文件路径作为标题时不重复显示；头部悬停能查看完整位置。

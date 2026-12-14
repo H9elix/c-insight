@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, after, describe, it } from "node:test";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { BuiltinParser } from "../../src/builtin/parser";
@@ -35,6 +35,25 @@ function fixture(files: Record<string, string>) {
 }
 
 describe("Built-in Index standalone source index", () => {
+  it("keeps the manual preview fixture's platform definitions separate from private names", async () => {
+    const dir = path.resolve("test/fixtures/definition-candidates");
+    const { query, models } = fixture({
+      "main.c": await readFile(path.join(dir, "main.c"), "utf8"),
+      "private.c": await readFile(path.join(dir, "private.c"), "utf8"),
+    });
+    const locations = (method: string, occurrence: number) =>
+      query(method, "main.c", "board_init", occurrence).map(
+        (result: { uri: string; range: { start: SourcePosition } }) => [result.uri, result.range.start.line + 1],
+      );
+    const main = models["main.c"].uri;
+    assert.deepEqual(locations("textDocument/definition", 3), [[main, 4], [main, 6]]);
+    assert.deepEqual(locations("textDocument/definition", 1), [[main, 4]]);
+    const declarations = locations("textDocument/declaration", 3);
+    assert(declarations.length > 0);
+    for (const declaration of declarations) assert.deepEqual(declaration, [main, 1]);
+    assert.equal(query("textDocument/definition", "private.c", "board_init")[0].uri, models["private.c"].uri);
+  });
+
   it("binds a cross-file declaration to its definition and preserves each real call site", () => {
     const files = { "api.h": "int report(int value);\n", "api.c": "int report(int value) { return value; }\n", "main.c": '#include "api.h"\nint main(void) { report(1); report(2); return 0; }\n' };
     const { models, query, index } = fixture(files);
