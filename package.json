@@ -2,7 +2,7 @@
   "name": "c-insight",
   "displayName": "C Insight",
   "description": "%extension.description%",
-  "version": "0.25.2",
+  "version": "0.25.3",
   "publisher": "H9elix",
   "author": {
     "name": "H9elix"
@@ -171,6 +171,9 @@
     },
     "@vscode/l10n-dev": {
       "glob": "14.0.8"
+    },
+    "css-select": {
+      "css-what": "8.1.0"
     }
   },
   "contributes": {

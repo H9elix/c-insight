@@ -46,12 +46,13 @@ async function clientMatcher(): Promise<(pattern: unknown, resource: { fsPath: s
 describe("security override dependency compatibility", () => {
   it("uses explicit consumer overrides compatible with npm 10 lock validation", () => {
     const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
-      overrides: Record<string, { minimatch?: string; glob?: string }>;
+      overrides: Record<string, { minimatch?: string; glob?: string; "css-what"?: string }>;
     };
     for (const consumer of ["vscode-languageclient", "@vscode/vsce", "@typescript-eslint/typescript-estree"]) {
       assert.equal(manifest.overrides[consumer]?.minimatch, "11.0.10", consumer);
     }
     assert.equal(manifest.overrides["@vscode/l10n-dev"]?.glob, "14.0.8");
+    assert.equal(manifest.overrides["css-select"]?.["css-what"], "8.1.0");
     assert.equal(Object.keys(manifest.overrides).some(key => key.startsWith("minimatch")), false);
   });
 
@@ -132,6 +133,20 @@ describe("security override dependency compatibility", () => {
       stdin: { contents: "export const unrelated = 1;" }, bundle: true, write: false, logLevel: "silent",
       plugins: [languageClientMinimatchCompat(process.cwd())],
     }), /Expected both language-client/);
+  });
+
+  it("keeps the localization tool's HTML selectors and Markdown conversion working", () => {
+    const l10n = createRequire(resolve("node_modules/@vscode/l10n-dev/package.json"));
+    const markdown = createRequire(l10n.resolve("node-html-markdown"));
+    const parser = createRequire(markdown.resolve("node-html-parser"));
+    const select = createRequire(parser.resolve("css-select"));
+    assert.equal(select("css-what/package.json").version, "8.1.0");
+    const { parse } = markdown("node-html-parser") as typeof import("node-html-parser");
+    const { NodeHtmlMarkdown } = l10n("node-html-markdown") as typeof import("node-html-markdown");
+    const root = parse('<main><p>Skip</p><p class="label">Open <strong>file</strong></p></main>');
+    const label = root.querySelector("main > p.label");
+    assert.ok(label);
+    assert.equal(NodeHtmlMarkdown.translate(label.outerHTML), "Open **file**");
   });
 
   it("retains l10n glob.sync array patterns, braces, absolute paths and directory exclusion", () => {
