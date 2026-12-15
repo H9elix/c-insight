@@ -11,7 +11,7 @@ export class ReliabilityStatusBar implements vscode.Disposable {
     100,
   );
 
-  constructor() {
+  constructor(private readonly awaitingEngine = false) {
     this.item.name = "C Insight Analysis Reliability";
     this.item.command = "cInsight.openProjectDiagnostics";
     this.item.show();
@@ -22,6 +22,13 @@ export class ReliabilityStatusBar implements vscode.Disposable {
     indexProgress: IndexProgressState,
     source?: BuiltinIndexStats,
   ): void {
+    if (this.awaitingEngine) {
+      this.item.text = vscode.l10n.t("C Insight: No engine selected");
+      this.item.tooltip = vscode.l10n.t("Select an analysis engine to browse C/C++ symbols.");
+      this.item.command = "cInsight.selectEngine";
+      this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
+      return;
+    }
     const presentation = source
       ? builtinStatusPresentation(source)
       : reliabilityStatusPresentation(reliability, indexProgress);

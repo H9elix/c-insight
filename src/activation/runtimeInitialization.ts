@@ -6,10 +6,10 @@ import { MicrosoftSemanticProvider } from "../analysis/microsoftSemanticProvider
 import { ClangdManager } from "../clangd/clangdManager";
 import { CONTEXT_KEYS } from "../ids";
 
-export async function initializeContextKeys(engine: AnalysisEngine): Promise<void> {
+export async function initializeContextKeys(engine: AnalysisEngine, pending = false): Promise<void> {
   await Promise.all([
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.ACTIVE, true),
-    vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CLANGD_ENGINE, engine === "clangd"),
+    vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CLANGD_ENGINE, !pending && engine === "clangd"),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.BUILTIN_ENGINE, engine === "builtin"),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CONTEXT_PINNED, false),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.PREVIEW_LOCKED, false),

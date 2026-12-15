@@ -20,6 +20,50 @@ function load(file: string, dependencies: Record<string, unknown>): any {
 }
 
 describe("explicit analysis engine configuration", () => {
+  it("gates only new profiles and saves only a confirmed selection in the chosen scope", async () => {
+    const settings: Record<string, string> = {}, memory = new Map<string, unknown>();
+    const writes: unknown[] = [], alerts: unknown[] = [], choices: number[] = [];
+    const store = { get: (k: string) => memory.get(k), update: async (k: string, v: unknown) => memory.set(k, v) };
+    const context = { globalState: store, workspaceState: store, subscriptions: [] };
+    const vscode = {
+      workspace: { isTrusted: false, workspaceFolders: [{}], getConfiguration: () => ({
+        inspect: () => settings, get: () => settings.workspaceValue ?? settings.globalValue ?? "clangd",
+        update: async (key: string, value: string, scope: number) => {
+          writes.push([key, value, scope]); settings[scope === 2 ? "workspaceValue" : "globalValue"] = value;
+        },
+      }) },
+      ConfigurationTarget: { Global: 1, Workspace: 2 },
+      window: {
+        showQuickPick: async (items: any[]) => (await items)[choices.shift() ?? -1],
+        showInformationMessage: async (message: string) => { alerts.push(message); },
+      }, l10n: { t: (s: string) => s }, commands: { registerCommand() {} },
+    };
+    const loaded = load("src/activation/engineSelection.ts", {
+      vscode, "../ids": ids, "node:fs/promises": {}, "node:path": path, "../clangd/clangdLocator": {},
+      "../analysis/microsoftProviderStatus": { microsoftProviderStatus: () => ({ state: "disabled" }) },
+    });
+    for (const name of ["workspaceValue", "globalValue", "workspaceFolderValue"]) {
+      settings[name] = "clangd"; assert.equal(loaded.needsEngineSelection(context), false); delete settings[name];
+    }
+    for (const name of ["viewDiscoveryNoticeShown", "cInsight.workspaceSession", "microsoftEngineSemanticProviderNoticeShown"]) {
+      memory.set(name, true); assert.equal(loaded.needsEngineSelection(context), false); memory.clear();
+    }
+    const picker = new loaded.EngineSelection(context, {});
+    assert.equal(picker.pending, true);
+    choices.push(1, -1);
+    await Promise.all([picker.select(), picker.select()]);
+    assert.equal(writes.length, 0);
+    choices.push(0, 0);
+    await picker.select();
+    assert.deepEqual(writes, [["engine", "clangd", 2]]);
+    assert.equal(alerts.length, 1);
+    choices.push(1, 1);
+    await picker.select();
+    assert.deepEqual(writes.at(-1), ["engine", "builtin", 1]);
+    delete settings.workspaceValue; delete settings.globalValue;
+    assert.equal(loaded.needsEngineSelection(context), false);
+  });
+
   it("accepts only the three supported engine values without a legacy alias or fallback", () => {
     for (const value of ["clangd", "microsoft", "builtin"] as const) assert.equal(engineModel.parseAnalysisEngine(value), value);
     for (const value of ["tree-sitter", "Builtin", "", null, undefined, false, 1, {}]) {

@@ -7,7 +7,7 @@ import { ContextController } from "../context/contextController";
 import { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { NavigationHistoryExplorer } from "../history/navigationHistoryExplorer";
 import { IncludeHierarchyExplorer } from "../includeHierarchy/includeHierarchyExplorer";
-import { VIEWS, type CommandId } from "../ids";
+import { COMMANDS, VIEWS, type CommandId } from "../ids";
 import { WorkspaceSessionManager } from "../session/workspaceSession";
 import { SymbolSearchExplorer } from "../symbols/symbolSearchExplorer";
 import { TypeHierarchyExplorer } from "../typeHierarchy/typeHierarchyExplorer";
@@ -39,9 +39,18 @@ export interface CommandDependencies {
   viewDiscovery: ViewDiscovery;
 }
 
+const queries = new Set<CommandId>([COMMANDS.GO_TO_DEFINITION, COMMANDS.FIND_REFERENCES,
+  COMMANDS.SHOW_INCOMING_CALLS, COMMANDS.SHOW_OUTGOING_CALLS, COMMANDS.SEARCH_SYMBOLS,
+  COMMANDS.SYMBOL_SEARCH_REFRESH, COMMANDS.RELATIONSHIP_GRAPH_SHOW, COMMANDS.REFRESH]);
+
 export function registerCommands(context: vscode.ExtensionContext, dependencies: CommandDependencies): void {
   const register = (id: CommandId, callback: (...args: unknown[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(id, async (...args: unknown[]) => {
+      if (dependencies.analysis.needsSetup && (queries.has(id) ||
+          (dependencies.analysis.awaitingEngine && (id === COMMANDS.RESTART_CLANGD || id === COMMANDS.SESSION_RESTORE)))) {
+        dependencies.analysis.suggestSetup();
+        return;
+      }
       try { return await callback(...args); }
       finally { dependencies.combinedViews.refreshActions(); }
     }));

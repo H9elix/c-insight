@@ -269,6 +269,7 @@ export class ContextController implements vscode.Disposable {
     position: vscode.Position,
     intent: ViewUpdateIntent = {},
   ): Promise<SymbolContext | undefined> {
+    if (this.analysis.needsSetup) { this.analysis.suggestSetup(); return undefined; }
     this.editSelectionGuard.clear();
     if (intent.manualCallHierarchy) {
       this.views.invalidateCallHierarchy();
@@ -639,6 +640,10 @@ export class ContextController implements vscode.Disposable {
   ): void {
     const manual =
       intent.manualReferences || intent.manualCallHierarchy;
+    if (this.analysis.needsSetup) {
+      if (isCppDocument(document)) this.analysis.suggestSetup();
+      return;
+    }
     if (intent.manualCallHierarchy) {
       this.views.invalidateCallHierarchy();
     }

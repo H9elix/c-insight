@@ -19,7 +19,8 @@ export class ViewDiscovery implements vscode.Disposable {
   private pickerCount = 0;
   private activeEntry?: ViewCatalogEntry;
 
-  constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {}
+  constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel,
+    private readonly suppressNotice: () => boolean = () => false) {}
 
   readonly registerView: ViewRegistrar = (id, provider, options) => {
     this.registered.add(id);
@@ -49,7 +50,7 @@ export class ViewDiscovery implements vscode.Disposable {
   private maybeNotify(): void {
     if (this.disposed || !this.commandsReady || !this.seenVisibleView || this.attemptedNotice) return;
     this.attemptedNotice = true;
-    void this.notify().catch(error => this.log("View discovery notice failed", error));
+    if (!this.suppressNotice()) void this.notify().catch(error => this.log("View discovery notice failed", error));
   }
 
   private async notify(): Promise<void> {

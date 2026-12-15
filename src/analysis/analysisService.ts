@@ -105,6 +105,7 @@ export class AnalysisService {
     private readonly engine: AnalysisEngine = configuredAnalysisEngine(),
     private readonly backend?: AnalysisBackend,
     context?: vscode.ExtensionContext,
+    private readonly selection?: { pending: boolean; suggest(): void },
   ) {
     if (engine === "clangd") this.macroEncoding = new MacroEncodingFallback(manager, {
       request: <T>(client: import("vscode-languageclient/node").LanguageClient, method: string, params: unknown, token: vscode.CancellationToken) =>
@@ -147,6 +148,9 @@ export class AnalysisService {
   }
 
   get sourceIndexStatus() { return this.backend?.status; }
+  get awaitingEngine(): boolean { return Boolean(this.selection?.pending); }
+  get needsSetup(): boolean { return this.awaitingEngine; }
+  suggestSetup(): void { this.selection?.suggest(); }
   invalidateSourceIndex(): void { this.backend?.invalidate?.(); }
   async refreshSourceIndex(): Promise<void> { await this.backend?.refresh?.(); }
   async rebuildSourceIndex(): Promise<void> {
@@ -517,6 +521,10 @@ export class AnalysisService {
     params: unknown,
     token?: vscode.CancellationToken,
   ): Promise<T> {
+    if (this.awaitingEngine) {
+      this.suggestSetup();
+      throw new vscode.CancellationError();
+    }
     const configuration = vscode.workspace.getConfiguration(
       "cInsight.analysis",
     );

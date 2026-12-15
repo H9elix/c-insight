@@ -184,6 +184,7 @@
       }
     ],
     "commands": [
+      { "command": "cInsight.selectEngine", "title": "%command.cInsight.selectEngine.title%" },
       {
         "command": "cInsight.openView",
         "title": "%command.cInsight.openView.title%"

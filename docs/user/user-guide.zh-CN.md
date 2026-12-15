@@ -51,7 +51,9 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 命令面板执行 **C Insight: About** 可查看或复制插件版本、开发者、分析引擎、许可证、VS Code/平台/Remote 类型和隐私摘要，也可直接打开本使用手册。
 
-安装 VSIX 后，打开 C/C++ 工程并单击 Activity Bar 中的 **C Insight** 图标。默认模式会启动独立的 clangd 进程；也可显式选择已安装的微软 C/C++ 提供程序（Provider），或无需外部语言服务的内置索引。同一会话只使用所选后端。
+新用户未配置引擎时，首次打开 C/C++ 文件或请求分析会出现“选择分析引擎…”（Select Analysis Engine…）。选择 clangd 可使用编译器级分析，内置索引无需另装工具，Microsoft C/C++ 使用同一扩展宿主中的微软提供程序（Provider）。取消后可通过黄色状态栏重新选择，工程文件和文本搜索仍可使用。
+
+保存范围默认是“仅当前工作区”（This Workspace Only），也可明确选择“设为用户默认”（Set as User Default）。未打开文件夹时只能设置用户默认值。切换后按提示重新加载窗口。已有配置继续按 VS Code 的优先级生效；其他未配置的工程使用用户默认值，没有用户默认值时使用 clangd。
 
 从 GitHub 下载时，有平台专用包则优先选择：Windows 对应 `win32-x64` 或 `win32-arm64`；Linux 对应 `linux-x64`、`linux-arm64` 或 `linux-armhf`（32 位 ARM）；macOS 对应 `darwin-x64`（Intel）或 `darwin-arm64`（Apple Silicon）。专用包只携带该平台的搜索程序；`universal` 包保留全部 12 种内置搜索程序，无平台后缀的 VSIX 也是通用包。应按扩展宿主选择，例如 Windows 连接 x64 WSL 时选择 `linux-x64`，SSH 连接 ARM64 Linux 时选择 `linux-arm64`。下载后使用 `SHA256SUMS` 中对应文件名的条目校验。通用包表示合并分发已有平台资源，不表示支持纯浏览器版 VS Code 或任意操作系统。
 
@@ -1917,6 +1919,7 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 
 | 命令 | Command ID | 入口 |
 | --- | --- | --- |
+| 选择分析引擎… | `cInsight.selectEngine` | 命令面板 |
 | 打开视图… | `cInsight.openView` | 命令面板；编辑器右键菜单 |
 | 创建组合视图 | `cInsight.combinedViews.create` | 命令面板 |
 | 管理组合视图 | `cInsight.combinedViews.manage` | 命令面板；视图标题栏 |

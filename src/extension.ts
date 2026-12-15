@@ -44,6 +44,7 @@ import { IncludeHierarchyRepository } from "./includeHierarchy/includeHierarchyR
 import { RelationshipGraphPanel } from "./relationshipGraph/relationshipGraphPanel";
 import { ViewRegistry } from "./views/viewRegistry";
 import { ViewDiscovery } from "./views/viewDiscovery";
+import { EngineSelection } from "./activation/engineSelection";
 import { VIEWS, CONTEXT_KEYS, type ViewId } from "./ids";
 import { initializeContextKeys, startAnalysisEngine } from "./activation/runtimeInitialization";
 
@@ -59,6 +60,7 @@ export async function activate(
     log: true,
   });
   context.subscriptions.push(output, clangdOutput);
+  const selection = new EngineSelection(context, output);
   let engine: AnalysisEngine;
   try { engine = configuredAnalysisEngine(); }
   catch (error) {
@@ -66,17 +68,19 @@ export async function activate(
     showInvalidAnalysisEngine(error);
     return;
   }
-  const viewDiscovery = new ViewDiscovery(context, output);
+  if (!selection.pending) selection.remember();
+  const viewDiscovery = new ViewDiscovery(context, output, () => selection.pending);
   context.subscriptions.push(viewDiscovery);
 
   manager = new ClangdManager(
     output,
     new ClangdLogOutputChannel(clangdOutput),
+    selection.pending,
   );
   const builtin = engine === "builtin" ? new BuiltinService(context, output) : undefined;
   builtinService = builtin;
   if (builtin) context.subscriptions.push(builtin);
-  const analysis = new AnalysisService(manager, output, engine, builtin, context);
+  const analysis = new AnalysisService(manager, output, engine, builtin, context, selection);
   context.subscriptions.push(analysis);
   const callRepository = new CallHierarchyRepository(analysis);
   const navigationHistory = new NavigationHistoryExplorer();
@@ -175,7 +179,7 @@ export async function activate(
         `Workspace session limited to ${byteLength} bytes; dropped: ${dropped.join(", ")}.`,
       );
     },
-  });
+  }, () => !analysis.needsSetup);
   const restoreSnapshot = async (
     snapshot: WorkspaceSessionSnapshot | undefined = workspaceSession?.load(true),
     progress?: vscode.Progress<{ message?: string; increment?: number }>,
@@ -291,7 +295,7 @@ export async function activate(
     );
   };
   const initialSession = workspaceSession.load();
-  const reliabilityStatusBar = new ReliabilityStatusBar();
+  const reliabilityStatusBar = new ReliabilityStatusBar(selection.pending);
   reliabilityStatusBar.update(
     projectDiagnostics.currentReliability,
     manager.currentIndexProgress,
@@ -321,7 +325,7 @@ export async function activate(
       clearTimeout(providerConflictTimer);
       providerConflictTimer = undefined;
     }
-    if (engine !== "clangd" || !editor || !isCppDocument(editor.document)) {
+    if (selection.pending || engine !== "clangd" || !editor || !isCppDocument(editor.document)) {
       return;
     }
     providerConflictTimer = setTimeout(() => {
@@ -391,7 +395,7 @@ export async function activate(
     uri: vscode.Uri,
     change: "created" | "changed" | "deleted",
   ): void => {
-    if (engine === "builtin") return;
+    if (engine === "builtin" || selection.pending) return;
     if (compilationDatabaseTimer) {
       clearTimeout(compilationDatabaseTimer);
     }
@@ -777,6 +781,7 @@ export async function activate(
       void projectDiagnostics.refresh();
     }),
     vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (editor && isCppDocument(editor.document)) selection.suggest();
       scheduleDocumentSymbols(editor, 0);
       scheduleDocumentSymbolViewport(editor, 0);
       scheduleProviderConflictCheck(editor);
@@ -938,17 +943,8 @@ export async function activate(
         projectDiagnostics.invalidateCompilationDatabase();
         includeHierarchy.invalidate();
         if (event.affectsConfiguration("cInsight.engine")) {
-          void vscode.window
-            .showInformationMessage(
-              vscode.l10n.t("C Insight analysis engine changed. Reload the window to apply it."),
-              vscode.l10n.t("Reload Window"),
-            )
-            .then((choice) => {
-              if (choice === vscode.l10n.t("Reload Window")) {
-                void vscode.commands.executeCommand("workbench.action.reloadWindow");
-              }
-            });
-        } else if (engine === "clangd") {
+          selection.changed();
+        } else if (engine === "clangd" && !selection.pending) {
           await manager?.restart().catch((error: unknown) => {
             output.appendLine(`Configuration restart failed: ${String(error)}`);
           });
@@ -980,7 +976,12 @@ export async function activate(
     }),
   );
 
-  await initializeContextKeys(engine);
+  await initializeContextKeys(engine, selection.pending);
+  if (selection.pending) {
+    const editor = vscode.window.activeTextEditor;
+    if (editor && isCppDocument(editor.document)) selection.suggest();
+    return;
+  }
   await projectDiagnostics.refresh();
 
   registerProviderSettingRestore(context);
@@ -1116,7 +1117,7 @@ async function updateDocumentSymbols(
   output: vscode.OutputChannel,
   isCurrent: () => boolean = () => true,
 ): Promise<void> {
-  if (!views.isViewVisible(VIEWS.SYMBOLS)) {
+  if (analysis.awaitingEngine || !views.isViewVisible(VIEWS.SYMBOLS)) {
     return;
   }
   if (!editor || !isCppDocument(editor.document)) {

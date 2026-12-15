@@ -44,6 +44,7 @@ export class ClangdManager implements vscode.Disposable {
   constructor(
     private readonly output: vscode.OutputChannel,
     private readonly clangdOutput: vscode.LogOutputChannel,
+    private readonly awaitingEngineSelection = false,
   ) {}
 
   get currentState(): ClangdState {
@@ -83,6 +84,7 @@ export class ClangdManager implements vscode.Disposable {
   }
 
   async start(): Promise<LanguageClient> {
+    if (this.awaitingEngineSelection) throw new vscode.CancellationError();
     if (this.client?.state === State.Running) {
       return this.client;
     }
@@ -246,6 +248,7 @@ export class ClangdManager implements vscode.Disposable {
   }
 
   async restart(): Promise<LanguageClient> {
+    if (this.awaitingEngineSelection) throw new vscode.CancellationError();
     this.setState("restarting");
     if (this.startPromise) {
       await this.startPromise.catch(() => undefined);

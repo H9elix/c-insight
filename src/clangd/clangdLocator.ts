@@ -10,6 +10,12 @@ export interface ClangdInstallation {
   major: number;
 }
 
+export function clangdCandidates(): string[] {
+  return process.platform === "win32"
+    ? ["clangd-22.exe", "clangd-21.exe", "clangd-20.exe", "clangd.exe"]
+    : ["clangd-22", "clangd-21", "clangd-20", "clangd"];
+}
+
 export async function locateClangd(
   configuredPath: string,
 ): Promise<ClangdInstallation> {
@@ -18,10 +24,7 @@ export async function locateClangd(
     return inspectClangd(configuredPath);
   }
 
-  const candidates =
-    process.platform === "win32"
-      ? ["clangd-22.exe", "clangd-21.exe", "clangd-20.exe", "clangd.exe"]
-      : ["clangd-22", "clangd-21", "clangd-20", "clangd"];
+  const candidates = clangdCandidates();
   const errors: string[] = [];
   for (const candidate of candidates) {
     try {

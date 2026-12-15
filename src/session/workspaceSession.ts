@@ -30,6 +30,7 @@ export class WorkspaceSessionManager implements vscode.Disposable {
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly adapters: WorkspaceSessionAdapters,
+    private readonly canSave: () => boolean = () => true,
   ) {}
 
   load(ignoreEnabled = false): WorkspaceSessionSnapshot | undefined {
@@ -68,7 +69,7 @@ export class WorkspaceSessionManager implements vscode.Disposable {
   }
 
   private async saveNow(): Promise<void> {
-    if (!this.enabled || this.suspended) {
+    if (!this.enabled || this.suspended || !this.canSave()) {
       return;
     }
     const captured: WorkspaceSessionSnapshot = {

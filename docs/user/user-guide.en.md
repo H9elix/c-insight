@@ -20,6 +20,8 @@ Reading guide:
 
 ### 1.1 Environment and analysis engines
 
+On first use without an explicit engine, opening C/C++ source or requesting analysis offers **C Insight: Select Analysis Engine…**. Cancel to browse files or search text without starting clangd. Use the yellow status item to choose later. Save to **This Workspace Only** by default or explicitly **Set as User Default** and reload the window. Without a folder only the user option is available. Existing settings keep their VS Code precedence; other projects use the user default or clangd.
+
 Use VS Code 1.95 or newer. Managed clangd is the default engine; clangd 20 or newer is recommended for complete Call Hierarchy support. Microsoft mode requires Microsoft C/C++ in the same extension host. For WSL, SSH and containers, install C Insight and the engine where the source lives. Provide a real compile_commands.json whenever possible.
 
 Set `cInsight.engine` to `builtin` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview uses lexical coloring without requesting another extension's semantic tokens. Native editor completion and compiler diagnostics are not supplied by this backend.
@@ -585,6 +587,7 @@ This section is generated from `package.json`. The table lists Command Palette, 
 
 | Command | Command ID | Entry points |
 | --- | --- | --- |
+| Select Analysis Engine… | `cInsight.selectEngine` | Command Palette |
 | Open View… | `cInsight.openView` | Command Palette; Editor context menu |
 | Create Combined View | `cInsight.combinedViews.create` | Command Palette |
 | Manage Combined View | `cInsight.combinedViews.manage` | Command Palette; View title |

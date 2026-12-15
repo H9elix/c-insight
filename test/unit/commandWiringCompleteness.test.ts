@@ -31,7 +31,7 @@ describe("command wiring completeness", () => {
     for (const { command } of manifest.contributes.commands) {
       const constant = `COMMANDS.${keyFor(command)}`;
       const registrations = [
-        ...source.matchAll(new RegExp(`\\bregister\\(\\s*${constant.replace(".", "\\.")}(?![A-Z0-9_])`, "g")),
+        ...source.matchAll(new RegExp(`\\b(?:register|registerCommand)\\(\\s*${constant.replace(".", "\\.")}(?![A-Z0-9_])`, "g")),
         ...source.matchAll(new RegExp(`\\bregister\\(\\s*["']${command.replaceAll(".", "\\.")}["']`, "g")),
         ...source.matchAll(new RegExp(`\\bregisterCommand\\(\\s*["']${command.replaceAll(".", "\\.")}["']`, "g")),
       ];
