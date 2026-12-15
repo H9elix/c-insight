@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Cycle through definitions in Code Preview or open the searchable list to compare definitions, declarations and other workspace symbols with the same name. Switching candidates keeps the editor cursor, Callers, Callees and References in place.
 - Show Built-in Index file progress in the status bar without a persistent notification. Hover for the phase, elapsed time, file counts and query availability, or check the last successful build and update times afterward. Project Diagnostics also shows these details.
 
 ## 0.25.2
