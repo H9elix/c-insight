@@ -618,6 +618,8 @@
 
 ### CI-REG-046 未等 CI、版本不一致或发布附件不完整
 
+- `0.25.3` 发布完成（`2026-12-15`）：修复开发依赖后，发布提交 `10cc1fa` 通过主干 CI，注释标签、GitHub Release 和商城自动发布均已核验。全部 8 个商城下载包与正式附件一致，见[发布记录](../development/release-packaging.zh-CN.md#11-0253-候选列表与索引进度发布记录)。
+
 - `0.25.3` 发布前审计（`2026-12-15`）：[主干 CI](https://github.com/H9elix/c-insight/actions/runs/49529823041) 和本地 `npm audit --audit-level=low` 均报告 5 项中危告警，来自本地化开发工具的同一条依赖链。按 `@vscode/l10n-dev` 覆盖时 npm 11 可安装，npm 10.9.9 则报告锁文件缺少 `css-what@6.2.2`。改为对直接使用方 `css-select` 定向覆盖 `css-what` 为 `8.1.0` 后，npm 10.9.9 干净安装通过，保留直接依赖及原审计门槛。`dependencyCompatibility` 通过实际依赖链验证选择器匹配和 HTML 到 Markdown 的转换。
 
 - `0.25.2` 发布完成（`2026-12-11` 核验）：维护者验收后，发布提交 `1031316` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/48330758794)首轮全部成功，随后推送准确指向该提交的注释标签。[Release](https://github.com/H9elix/c-insight/actions/runs/48332251638)与[Marketplace 自动发布](https://github.com/H9elix/c-insight/actions/runs/48332640165)均成功。7 个平台包、Universal 及 `SHA256SUMS` 全部核验，版本、发布者、目标、CRC、原生资源／权限、WASM、公开摘要及本地正式构建载荷一致；Linux x64 搜索程序实际执行通过。GitHub 正文匹配版本化双语说明，商城 8 个明确版本端点均可下载，解码 HTTP 压缩后与 GitHub 附件逐字节相同。发布记录见[平台指南](../development/release-packaging.zh-CN.md#10-0252-筛选交互与持久标签发布记录)，交互验收关联 CI-REG-024／042。

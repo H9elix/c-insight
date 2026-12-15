@@ -129,3 +129,11 @@ gh workflow run marketplace-publish.yml --ref main --repo H9elix/c-insight
 `2026-12-11` 完成发布收尾核验：GitHub 正文与版本化双语说明一致，保留原有 0.25／0.24／0.23 功能概述；7 个平台包、Universal 和统一 `SHA256SUMS` 的大小、公开摘要、CRC、版本、发布者、目标、原生资源／权限及 WASM 均通过检查，包内载荷与本地正式构建一致。Linux x64 包内 `rg --version` 实际执行通过。8 个明确版本的商城包均可下载，解码 HTTP 压缩后与 GitHub 附件逐字节一致。
 
 交互验证与持续人工清单见 [CI-REG-024](../validation/historical-issues.zh-CN.md#ci-reg-024)、[CI-REG-042](../validation/historical-issues.zh-CN.md#ci-reg-042)和[工程文件验证](../validation/project-files.zh-CN.md)。真实中文输入法、硬件侧键及其他平台／Remote 环境按相应清单持续回归。
+
+## 11. 0.25.3 候选列表与索引进度发布记录
+
+`2026-12-15`，发布提交 `10cc1fa` 的[主干 CI](https://github.com/H9elix/c-insight/actions/runs/49531177808)首轮通过后，推送指向该提交的注释标签 `v0.25.3`。[Release](https://github.com/H9elix/c-insight/actions/runs/49532335187) 和 [Marketplace 自动发布](https://github.com/H9elix/c-insight/actions/runs/49532612644)均成功。依赖审计与 npm 10 安装兼容性见 [CI-REG-046](../validation/historical-issues.zh-CN.md#ci-reg-046)。
+
+[GitHub 发布正文](https://github.com/H9elix/c-insight/releases/tag/v0.25.3)与[双语说明](../releases/v0.25.3.md)一致。7 个平台包、Universal 和统一 `SHA256SUMS` 的公开摘要、文件大小及包内校验均通过，逐项核对版本、发布者、平台、原生程序与权限、WASM 及本地正式构建载荷。Linux x64 包中提取的搜索程序可运行。商城 8 个明确版本端点的下载内容解码 HTTP 压缩后均与 GitHub 附件逐字节一致。
+
+VS Code 1.95.0 和 1.130.0 的隔离宿主验证了[同名候选切换](../validation/code-preview-header.zh-CN.md#候选切换示例)与[内置索引进度](../validation/builtin-index.zh-CN.md#12-索引进度与耗时)。1.130.0 另通过 clangd 组合视图和 Microsoft C/C++ 宿主回归。其他平台的安装和运行、真实远程工程的悬停显示与计时仍需对应环境检查。
