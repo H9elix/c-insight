@@ -14,7 +14,7 @@
 
 VS Code 会打开一个新窗口，自动打开 `main.c`。终端会打印“测试工程”和“配置文件”，**保留这个终端**，后面重开工程时会用到。
 
-脚本每次都创建新工程和新的 VS Code 配置文件（Profile），直接加载本地开发版。新窗口的主题和扩展列表可能与平时不同，不需要卸载日常版。如果找不到脚本，见第 9 节。
+脚本每次都创建新工程和新的 VS Code 配置文件（Profile）。终端的“预览包”一行显示本轮使用的 Linux x64 VSIX。脚本先核对 `SHA256SUMS`，首次使用时解包到仓库的 `.vscode-test/onboarding/`，再以开发模式加载包内的扩展。重新编译源码不会改变本轮测试版本，也不需要卸载日常版。没有脚本时见第 9 节。
 
 ### 1.2 选择内置索引
 
@@ -77,7 +77,8 @@ VS Code 会打开一个新窗口，自动打开 `main.c`。终端会打印“测
 ```bash
 if read -r -p '测试工程路径：' PROJECT && [[ -f "$PROJECT/main.c" ]]; then
   PROFILE=$(basename -- "$PROJECT")
-  code --new-window --extensionDevelopmentPath="$HOME/projects/c_insight" \
+  EXTENSION=$("$HOME/projects/c-insight-onboarding-test/retest.sh" --extension-path) &&
+  code --new-window --extensionDevelopmentPath="$EXTENSION" \
     --profile "$PROFILE" "$PROJECT" "$PROJECT/main.c"
 else
   echo "找不到 main.c，请核对测试工程路径。"
@@ -190,7 +191,8 @@ if read -r -p '第四轮测试工程路径：' PROJECT && [[ -f "$PROJECT/main.c
   SECOND=$(mktemp -d "$HOME/projects/c-insight-second-XXXXXXXX") &&
   cp -- "$PROJECT/main.c" "$PROJECT/score.c" "$PROJECT/score.h" "$SECOND/" &&
   printf '第二个工程：%s\n' "$SECOND" &&
-  code --new-window --extensionDevelopmentPath="$HOME/projects/c_insight" \
+  EXTENSION=$("$HOME/projects/c-insight-onboarding-test/retest.sh" --extension-path) &&
+  code --new-window --extensionDevelopmentPath="$EXTENSION" \
     --profile "$PROFILE" "$SECOND" "$SECOND/main.c"
 else
   echo "找不到 main.c，请核对测试工程路径。"
@@ -201,7 +203,7 @@ fi
 
 ## 7. 可选：测试 VSIX 安装包
 
-前面测试的是本地开发版。要验证安装包，请在独立的 WSL 测试环境操作，避免替换日常使用的同版本扩展。
+前面直接加载解包后的扩展。如果还要验证 VS Code 的安装过程，请在独立的 WSL 测试环境操作，避免替换日常使用的同版本扩展。
 
 1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 预览包的完整路径，第二行打开一个未加载开发版的新窗口。
 
@@ -214,7 +216,7 @@ realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-status-acti
 3. 在扩展列表中确认 C Insight 已安装在 WSL 端，执行 `Developer: Reload Window`。
 4. 打开 `main.c`，按第 1.2～1.4 节检查引擎选择、建立索引和 4 处调用。
 
-要重开安装版，关闭测试窗口后用下面的命令，粘贴本轮 `--bare` 打印的工程路径。第 2.2 节的命令只用于开发版。
+要重开安装版，关闭测试窗口后用下面的命令，粘贴本轮 `--bare` 打印的工程路径。第 2.2 节的命令用于隔离加载预览包。
 
 ```bash
 if read -r -p '安装版测试工程路径：' PROJECT && [[ -f "$PROJECT/main.c" ]]; then
@@ -228,7 +230,8 @@ fi
 
 | 现象 | 怎么做 |
 | --- | --- |
-| 脚本提示缺少 `dist` 文件，或刚改过插件源码 | 在已安装依赖的仓库执行 `npm --prefix "$HOME/projects/c_insight" run build`，再运行脚本 |
+| 脚本找不到预览包或校验失败 | 检查终端提示的 VSIX 和同目录的 `SHA256SUMS` 是否来自同一次打包。执行 `"$HOME/projects/c-insight-onboarding-test/retest.sh" --extension-path` 可单独检查加载目录，不创建工程 |
+| 想直接测试刚改过的源码 | 在已安装依赖的仓库执行 `npm --prefix "$HOME/projects/c_insight" run build`，按第 9 节加载本地构建 |
 | 没出现引擎选择框 | 确认打开了本轮的 `main.c`。检查用户、远程和工作区的设置 JSON 是否已经写了 `cInsight.engine`；需要手动选择时执行“C Insight：选择分析引擎…” |
 | 没出现建索引通知 | 执行“C Insight：关于”确认当前引擎。若状态栏黄色，单击它即可手动建立；若已有可用索引，直接查调用者 |
 | 重开后又被询问 | 核对工程路径和配置文件名是否与上次一致，确认上次点的是“此工程不再提示” |
@@ -241,7 +244,7 @@ fi
 
 ## 9. 附录：没有 retest.sh 时手动启动
 
-`retest.sh` 是仓库外的本地脚本。没有脚本时，可用以下步骤代替第 1.1 节。每次需要新工程时重复这三步。
+`retest.sh` 是仓库外的本地脚本。没有脚本时，可用以下步骤代替第 1.1 节。每次需要新工程时重复这三步。使用本地构建时，第 2.2 节和第 6 节命令中的 `EXTENSION=…` 一行改为 `EXTENSION="$HOME/projects/c_insight"`。
 
 1. 在 WSL 终端创建测试目录，保留这个终端。
 
