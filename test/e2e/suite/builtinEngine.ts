@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import * as vscode from "vscode";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import type { BuiltinService } from "../../../src/builtin/builtinService";
@@ -48,12 +49,23 @@ export async function run(): Promise<void> {
   const editor = await vscode.window.showTextDocument(main);
   const position = new vscode.Position(1, main.lineAt(1).text.indexOf("report"));
   editor.selection = new vscode.Selection(position, position);
+  await vscode.commands.executeCommand("cInsight.refresh");
+  assert((await analysis.documentSymbols(main.uri)).some(symbol => symbol.name === "main"));
+  assert.equal(startup.length, 0, "Local outlines must not start project progress");
+  assert.equal(builtin.status.needsConsent, true);
+  assert.equal(status.text, "C Insight: No index built");
+  assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
+  assert.equal(status.command, "cInsight.setup");
+  assert.equal(builtin.status.fullScans, 0);
+  assert(!existsSync(join(root.fsPath, ".c-insight")));
+  assert.equal(await vscode.commands.executeCommand("cInsight.builtin.updateIndex"), true);
   const definitions = await analysis.definition(main.uri, position);
   assert.equal(definitions.length, 1); assert.equal(definitions[0].uri.toString(), vscode.Uri.joinPath(root, "api.c").toString());
   const expectedCache = builtinCacheLocation([{ uri: root.toString(), fsPath: root.fsPath }]);
   await builtin.flush();
   progress.dispose();
-  for (const phase of ["loading", "scanning", "files", "organizing"]) assert(startup.some(event => event.phase === phase), phase);
+  // Loading is only needed on cold startup. The outline already initialized the parser.
+  for (const phase of ["scanning", "files", "organizing"]) assert(startup.some(event => event.phase === phase), phase);
   const checking = startup.find(event => event.phase === "files")!;
   assert.match(checking.text, /^\$\(sync~spin\) C Insight: Indexing \d+%$/);
   assert.match(checking.tooltip, /Building index \d+% · \d+:\d\d/);
@@ -214,6 +226,12 @@ export async function run(): Promise<void> {
       await waitFor(() => added, "Workspace folder addition event did not arrive");
     } finally { adding.dispose(); }
     await waitFor(() => vscode.workspace.workspaceFolders?.length === 2, "Second workspace folder was not added");
+    assert(builtin.status.needsConsent);
+    const beforeOutline = builtin.status.fullScans;
+    assert((await analysis.documentSymbols(main.uri)).length);
+    assert.equal(builtin.status.fullScans, beforeOutline);
+    await assert.rejects(analysis.workspaceSymbols("extra_root_symbol"), /cancel/i);
+    assert.equal(await vscode.commands.executeCommand("cInsight.builtin.updateIndex"), true);
     assert.equal((await analysis.workspaceSymbols("extra_root_symbol")).length, 1, `New root was not indexed: ${JSON.stringify(builtin.status)}`);
     const multiple = builtinCacheLocation(vscode.workspace.workspaceFolders!.map(folder => ({ uri: folder.uri.toString(), fsPath: folder.uri.fsPath })));
     assert.notEqual(multiple.cacheFile, expectedCache.cacheFile); assert.equal(builtin.status.cacheFile, multiple.cacheFile);
@@ -225,6 +243,7 @@ export async function run(): Promise<void> {
       await waitFor(() => removed, "Workspace folder removal event did not arrive");
     } finally { removing.dispose(); }
     await waitFor(() => vscode.workspace.workspaceFolders?.length === 1, "Second workspace folder was not removed");
+    assert(!builtin.status.needsConsent);
     assert.equal((await analysis.workspaceSymbols("extra_root_symbol")).length, 0);
     assert.equal(builtin.status.cacheFile, expectedCache.cacheFile);
   } finally { await rm(secondRootDirectory, { recursive: true, force: true }); }

@@ -119,7 +119,7 @@ describe("explicit analysis engine configuration", () => {
     await assert.rejects(loaded.startAnalysisEngine("tree-sitter", manager, output, () => calls.push("notice")), engineModel.InvalidAnalysisEngineError);
     assert.equal(calls.length, 0);
     await loaded.startAnalysisEngine("builtin", manager, output, () => calls.push("notice"));
-    assert.deepEqual(calls, ["Analysis engine: Built-in Index (initialized on first query)"]);
+    assert.deepEqual(calls, ["Analysis engine: Built-in Index"]);
     await loaded.initializeContextKeys("builtin");
     assert(contexts.some(args => args[1] === "cInsight.builtinEngine" && args[2] === true));
     assert(contexts.every(args => args[1] !== "cInsight.treeSitterEngine"));

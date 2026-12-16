@@ -29,6 +29,7 @@ import {
 import { MicrosoftSemanticProvider } from "./microsoftSemanticProvider";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import type { AnalysisBackend } from "../builtin/builtinService";
+import { COMMANDS } from "../ids";
 import { copySourceProof } from "../builtin/sourceProvenance";
 import { MacroEncodingFallback } from "../clangd/macroEncodingFallback";
 import { isPrivateMacroDocument } from "../clangd/privateMacroDocuments";
@@ -149,8 +150,25 @@ export class AnalysisService {
 
   get sourceIndexStatus() { return this.backend?.status; }
   get awaitingEngine(): boolean { return Boolean(this.selection?.pending); }
-  get needsSetup(): boolean { return this.awaitingEngine; }
-  suggestSetup(): void { this.selection?.suggest(); }
+  get needsSetup(): boolean { return this.awaitingEngine || !!this.backend?.consent?.required; }
+  suggestSetup(): void {
+    if (this.awaitingEngine) this.selection?.suggest();
+    else this.backend?.consent?.suggest();
+  }
+  allowIndex(): void { this.backend?.consent?.allow(); }
+  get setup() {
+    if (!this.needsSetup) return undefined;
+    const choose = { label: vscode.l10n.t("Switch Analysis Engine…"), command: COMMANDS.SELECT_ENGINE };
+    return this.awaitingEngine
+      ? { message: vscode.l10n.t("Select an analysis engine to browse C/C++ symbols."),
+        actions: [{ ...choose, label: vscode.l10n.t("Select Analysis Engine…") }] }
+      : { message: vscode.l10n.t("No index has been built for this project."),
+        actions: [{ label: vscode.l10n.t("Build Index"), command: COMMANDS.BUILTIN_UPDATE_INDEX }, choose] };
+  }
+  async runSetupAction(command: unknown): Promise<void> {
+    const action = this.setup?.actions.find(item => item.command === command);
+    if (action) await vscode.commands.executeCommand(action.command);
+  }
   invalidateSourceIndex(): void { this.backend?.invalidate?.(); }
   async refreshSourceIndex(): Promise<void> { await this.backend?.refresh?.(); }
   async rebuildSourceIndex(): Promise<void> {

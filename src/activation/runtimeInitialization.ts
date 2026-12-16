@@ -28,7 +28,7 @@ export async function startAnalysisEngine(
 ): Promise<void> {
   parseAnalysisEngine(engine);
   if (engine === "builtin") {
-    output.appendLine("Analysis engine: Built-in Index (initialized on first query)");
+    output.appendLine("Analysis engine: Built-in Index");
     return;
   }
   if (engine === "microsoft") {

@@ -8,8 +8,11 @@ import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
 import { BuiltinProgressTracker, type FileProgress } from "./indexProgress";
 import { queryHeapLimitMiB } from "./resourceLimits";
+import { IndexConsent } from "./indexConsent";
+import { SnapshotCache } from "./snapshotCache";
 
 export interface AnalysisBackend {
+  readonly consent?: IndexConsent;
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
   invalidate?(): void;
@@ -19,6 +22,7 @@ export interface AnalysisBackend {
 
 /** Only filesystem discovery and buffer capture run in the Extension Host. */
 export class BuiltinService implements AnalysisBackend, vscode.Disposable {
+  readonly consent: IndexConsent;
   private worker?: Worker;
   private initialized?: Promise<void>;
   private indexing?: Promise<void>;
@@ -50,6 +54,13 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   readonly onDidCommit = this.commitEmitter.event;
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
+    this.consent = new IndexConsent(context.workspaceState, async () => {
+      const { location, key } = this.indexScope();
+      if (!await new SnapshotCache(location).exists()) return false;
+      await this.ensureInitialized(true);
+      return Boolean(await this.send("checkCache", { ...location, key }));
+    }, output);
+    this.subscriptions.push(this.consent);
     const watcher = vscode.workspace.createFileSystemWatcher(BUILTIN_GLOB);
     const sourceChanged = (uri: vscode.Uri, deleted = false) => {
       if (uri.scheme !== "file" || isBuiltinCachePath(uri.path) || !BUILTIN_EXTENSIONS.test(uri.fsPath)) return;
@@ -66,12 +77,17 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       vscode.workspace.onDidRenameFiles(event => event.files.forEach(file => { operation(file.oldUri, true); operation(file.newUri); })),
       vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath) && !isBuiltinCachePath(event.document.uri.path)) this.invalidationEmitter.fire(); }),
-      vscode.workspace.onDidChangeWorkspaceFolders(() => this.invalidate(true)), vscode.workspace.onDidChangeConfiguration(event => {
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        this.invalidate(true);
+        this.consent.reset();
+      }), vscode.workspace.onDidChangeConfiguration(event => {
         if (["cInsight.builtin", "files.exclude", "files.encoding", "files.autoGuessEncoding", "files.candidateGuessEncodings"].some(section => event.affectsConfiguration(section))) this.invalidate(true);
       }));
   }
 
-  get status(): BuiltinIndexStats { return { ...this.stats, ...this.progress.snapshot, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
+  get status(): BuiltinIndexStats {
+    if (this.consent.required) return { ...emptyBuiltinStats(), available: false, fullScans: this.fullScans, needsConsent: true };
+    return { ...this.stats, ...this.progress.snapshot, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
     pendingChanges: this.journal.pending, fullScans: this.fullScans }; }
 
@@ -82,11 +98,15 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     this.invalidationEmitter.fire();
   }
 
-  async whenIdle(): Promise<void> { await this.ensureInitialized(); if (this.buildError) throw this.buildError; await this.reconcile(); }
+  async whenIdle(): Promise<void> {
+    if (this.consent.required) return;
+    await this.ensureInitialized(); if (this.buildError) throw this.buildError; await this.reconcile();
+  }
   refresh(): Promise<void> { return this.maintain(false); }
   rebuild(): Promise<void> { return this.maintain(true); }
 
   private maintain(rebuild: boolean): Promise<void> {
+    if (this.consent.required) return Promise.reject(new vscode.CancellationError());
     const epoch = this.journal.currentEpoch;
     if (this.maintenance?.epoch === epoch && (this.maintenance.rebuild || !rebuild)) return this.maintenance.promise;
     this.buildError = undefined; this.changeRevision++; this.journal.requestFull(rebuild);
@@ -108,6 +128,20 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   async request(method: string, params: any, token?: vscode.CancellationToken): Promise<unknown> {
     if (token?.isCancellationRequested) throw new vscode.CancellationError();
+    if (this.consent.required) {
+      await this.consent.check();
+      if (this.consent.required) {
+        this.consent.suggest();
+        if (method !== "textDocument/documentSymbol") throw new vscode.CancellationError();
+        const uri = params.textDocument.uri;
+        const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri);
+        if (!document || document.uri.scheme !== "file" || isBuiltinCachePath(document.uri.path)) return [];
+        const text = document.getText();
+        if (Buffer.byteLength(text) > this.maximumFileSize()) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
+        await this.observe(this.ensureInitialized(true), token);
+        return this.observe(this.send("documentOutline", { uri, text }), token);
+      }
+    }
     if (this.failure) throw new Error(`Built-in Index worker is unavailable. Adjust source budgets/exclusions and Reload Window. ${this.failure.message}`);
     await this.observe(this.ensureInitialized(), token);
     if (!this.buildError) {
@@ -133,14 +167,16 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     } catch (error) { this.documentVersions.clear(); throw error; }
   }
 
-  private async ensureInitialized(): Promise<void> {
+  private async ensureInitialized(parserOnly = false): Promise<void> {
     if (this.disposed) throw new Error("Built-in Index is disposed");
     if (this.failure) throw this.failure;
     if (!this.initialized) {
-      const loading = this.progress.start("build", true);
-      this.initialized = this.initialize().then(() => this.progress.finish(loading, true), error => {
+      const loading = parserOnly ? undefined : this.progress.start("build", true);
+      this.initialized = this.initialize(parserOnly).then(() => {
+        if (loading !== undefined) this.progress.finish(loading, true);
+      }, error => {
         this.initialized = undefined;
-        this.progress.finish(loading, false);
+        if (loading !== undefined) this.progress.finish(loading, false);
         throw error;
       });
     }
@@ -182,6 +218,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   private async ensureIndexed(): Promise<void> {
     while (this.journal.pending || this.indexing) {
+      if (this.consent.required) return;
       if (!this.indexing) {
         const batch = this.journal.take();
         const operation = batch.rebuild ? "rebuild" : !batch.full ? "incremental" : this.status.available ? "check" : "build";
@@ -198,7 +235,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     }
   }
 
-  private async initialize(): Promise<void> {
+  private async initialize(parserOnly: boolean): Promise<void> {
     const maximumMiB = vscode.workspace.getConfiguration("cInsight.builtin").get<number>("maximumIndexSize", 256);
     const worker = new Worker(path.join(this.context.extensionPath, "dist/builtinIndexWorker.js"), {
       // A forced rebuild retains a complete committed generation while staging
@@ -237,7 +274,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const maximumBytes = maximumMiB * 1024 * 1024;
     try {
       const scope = this.indexScope();
-      await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes, ...scope.location, key: scope.key });
+      await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes,
+        ...parserOnly ? {} : scope.location, key: scope.key });
     } catch (error) {
       if (this.worker === worker) this.worker = undefined;
       this.failure = error instanceof Error ? error : new Error(String(error));

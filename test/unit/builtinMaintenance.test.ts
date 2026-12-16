@@ -28,6 +28,8 @@ function fixture() {
   runInNewContext(compiled, { module, exports: module.exports, setTimeout, clearTimeout, require: (id: string) => {
     if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
     if (id === "./model") return model;
+    if (id === "./indexConsent") return { IndexConsent: class { required = false; dispose() {} } };
+    if (id === "./snapshotCache") return {};
     if (id === "./cachePolicy") return cache;
     if (id === "./changeJournal") return changes;
     if (id === "./resourceLimits") return resources;

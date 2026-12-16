@@ -20,6 +20,7 @@ export interface IndexedFile {
   symbols: IndexedSymbol[]; occurrences: IndexedOccurrence[]; scopes: IndexedScope[];
 }
 export interface BuiltinIndexStats {
+  needsConsent?: boolean;
   progress?: BuiltinProgress; timings?: BuiltinTimings;
   state: "idle" | "indexing" | "ready" | "failed";
   files: number; symbols: number; occurrences: number;

@@ -74,6 +74,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     editor: vscode.TextEditor | undefined = vscode.window.activeTextEditor,
   ): Promise<void> {
     const generation = ++this.generation;
+    if (this.analysis.needsSetup) return;
     const result = await this.build(editor);
     if (generation === this.generation) {
       this.reliability = result.reliability;

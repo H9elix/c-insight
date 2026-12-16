@@ -69,7 +69,7 @@ export async function activate(
     return;
   }
   if (!selection.pending) selection.remember();
-  const viewDiscovery = new ViewDiscovery(context, output, () => selection.pending);
+  const viewDiscovery = new ViewDiscovery(context, output, () => selection.pending || !!builtin?.consent.required);
   context.subscriptions.push(viewDiscovery);
 
   manager = new ClangdManager(
@@ -226,7 +226,7 @@ export async function activate(
     });
     await runStep("restoring relationship graph", async () => {
       if (
-        snapshot.relationshipGraph &&
+        !analysis.needsSetup && snapshot.relationshipGraph &&
         vscode.workspace
           .getConfiguration("cInsight.session")
           .get<boolean>("restoreRelationshipGraph", true)
@@ -236,7 +236,7 @@ export async function activate(
     });
     await runStep("checking call hierarchy location", async () => {
       if (
-        !snapshot.callHierarchy ||
+        analysis.needsSetup || !snapshot.callHierarchy ||
         !vscode.workspace
           .getConfiguration("cInsight.session")
           .get<boolean>("restoreCallHierarchy", true)
@@ -781,7 +781,7 @@ export async function activate(
       void projectDiagnostics.refresh();
     }),
     vscode.window.onDidChangeActiveTextEditor((editor) => {
-      if (editor && isCppDocument(editor.document)) selection.suggest();
+      if (editor && isCppDocument(editor.document)) analysis.suggestSetup();
       scheduleDocumentSymbols(editor, 0);
       scheduleDocumentSymbolViewport(editor, 0);
       scheduleProviderConflictCheck(editor);
@@ -955,7 +955,30 @@ export async function activate(
   );
 
   let lastProgressRefresh = 0;
+  let resumeAfterBuild = false;
+  let controllerStarted = false;
+  const updateSetup = () => {
+    views.updateSetup();
+    symbolSearch.updateSetup();
+    reliabilityStatusBar.update(projectDiagnostics.currentReliability, manager!.currentIndexProgress, builtin?.status);
+  };
+  const resumeBrowsing = () => {
+    if (!controllerStarted) return;
+    controller.refresh();
+    symbolSearch.updateSetup(true);
+  };
   if (builtin) context.subscriptions.push(
+    builtin.consent.onDidChange(reason => {
+      if (reason === "mute") return;
+      resumeAfterBuild = reason === "allow";
+      updateSetup();
+      scheduleProjectDiagnosticsRefresh(0);
+      if (reason === "existing") resumeBrowsing();
+      if (reason === "reset") {
+        const editor = vscode.window.activeTextEditor;
+        if (editor && isCppDocument(editor.document)) analysis.suggestSetup();
+      }
+    }),
     builtin.onDidChangeProgress(status => {
       if (status.progress && !showIndexActivity(status.progress)) return;
       reliabilityStatusBar.update(projectDiagnostics.currentReliability, manager!.currentIndexProgress, status);
@@ -968,7 +991,13 @@ export async function activate(
       views.markCallHierarchyDirty();
       views.preview.invalidateCandidates();
     }),
-    builtin.onDidChange(() => scheduleProjectDiagnosticsRefresh(150)),
+    builtin.onDidChange(status => {
+      if (resumeAfterBuild && status.available && !status.updating) {
+        resumeAfterBuild = false;
+        resumeBrowsing();
+      }
+      scheduleProjectDiagnosticsRefresh(150);
+    }),
     builtin.onDidInvalidate(() => {
       views.markCallHierarchyDirty();
       views.markPinnedViewsStale();
@@ -977,9 +1006,12 @@ export async function activate(
   );
 
   await initializeContextKeys(engine, selection.pending);
+  const active = vscode.window.activeTextEditor;
+  const hasSource = !!active && isCppDocument(active.document);
+  if (builtin && (initialSession || hasSource)) await builtin.consent.check();
+  updateSetup();
+  if (hasSource) analysis.suggestSetup();
   if (selection.pending) {
-    const editor = vscode.window.activeTextEditor;
-    if (editor && isCppDocument(editor.document)) selection.suggest();
     return;
   }
   await projectDiagnostics.refresh();
@@ -996,6 +1028,7 @@ export async function activate(
       });
     }
     workspaceSession.startAutosave();
+    controllerStarted = true;
     controller.start();
     await updateDocumentSymbols(
       vscode.window.activeTextEditor,

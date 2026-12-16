@@ -2,6 +2,7 @@
   "capability.untrustedWorkspaces.description": "Text search is available in Restricted Mode. Replacement and managed clangd require workspace trust.",
   "command.cInsight.openView.title": "C Insight: Open View…",
   "command.cInsight.selectEngine.title": "C Insight: Select Analysis Engine…",
+  "command.cInsight.setup.title": "C Insight: Check Project Setup",
   "submenu.cInsight.symbolNavigation.label": "C Insight: Symbol Navigation",
   "configuration.cInsight.combinedViews.hoverDirection.description": "Legacy combination-wide direction, read for compatibility and migrated to explicit per-pane hoverDirections on the next layout save. New layouts use per-pane directions.",
   "configuration.cInsight.combinedViews.hoverDirections.description": "Per-pane hover directions: forward expands right/down, backward expands left/up, both borrows on both sides. Unset panes follow visible order: the last expanded pane uses both; other panes use forward. Explicit choices stay with panes when reordered.",

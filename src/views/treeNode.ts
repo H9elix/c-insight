@@ -78,6 +78,13 @@ export class MutableTreeProvider
   implements vscode.TreeDataProvider<TreeNode>, vscode.Disposable
 {
   private roots: TreeNode[] = [];
+  private setupRows?: TreeNode[];
+  setSetupRows(rows?: TreeNode[]): void {
+    if (rows || this.setupRows) {
+      this.setupRows = rows;
+      this.emitter.fire();
+    }
+  }
   private interactionScope = "unregistered";
   private readonly pendingChildren = new WeakMap<TreeNode, Promise<TreeNode[]>>();
   private readonly childrenRevisions = new WeakMap<TreeNode, number | undefined>();
@@ -111,7 +118,7 @@ export class MutableTreeProvider
   }
 
   getRoots(): TreeNode[] {
-    return this.roots;
+    return this.setupRows ?? this.roots;
   }
 
   refresh(node?: TreeNode): void {
@@ -156,7 +163,7 @@ export class MutableTreeProvider
 
   async getChildren(node?: TreeNode): Promise<TreeNode[]> {
     if (!node) {
-      return this.roots;
+      return this.getRoots();
     }
     const revision = node.childrenRevision?.();
     if (node.loadChildren && (!node.children || this.reloadChildren.has(node))) {

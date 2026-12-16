@@ -55,6 +55,7 @@ interface RenderedDocument {
 }
 
 interface PreviewMessage {
+  action?: unknown;
   type?: unknown;
   session?: unknown;
   line?: unknown;
@@ -314,7 +315,7 @@ export class CodePreviewProvider
     this.state = undefined;
     this.allPresentations().forEach(view => {
       view.renderGeneration++; view.rendered = undefined;
-      if (view.view) view.view.webview.html = emptyHtml();
+      if (view.view) view.view.webview.html = emptyHtml(this.analysis.setup);
     });
   }
 
@@ -476,8 +477,15 @@ export class CodePreviewProvider
     this.view = undefined;
   }
 
+  updateSetup(): void {
+    if (!this.state) void this.renderAll();
+  }
+
   private async receiveMessage(message: PreviewMessage): Promise<void> {
     switch (message.type) {
+      case "setup":
+        if (!this.state) await this.analysis.runSetupAction(message.action);
+        break;
       case "candidatePrevious":
       case "candidateNext":
       case "candidateList":
@@ -489,6 +497,7 @@ export class CodePreviewProvider
         this.refreshColors();
         break;
       case "previewDefinition": {
+        if (this.analysis.needsSetup) { this.analysis.suggestSetup(); break; }
         const position = this.validPosition(message);
         if (position) {
           await this.followDefinition(position);
@@ -733,7 +742,7 @@ export class CodePreviewProvider
     }
     if (!this.state) {
       this.rendered = undefined;
-      this.view.webview.html = emptyHtml();
+      this.view.webview.html = emptyHtml(this.analysis.setup);
       return;
     }
     const { location } = this.state;
@@ -924,7 +933,7 @@ export class CodePreviewProvider
     startLine: number,
     endLine: number,
   ): Promise<Map<number, SemanticTokenSpan[]> | undefined> {
-    if (this.analysis.analysisEngine === "builtin") return undefined;
+    if (this.analysis.awaitingEngine || this.analysis.analysisEngine === "builtin") return undefined;
     const key = `${document.uri.toString()}\0${document.version}`;
     let entry = this.semanticTokens.get(key);
     if (entry) {
@@ -1187,7 +1196,21 @@ function previewModeLabel(mode: PreviewMode): string {
   }
 }
 
-function emptyHtml(): string {
+function emptyHtml(setup: AnalysisService["setup"]): string {
+  if (setup) {
+    const nonce = randomBytes(16).toString("base64");
+    return `<!doctype html><html><head>
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
+      <style nonce="${nonce}">button{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:none;padding:5px 9px;margin:0 6px 6px 0;cursor:pointer}button:hover{background:var(--vscode-button-hoverBackground)}</style>
+      </head><body><p>${escapeHtml(setup.message)}</p>
+      ${setup.actions.map(({command, label}) => `<button data-action="${escapeHtml(command)}">${escapeHtml(label)}</button>`).join("")}
+      <script nonce="${nonce}">
+        const vscode = acquireVsCodeApi();
+        for (const button of document.querySelectorAll('button')) {
+          button.onclick = () => vscode.postMessage({type:'setup', action:button.dataset.action});
+        }
+      </script></body></html>`;
+  }
   return staticHtml(
     vscode.l10n.t("Code Preview"),
     "",

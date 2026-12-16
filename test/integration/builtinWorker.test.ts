@@ -305,12 +305,15 @@ describe("bundled Built-in Index worker and persistent index", () => {
     try {
       const incompatible = await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes, key: "changed-encoding-or-exclusion" });
       assert.equal(incompatible.stats.available, false, "An incompatible warm snapshot must not become queryable");
+      assert.equal((await connection.send("checkCache", {cacheFile, key: "changed-encoding-or-exclusion"})).result, false);
       await assert.rejects(connection.send("query", query("disk_value")), /not ready/);
     } finally { await connection.stop(); }
     await utimes(cacheFile, new Date(1000000000), new Date(1000000000));
     connection = client();
     try {
-      const initialized = await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes, key: sync.key });
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes });
+      const initialized = await connection.send("checkCache", { cacheFile, key: sync.key });
+      assert.equal(initialized.result, true);
       assert.equal(initialized.stats.cacheLoaded, true);
       assert.equal((await connection.send("query", query("disk_value"))).result.length, 1, "A compatible warm snapshot must serve queries before reconciliation");
       const warm = await connection.send("sync", sync);

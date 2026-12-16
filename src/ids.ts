@@ -2,6 +2,7 @@
 
 export const COMMANDS = {
   SELECT_ENGINE: "cInsight.selectEngine",
+  SETUP: "cInsight.setup",
   OPEN_VIEW: "cInsight.openView",
   COMBINED_VIEWS_CREATE: "cInsight.combinedViews.create",
   COMBINED_VIEWS_MANAGE: "cInsight.combinedViews.manage",

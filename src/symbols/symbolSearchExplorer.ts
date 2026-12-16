@@ -32,6 +32,7 @@ interface SymbolSearchViewGroup {
 }
 
 interface SymbolSearchViewState {
+  setupActions?: Array<{label: string; command: string}>;
   type: "state";
   query: string;
   status: string;
@@ -76,7 +77,9 @@ export class SymbolSearchExplorer
         }
         if (message.type !== "ready") this.view = webviewView;
         if (message.type === "focus") return;
-        if (message.type === "query") {
+        if (message.type === "setup") {
+          void this.analysis.runSetupAction(message.command);
+        } else if (message.type === "query") {
           this.scheduleSearch(message.query);
         } else if (message.type === "clear") {
           this.clear();
@@ -271,6 +274,10 @@ export class SymbolSearchExplorer
 
   private async executeSearch(query: string, generation: number): Promise<void> {
     try {
+      if (this.analysis.needsSetup) {
+        this.analysis.suggestSetup();
+        return;
+      }
       const raw = await this.analysis.workspaceSymbols(query.trim());
       if (generation !== this.generation) {
         return;
@@ -337,7 +344,22 @@ export class SymbolSearchExplorer
     this.presentations.forEach(view => { if (view.visible) void view.webview.postMessage(state); });
   }
 
+  updateSetup(resume = false): void {
+    if (this.analysis.needsSetup) {
+      this.generation++;
+      this.loading = false;
+      this.results = [];
+      this.error = undefined;
+    } else if (resume && this.query.trim() && [...this.presentations].some(view => view.visible)) {
+      void this.searchNow(this.query);
+      return;
+    }
+    this.publish();
+  }
+
   private viewState(): SymbolSearchViewState {
+    const setup = this.analysis.setup;
+    if (setup) return { type: "state", query: this.query, status: setup.message, setupActions: setup.actions, flat: true, groups: [] };
     const visible = this.loading ? [] : this.visibleResults;
     const groups = visible.length > 0
       ? groupWorkspaceSymbols(visible, this.grouping)

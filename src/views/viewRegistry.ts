@@ -986,6 +986,18 @@ export class ViewRegistry implements vscode.Disposable {
     ]);
   }
 
+  updateSetup(): void {
+    for (const tree of [this.context, this.callers, this.callees, this.references, this.symbols, this.status]) {
+      const setup = tree === this.symbols && !this.analysis.awaitingEngine ? undefined : this.analysis.setup;
+      tree.setSetupRows(setup && [
+        viewStatusNode(setup.message, "idle"),
+        ...setup.actions.map(({ label, command }) =>
+          viewStatusNode(label, "idle", { command: { command, title: label } })),
+      ]);
+    }
+    this.preview.updateSetup();
+  }
+
   clearContext(): void {
     this.currentPreferredLocation = undefined;
     this.context.setRoots([

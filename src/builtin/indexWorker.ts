@@ -2,7 +2,7 @@ import { parentPort } from "node:worker_threads";
 import { createHash } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
-import { BuiltinIndex } from "./index";
+import { BuiltinIndex, documentOutline } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, type IndexedFile, type BuiltinSkipReason } from "./model";
 import { SourceBuilder, installSourceBuilder, isSourceBuilder, type SourceFile, type SourceMetadata } from "./sourceBuilder";
@@ -59,6 +59,15 @@ async function handle(method: string, params: any): Promise<unknown> {
     initialized = true; refreshStats(); return true;
   }
   if (!initialized) throw new Error("Built-in Index worker is not initialized");
+  if (method === "checkCache") {
+    await configureCache(params);
+    refreshStats();
+    return available && stats.cacheLoaded && key === params.key;
+  }
+  if (method === "documentOutline") {
+    // A local outline must not populate disk models, overlays, snapshots or project statistics.
+    return documentOutline(parser.parse(params.uri, params.text));
+  }
   if (method === "invalidate") {
     epoch++; builder?.dispose(); builder = undefined;
     if (params.blockQueries) { available = false; stats.state = "indexing"; }

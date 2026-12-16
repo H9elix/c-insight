@@ -1,0 +1,82 @@
+import * as vscode from "vscode";
+import { createHash } from "node:crypto";
+import { COMMANDS } from "../ids";
+
+export function indexScopeId(): string | undefined {
+  const roots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.toString());
+  return roots?.length ? createHash("sha256").update(JSON.stringify(roots)).digest("hex") : undefined;
+}
+
+type Decision = "allow" | "mute";
+
+/** Consent belongs to a set of roots, independently of the optional browsing session. */
+export class IndexConsent implements vscode.Disposable {
+  private scope = indexScopeId();
+  private decision: Decision | undefined;
+  private revision = 0;
+  private prompted = new Set<string>();
+  private probe?: Promise<void>;
+  private disposed = false;
+  private readonly changed = new vscode.EventEmitter<"reset" | "existing" | Decision>();
+  readonly onDidChange = this.changed.event;
+
+  constructor(private readonly state: vscode.Memento, private readonly existingIndex: () => Promise<boolean>,
+    private readonly log: vscode.OutputChannel) { this.decision = this.read(); }
+
+  get required(): boolean { return !!this.scope && this.decision !== "allow"; }
+  private read(): Decision | undefined {
+    return this.scope ? this.state.get<Decision>("builtinConsent." + this.scope) : undefined;
+  }
+
+  reset(): void {
+    this.revision++;
+    this.scope = indexScopeId();
+    this.decision = this.read();
+    this.probe = undefined;
+    this.changed.fire("reset");
+  }
+
+  allow(): void { if (this.required) this.remember("allow"); }
+
+  private remember(decision: Decision, existing = false): void {
+    if (!this.scope || this.disposed) return;
+    this.revision++;
+    this.decision = decision;
+    void this.state.update("builtinConsent." + this.scope, decision).then(undefined, error =>
+      this.log.appendLine("Could not persist index preference: " + String(error)));
+    this.changed.fire(existing ? "existing" : decision);
+  }
+
+  // On upgrade, validate the existing snapshot before treating it as a previous build.
+  async check(): Promise<void> {
+    if (!this.required || this.decision || this.disposed) return;
+    const revision = this.revision;
+    await (this.probe ??= this.existingIndex().then(valid => {
+      if (valid && revision === this.revision) this.remember("allow", true);
+    }).catch(error => this.log.appendLine("Could not check the existing index: " + String(error))));
+  }
+
+  suggest(): void {
+    if (!this.required || this.decision || !this.scope || this.prompted.has(this.scope) || this.disposed) return;
+    const revision = this.revision;
+    void this.check().then(async () => {
+      if (this.disposed || revision !== this.revision || !this.scope || this.prompted.has(this.scope) ||
+          vscode.workspace.getConfiguration("cInsight").get("engine") !== "builtin") return;
+      this.prompted.add(this.scope);
+      const build = vscode.l10n.t("Build Index");
+      const later = vscode.l10n.t("Not Now");
+      const mute = vscode.l10n.t("Don't Ask Again for This Project");
+      const change = vscode.l10n.t("Switch Analysis Engine…");
+      const answer = await vscode.window.showInformationMessage(
+        vscode.l10n.t("C Insight: Build the Built-in Index for this project? Definitions, references and calls require an index. Large projects may take time and disk space."),
+        build, later, mute, change);
+      if (this.disposed || revision !== this.revision || this.scope !== indexScopeId() ||
+          vscode.workspace.getConfiguration("cInsight").get("engine") !== "builtin") return;
+      if (answer === build) await vscode.commands.executeCommand(COMMANDS.BUILTIN_UPDATE_INDEX);
+      else if (answer === mute) this.remember("mute");
+      else if (answer === change) await vscode.commands.executeCommand(COMMANDS.SELECT_ENGINE);
+    }).catch(error => this.log.appendLine("Index setup failed: " + String(error)));
+  }
+
+  dispose(): void { this.disposed = true; this.changed.dispose(); }
+}

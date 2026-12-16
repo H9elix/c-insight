@@ -29,6 +29,18 @@ export class ReliabilityStatusBar implements vscode.Disposable {
       this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
       return;
     }
+    if (source?.needsConsent) {
+      this.item.text = vscode.l10n.t("C Insight: No index built");
+      this.item.tooltip = [
+        vscode.l10n.t("Built-in Index"), vscode.l10n.t("No index has been built for this project."),
+        vscode.l10n.t("Build an index to browse definitions, declarations, references, calls and workspace symbols."),
+        vscode.l10n.t("Click to build an index or switch analysis engines."),
+      ].join("\n\n");
+      this.item.command = "cInsight.setup";
+      this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
+      return;
+    }
+    this.item.command = "cInsight.openProjectDiagnostics";
     const presentation = source
       ? builtinStatusPresentation(source)
       : reliabilityStatusPresentation(reliability, indexProgress);

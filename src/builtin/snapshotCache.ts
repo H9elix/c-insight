@@ -26,6 +26,14 @@ export class SnapshotCache {
       cacheWarning: this.warning, cacheSaved: this.saved };
   }
 
+  async exists(): Promise<boolean> {
+    if (!this.location.cacheFile) return false;
+    try {
+      await this.checkDirectory(false);
+      return (await lstat(this.location.cacheFile)).isFile();
+    } catch { return false; }
+  }
+
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }

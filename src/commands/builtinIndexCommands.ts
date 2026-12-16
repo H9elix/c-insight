@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
 import { COMMANDS } from "../ids";
+import { indexScopeId } from "../builtin/indexConsent";
 import type { RegisterCommand } from "./commandRegistrar";
 
 export function registerBuiltinIndexCommands(register: RegisterCommand, analysis: AnalysisService): void {
@@ -23,15 +24,17 @@ export function registerBuiltinIndexCommands(register: RegisterCommand, analysis
       return false;
     }
     if (rebuild) {
+      const scope = indexScopeId();
       const confirm = vscode.l10n.t("Rebuild Index");
       const answer = await vscode.window.showWarningMessage(vscode.l10n.t("Reparse all included C/C++ files and rebuild the Built-in Index?"), {
         modal: true,
         detail: vscode.l10n.t("This may take time. Source files are not modified, and the previous index remains available until the new index is committed."),
       }, confirm);
-      if (answer !== confirm) return false;
+      if (answer !== confirm || indexScopeId() !== scope) return false;
     }
     rebuilding ||= rebuild;
     try {
+      analysis.allowIndex();
       if (rebuild) await analysis.rebuildSourceIndex();
       else await analysis.refreshSourceIndex();
       const stats = analysis.sourceIndexStatus;

@@ -9,6 +9,13 @@ const location = (symbol: IndexedSymbol) => ({ uri: symbol.uri, range: symbol.se
 const item = (symbol: IndexedSymbol) => ({ name: symbol.name, kind: symbol.kind, detail: symbol.signature,
   uri: symbol.uri, range: symbol.range, selectionRange: symbol.selectionRange, data: { builtinSymbolId: symbol.id } });
 
+export function documentOutline(file: IndexedFile): unknown[] {
+  const outline = file.symbols.filter(symbol => !symbol.local);
+  const convert = (symbol: IndexedSymbol): unknown => ({ name: symbol.name, detail: symbol.signature, kind: symbol.kind,
+    range: symbol.range, selectionRange: symbol.selectionRange, children: outline.filter(child => child.container === symbol.id).map(convert) });
+  return outline.filter(symbol => !symbol.container).map(convert);
+}
+
 /** An explicit syntax-derived index, not an implicit language-provider fallback. */
 export class BuiltinIndex {
   readonly files = new Map<string, IndexedFile>();
@@ -219,10 +226,7 @@ export class BuiltinIndex {
     if (method === "textDocument/documentHighlight") return this.references(symbols, true).filter(entry => entry.uri === uri).map(entry => ({ range: entry.range, kind: 1 }));
     if (method === "textDocument/documentSymbol") {
       const file = this.files.get(uri); if (!file) return [];
-      const outline = file.symbols.filter(symbol => !symbol.local);
-      const convert = (symbol: IndexedSymbol): any => ({ name: symbol.name, detail: symbol.signature, kind: symbol.kind,
-        range: symbol.range, selectionRange: symbol.selectionRange, children: outline.filter(child => child.container === symbol.id).map(convert) });
-      return outline.filter(symbol => !symbol.container).map(convert);
+      return documentOutline(file);
     }
     if (method === "workspace/symbol") {
       const query = String(params.query ?? "").toLocaleLowerCase();

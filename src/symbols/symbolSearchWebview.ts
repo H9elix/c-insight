@@ -7,6 +7,7 @@ export interface SymbolSearchWebviewOptions {
 }
 
 export type SymbolSearchWebviewMessage =
+  | { type: "setup"; command: string }
   | { type: "query"; query: string }
   | { type: "activate"; id: string }
   | { type: "context"; id: string }
@@ -21,6 +22,9 @@ export function parseSymbolSearchWebviewMessage(
     return undefined;
   }
   const candidate = value as Record<string, unknown>;
+  if (candidate.type === "setup" && typeof candidate.command === "string" && candidate.command.length < 100) {
+    return { type: "setup", command: candidate.command };
+  }
   if (candidate.type === "clear" || candidate.type === "ready" || candidate.type === "focus") {
     return { type: candidate.type };
   }
@@ -56,6 +60,8 @@ export function renderSymbolSearchWebview(
     html, body { height: 100%; }
     body { margin: 0; display: flex; flex-direction: column; color: var(--vscode-foreground); background: var(--vscode-sideBar-background); font: var(--vscode-font-size) var(--vscode-font-family); }
     input, button { font: inherit; }
+    .setup { background: var(--vscode-button-background); color: var(--vscode-button-foreground); cursor: pointer; padding: 5px 9px; margin: 4px; border: none; }
+    .setup:hover { background: var(--vscode-button-hoverBackground); }
     .search-bar { flex: 0 0 auto; position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 6px 8px; background: var(--vscode-sideBar-background); border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, transparent); }
     #query { min-width: 0; flex: 1; height: 24px; padding: 2px 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); outline: none; }
     #query:focus { border-color: var(--vscode-focusBorder); }
@@ -124,6 +130,13 @@ export function renderSymbolSearchWebview(
       }
       status.textContent = message.status;
       results.replaceChildren();
+      for (const action of message.setupActions ?? []) {
+        const button = document.createElement('button');
+        button.className = 'setup';
+        button.textContent = action.label;
+        button.onclick = () => vscode.postMessage({type:'setup', command:action.command});
+        results.appendChild(button);
+      }
       for (const group of message.groups) {
         const parent = message.flat ? document.createElement('div') : document.createElement('details');
         if (!message.flat) {

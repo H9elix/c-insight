@@ -15,6 +15,7 @@ function fixture() {
   const state = { engine: "builtin", folders: [{}] as unknown[], confirm: undefined as string | undefined };
   let operation = async () => {}, answerError = async () => undefined as string | undefined;
   const analysis = { get analysisEngine() { return state.engine; }, sourceIndexStatus: { ...emptyBuiltinStats(), state: "ready", files: 3, cacheMode: "project", persistence: "pending" } as any,
+    allowed: false, allowIndex() { this.allowed = true; },
     refreshSourceIndex: async () => { calls.push("update"); await operation(); }, rebuildSourceIndex: async () => { calls.push("rebuild"); await operation(); } };
   const vscode = { l10n: { t: (s: string, args: Record<string, unknown> = {}) => s.replace(/\{([^}]+)\}/g, (_m, key: string) => String(args[key])) },
     workspace: { get workspaceFolders() { return state.folders; } }, ProgressLocation: { Notification: 15 },
@@ -27,6 +28,7 @@ function fixture() {
     } };
   const module = { exports: {} as any };
   runInNewContext(compiled, { module, exports: module.exports, require: (id: string) => {
+    if (id === "../builtin/indexConsent") return { indexScopeId: () => "project" };
     if (id === "vscode") return vscode; if (id === "../ids") return ids; throw new Error(id);
   } });
   module.exports.registerBuiltinIndexCommands((id: string, fn: () => Promise<boolean>) => commands.set(id, fn), analysis);
@@ -43,6 +45,7 @@ describe("source-index maintenance command handlers", () => {
       f.runWith(() => new Promise<void>(resolve => { release = resolve; started(); }));
       const task = rebuild ? f.rebuild() : f.update();
       await running;
+      assert(f.analysis.allowed);
       assert.deepEqual(f.calls, [rebuild ? "rebuild" : "update"]);
       assert.equal(f.progress.length, 0);
       assert.deepEqual(f.messages.map(m => m.kind), rebuild ? ["confirm"] : []);
@@ -58,6 +61,7 @@ describe("source-index maintenance command handlers", () => {
   });
   it("does nothing when confirmation is cancelled, and coalesces confirmed rebuilds and updates", async () => {
     const f = fixture(); assert.equal(await f.rebuild(), false); assert.equal(f.calls.length, 0);
+    assert.equal(f.analysis.allowed, false);
     f.state.confirm = "Rebuild Index"; let release!: () => void; f.runWith(() => new Promise<void>(r => { release = r; }));
     const first = f.rebuild(); assert.equal(f.rebuild(), first);
     for (let i = 0; i < 10; i++) await Promise.resolve();
