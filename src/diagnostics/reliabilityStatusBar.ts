@@ -4,6 +4,7 @@ import { AnalysisReliability } from "./analysisReliability";
 import { reliabilityStatusPresentation } from "./reliabilityStatusPresentation";
 import type { BuiltinIndexStats } from "../builtin/model";
 import { builtinStatusPresentation } from "./builtinProgressPresentation";
+import { COMMANDS } from "../ids";
 
 export class ReliabilityStatusBar implements vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem(
@@ -13,7 +14,7 @@ export class ReliabilityStatusBar implements vscode.Disposable {
 
   constructor(private readonly awaitingEngine = false) {
     this.item.name = "C Insight Analysis Reliability";
-    this.item.command = "cInsight.openProjectDiagnostics";
+    this.item.command = COMMANDS.OPEN_PROJECT_DIAGNOSTICS;
     this.item.show();
   }
 
@@ -25,7 +26,7 @@ export class ReliabilityStatusBar implements vscode.Disposable {
     if (this.awaitingEngine) {
       this.item.text = vscode.l10n.t("C Insight: No engine selected");
       this.item.tooltip = vscode.l10n.t("Select an analysis engine to browse C/C++ symbols.");
-      this.item.command = "cInsight.selectEngine";
+      this.item.command = COMMANDS.SETUP;
       this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
       return;
     }
@@ -36,17 +37,19 @@ export class ReliabilityStatusBar implements vscode.Disposable {
         vscode.l10n.t("Build an index to browse definitions, declarations, references, calls and workspace symbols."),
         vscode.l10n.t("Click to build an index or switch analysis engines."),
       ].join("\n\n");
-      this.item.command = "cInsight.setup";
+      this.item.command = COMMANDS.SETUP;
       this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
       return;
     }
-    this.item.command = "cInsight.openProjectDiagnostics";
     const presentation = source
       ? builtinStatusPresentation(source)
       : reliabilityStatusPresentation(reliability, indexProgress);
+    const healthy = presentation.severity === "normal";
+    this.item.command = healthy ? COMMANDS.OPEN_PROJECT_DIAGNOSTICS : COMMANDS.SETUP;
+    const hint = healthy ? vscode.l10n.t("Click to open Project Diagnostics.") : vscode.l10n.t("Click to see how to resolve these issues.");
     this.item.text = presentation.text;
     this.item.tooltip = new vscode.MarkdownString(
-      presentation.tooltip.replaceAll("\n", "  \n"),
+      [presentation.tooltip, hint].join("\n\n").replaceAll("\n", "  \n"),
     );
     this.item.backgroundColor =
       presentation.severity === "error"

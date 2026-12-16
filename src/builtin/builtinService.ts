@@ -87,6 +87,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   get status(): BuiltinIndexStats {
     if (this.consent.required) return { ...emptyBuiltinStats(), available: false, fullScans: this.fullScans, needsConsent: true };
+    if (this.failure) return { ...this.stats, workerFailed: true, state: "failed", available: false, progress: undefined, updating: false };
     return { ...this.stats, ...this.progress.snapshot, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
     pendingChanges: this.journal.pending, fullScans: this.fullScans }; }

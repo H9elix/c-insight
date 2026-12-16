@@ -1,30 +1,18 @@
 import * as vscode from "vscode";
 import { AnalysisEngine } from "../analysis/analysisEngine";
-import type { AnalysisService } from "../analysis/analysisService";
+import { showProjectSetup, type SetupContext } from "./projectSetup";
 import { ClangdManager } from "../clangd/clangdManager";
 import { ContextController } from "../context/contextController";
 import { COMMANDS } from "../ids";
 import { ViewRegistry } from "../views/viewRegistry";
 import { RegisterCommand } from "./commandRegistrar";
 
-export function registerGettingStarted(context: vscode.ExtensionContext, analysis?: AnalysisService): void {
+export function registerGettingStarted(context: vscode.ExtensionContext, setup?: SetupContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(COMMANDS.GETTING_STARTED, () =>
       vscode.commands.executeCommand("workbench.action.openWalkthrough", context.extension.id + "#gettingStarted")),
-    vscode.commands.registerCommand(COMMANDS.SETUP, async () => {
-      if (!analysis) { await vscode.commands.executeCommand(COMMANDS.SELECT_ENGINE); return; }
-      await analysis.checkExistingIndex();
-      const setup = analysis.setup;
-      if (!setup) { await vscode.commands.executeCommand(COMMANDS.OPEN_PROJECT_DIAGNOSTICS); return; }
-      const pick = await vscode.window.showQuickPick([
-        ...setup.actions,
-        { label: vscode.l10n.t("Open Project Diagnostics"), command: COMMANDS.OPEN_PROJECT_DIAGNOSTICS },
-        { label: vscode.l10n.t("Getting Started"), command: COMMANDS.GETTING_STARTED },
-      ], { title: setup.message });
-      if (pick?.command === COMMANDS.OPEN_PROJECT_DIAGNOSTICS || pick?.command === COMMANDS.GETTING_STARTED) {
-        await vscode.commands.executeCommand(pick.command);
-      } else if (pick) await analysis.runSetupAction(pick.command);
-    }),
+    vscode.commands.registerCommand(COMMANDS.SETUP, () =>
+      setup ? showProjectSetup(setup) : vscode.commands.executeCommand(COMMANDS.SELECT_ENGINE)),
     vscode.commands.registerCommand(COMMANDS.OPEN_USER_GUIDE, () => {
       const guide = vscode.Uri.joinPath(context.extensionUri,
         vscode.env.language.toLowerCase().startsWith("zh") ? "docs/user/user-guide.zh-CN.md" : "docs/user/user-guide.en.md");

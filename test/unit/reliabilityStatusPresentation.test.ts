@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { initialIndexProgress } from "../../src/clangd/indexProgress";
 import { emptyBuiltinStats, type BuiltinIndexStats } from "../../src/builtin/model";
-import { builtinReliability } from "../../src/diagnostics/analysisReliability";
+import { builtinReliability, evaluateReliability } from "../../src/diagnostics/analysisReliability";
 import { reliabilityStatusPresentation } from "../../src/diagnostics/reliabilityStatusPresentation";
 
 describe("reliability status bar presentation", () => {
@@ -32,7 +32,19 @@ describe("reliability status bar presentation", () => {
   });
   it("shows background source updates without marking the index unavailable", () => {
     const result = reliabilityStatusPresentation({ level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));
-    assert.match(result.text, /Updating index/); assert.match(result.tooltip, /last committed/); assert.equal(result.severity, "warning");
+    assert.match(result.text, /Updating index/); assert.match(result.tooltip, /last committed/); assert.equal(result.severity, "normal");
+  });
+  it("keeps activity neutral without hiding a separate configuration warning", () => {
+    for (const clangdState of ["locating", "starting", "restarting", "indexing"]) {
+      for (const hasCompilationDatabase of [true, false]) {
+        const health = evaluateReliability({ clangdState, hasCompilationDatabase,
+          indexStatus: clangdState === "indexing" ? "indexing" : "idle",
+          currentSourceFile: false, hasCompileCommand: false, missingIncludes: 0 });
+        const status = reliabilityStatusPresentation(health, undefined);
+        assert.equal(status.severity, hasCompilationDatabase ? "normal" : "warning");
+        assert.match(status.text, /sync~spin/);
+      }
+    }
   });
   it("shows a compact ready state", () => {
     const result = reliabilityStatusPresentation(

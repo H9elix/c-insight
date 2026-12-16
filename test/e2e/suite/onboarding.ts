@@ -24,6 +24,11 @@ export async function run(): Promise<void> {
   api.showQuickPick = async (items: Promise<vscode.QuickPickItem[]>) => {
     const rows = await items;
     lists.push(rows.map(r => r.label));
+    if (rows.some(r => r.kind === vscode.QuickPickItemKind.Separator)) {
+      assert.deepEqual(rows.slice(-3).map(r => r.label.replace(/^\$\([^)]+\) /, "")),
+        [phase === "select" ? "Select Analysis Engine…" : "Switch Analysis Engine…", "Open Project Diagnostics", "Getting Started"]);
+      return phase === "build" ? rows.find(r => r.label.endsWith("Build Index")) : undefined;
+    }
     if (phase === "build") return rows[0];
     if (lists.length === 1) return undefined;
     return lists.length === 2 ? rows[1] : rows[0];
@@ -45,7 +50,7 @@ export async function run(): Promise<void> {
     assert.equal(manager.currentState, "stopped");
     if (phase === "select") {
       assert(analysis.awaitingEngine);
-      assert.equal(item.command, "cInsight.selectEngine");
+      assert.equal(item.command, "cInsight.setup");
       await vscode.commands.executeCommand("cInsight.gettingStarted");
       await until(() => vscode.window.tabGroups.all.some(g => g.tabs.some(t => /Welcome|Getting Started|C Insight/i.test(t.label))), "No walkthrough tab");
       assert.equal(lists.length, 0);
@@ -56,6 +61,10 @@ export async function run(): Promise<void> {
       assert.deepEqual(lists, [["clangd", "Built-in Index", "Microsoft C/C++"]]);
       assert.equal(manager.currentState, "stopped");
       assert.equal(vscode.workspace.getConfiguration("cInsight").inspect("engine")?.workspaceValue, undefined);
+      await vscode.commands.executeCommand(item.command);
+      assert.equal(lists[1].length, 4);
+      assert.equal(manager.currentState, "stopped");
+      lists.pop();
       await vscode.commands.executeCommand("cInsight.selectEngine");
       assert.deepEqual(lists[2], ["This Workspace Only", "Set as User Default"]);
       const setting = vscode.workspace.getConfiguration("cInsight").inspect("engine");

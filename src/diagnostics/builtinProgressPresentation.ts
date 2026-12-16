@@ -71,12 +71,10 @@ export function builtinStatusPresentation(source: BuiltinIndexStats) {
       ? vscode.l10n.t("C Insight analysis is ready.")
       : vscode.l10n.t("Waiting for a queryable index."));
     if (notes.length) lines.push("", vscode.l10n.t("Notes:"), ...notes.map(bullet));
-    lines.push("", vscode.l10n.t("Click to open Project Diagnostics."));
     return lines.join("\n");
   });
   if (active) {
     presentation.text = `$(sync~spin) C Insight: ${active.status}`;
-    presentation.severity = "warning";
   }
   return presentation;
 }

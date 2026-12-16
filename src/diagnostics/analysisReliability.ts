@@ -22,6 +22,8 @@ export interface ReliabilityIssue {
 
 export interface AnalysisReliability {
   level: ReliabilityLevel;
+  /** A startup transition still limits query results, but is not a fault. */
+  activity?: "starting" | "restarting";
   issues: ReliabilityIssue[];
 }
 
@@ -30,6 +32,7 @@ export function analysisReliabilityEqual(
   right: AnalysisReliability,
 ): boolean {
   return left.level === right.level &&
+    left.activity === right.activity &&
     left.issues.length === right.issues.length &&
     left.issues.every(
       (issue, index) =>
@@ -120,6 +123,9 @@ export function evaluateReliability(
   }
   return {
     level: unavailable ? "unavailable" : issues.length > 0 ? "limited" : "reliable",
+    ...(unavailable && inputs.clangdState !== "failed"
+      ? { activity: inputs.clangdState === "restarting" ? "restarting" as const : "starting" as const }
+      : {}),
     issues,
   };
 }

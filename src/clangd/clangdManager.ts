@@ -28,6 +28,7 @@ import { NavigationLanguageClient } from "./navigationLanguageClient";
 import { isPrivateMacroDocument } from "./privateMacroDocuments";
 
 export class ClangdManager implements vscode.Disposable {
+  private failure?: "trust" | "location" | "startup" | "crash";
   private client?: LanguageClient;
   private startPromise?: Promise<LanguageClient>;
   private installation?: ClangdInstallation;
@@ -50,6 +51,8 @@ export class ClangdManager implements vscode.Disposable {
   get currentState(): ClangdState {
     return this.state;
   }
+
+  get failureReason() { return this.failure; }
 
   get languageClient(): LanguageClient | undefined {
     return this.client;
@@ -95,6 +98,11 @@ export class ClangdManager implements vscode.Disposable {
     this.startPromise = promise;
     try {
       return await promise;
+    } catch (error) {
+      this.failure ??= "startup";
+      this.output.appendLine(`clangd ${this.failure} failed: ${String(error)}`);
+      this.setState("failed");
+      throw error;
     } finally {
       if (this.startPromise === promise) {
         this.startPromise = undefined;
@@ -103,15 +111,20 @@ export class ClangdManager implements vscode.Disposable {
   }
 
   private async startInternal(): Promise<LanguageClient> {
+    this.failure = undefined;
+    this.installation = undefined;
     if (!vscode.workspace.isTrusted) {
-      this.setState("failed");
+      this.failure = "trust";
       throw new Error("C Insight does not start clangd in an untrusted workspace.");
     }
 
     this.setState("locating");
     const config = readConfiguration();
     this.setIndexProgress(initialIndexProgress(config.backgroundIndex));
-    const installation = await locateClangd(config.clangdPath);
+    const installation = await locateClangd(config.clangdPath).catch(error => {
+      this.failure = "location";
+      throw error;
+    });
     this.installation = installation;
     const command = installation.command;
 
@@ -194,6 +207,7 @@ export class ClangdManager implements vscode.Disposable {
             };
           }
 
+          this.failure = "crash";
           this.setState("failed");
           this.output.appendLine(
             `clangd crashed ${decision.crashCount} times within ${Math.round(decision.windowMs / 60_000)} minutes; automatic restart stopped.`,
@@ -223,6 +237,7 @@ export class ClangdManager implements vscode.Disposable {
     this.disposables.push(
       client.onDidChangeState((event) => {
         if (event.newState === State.Running) {
+          this.failure = undefined;
           client.resetTransportFailureLogging();
           this.setState("ready");
         } else if (
@@ -242,7 +257,6 @@ export class ClangdManager implements vscode.Disposable {
       return client;
     } catch (error) {
       this.client = undefined;
-      this.setState("failed");
       throw error;
     }
   }

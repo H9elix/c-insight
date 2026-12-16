@@ -80,7 +80,6 @@ export async function activate(
   builtinService = builtin;
   if (builtin) context.subscriptions.push(builtin);
   const analysis = new AnalysisService(manager, output, engine, builtin, context, selection);
-  registerGettingStarted(context, analysis);
   context.subscriptions.push(analysis);
   const viewDiscovery = new ViewDiscovery(context, output, () => analysis.needsSetup ||
     (engine === "microsoft" && !context.globalState.get("microsoftEngineSemanticProviderNoticeShown")));
@@ -152,6 +151,7 @@ export async function activate(
     engine,
     callRepository,
   );
+  registerGettingStarted(context, { analysis, diagnostics: projectDiagnostics, output });
   if (analysis.onDidChangeMacroEncodingStatus) context.subscriptions.push(analysis.onDidChangeMacroEncodingStatus(() => {
     void projectDiagnostics.refresh();
   }));

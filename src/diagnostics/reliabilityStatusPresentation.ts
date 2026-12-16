@@ -18,11 +18,24 @@ function defaultTooltip(problems: ReliabilityIssue[], notes: ReliabilityIssue[])
     tooltipLines.push(
       "",
       ...issues.map((issue) => `• ${issue.message}`),
-      "",
-      "Click to open Project Diagnostics.",
     );
   }
   return tooltipLines.join("\n");
+}
+
+/** The menu, status color and count must describe the same actionable issues. */
+export function statusProblems({ issues, activity }: AnalysisReliability): ReliabilityIssue[] {
+  const problems = issues.filter(issue => {
+    switch (issue.code) {
+      case "indexing":
+      case "source-index-updating":
+      case "syntax-index":
+      case "source-index-partial": return false;
+      case "clangd-not-ready": return !activity;
+      default: return true;
+    }
+  });
+  return problems.sort((a, b) => Number(b.code === "clangd-not-ready") - Number(a.code === "clangd-not-ready"));
 }
 
 export function reliabilityStatusPresentation(
@@ -32,12 +45,14 @@ export function reliabilityStatusPresentation(
 ): ReliabilityStatusPresentation {
   // Result completeness and engine health are different. Keep all issues in the
   // shared reliability model so empty result views can still signal uncertainty.
-  const problems: ReliabilityIssue[] = [], notes: ReliabilityIssue[] = [];
-  for (const issue of reliability.issues) {
-    if (issue.code === "syntax-index" || issue.code === "source-index-partial") notes.push(issue);
-    else problems.push(issue);
-  }
+  const problems = statusProblems(reliability);
+  const notes = reliability.issues.filter(issue => !problems.includes(issue));
   const tooltip = renderTooltip(problems, notes);
+  const severity = problems.length ? "warning" : "normal";
+  if (reliability.activity) {
+    const phase = reliability.activity === "restarting" ? "Restarting" : "Starting";
+    return { text: `$(sync~spin) C Insight: ${phase}`, tooltip, severity };
+  }
   if (reliability.level === "unavailable") {
     return {
       text: "$(error) C Insight unavailable",
@@ -45,7 +60,7 @@ export function reliabilityStatusPresentation(
       severity: "error",
     };
   }
-  if (indexProgress?.status === "indexing" || problems.some(issue => issue.code === "indexing")) {
+  if (indexProgress?.status === "indexing" || reliability.issues.some(issue => issue.code === "indexing")) {
     return {
       text: `$(sync~spin) C Insight: Indexing${
         indexProgress?.percentage === undefined
@@ -53,11 +68,13 @@ export function reliabilityStatusPresentation(
           : ` ${Math.round(indexProgress.percentage)}%`
       }`,
       tooltip,
-      severity: "warning",
+      severity,
     };
   }
+  if (reliability.issues.some(issue => issue.code === "source-index-updating")) {
+    return { text: "$(sync~spin) C Insight: Updating index", tooltip, severity };
+  }
   if (reliability.level === "limited" && problems.length > 0) {
-    if (problems.some(issue => issue.code === "source-index-updating")) return { text: "$(sync~spin) C Insight: Updating index", tooltip, severity: "warning" };
     return {
       text: `$(warning) C Insight: ${problems.length} issue${
         problems.length === 1 ? "" : "s"

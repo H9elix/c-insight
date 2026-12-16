@@ -55,6 +55,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     new vscode.EventEmitter<AnalysisReliability>();
   private reliability: AnalysisReliability = {
     level: "unavailable",
+    activity: "starting",
     issues: [],
   };
   private report?: ProjectDiagnosticsReport;

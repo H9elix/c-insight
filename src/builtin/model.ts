@@ -21,6 +21,7 @@ export interface IndexedFile {
 }
 export interface BuiltinIndexStats {
   needsConsent?: boolean;
+  workerFailed?: boolean;
   progress?: BuiltinProgress; timings?: BuiltinTimings;
   state: "idle" | "indexing" | "ready" | "failed";
   files: number; symbols: number; occurrences: number;
