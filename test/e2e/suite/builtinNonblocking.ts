@@ -95,6 +95,7 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
     assert.equal(status.text, "$(warning) C Insight: 1 issue");
     assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
+    assert.equal(status.command, "cInsight.setup");
     assert.match((status.tooltip as vscode.MarkdownString).value, /Index update failed/);
     assert.equal(builtin.status.timings?.build, lastBuild);
     assert.equal((await analysis.workspaceSymbols("background_new")).length, 1);
@@ -103,6 +104,7 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     internals.send = normalSend; await builtin.refresh(); assert.equal(builtin.status.updateError, undefined);
     assert.equal(status.text, "$(check) C Insight");
     assert.equal(status.backgroundColor, undefined);
+    assert.equal(status.command, "cInsight.openProjectDiagnostics");
     for (const name of ["background_second", "background_third"]) {
       await vscode.workspace.fs.writeFile(uri, Buffer.from(`void ${name}(void) { background_anchor(); }\n`));
       await builtin.refresh();

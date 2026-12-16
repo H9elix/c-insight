@@ -11,12 +11,19 @@ async function main(): Promise<void> {
   try {
     await mkdir(folder);
     await writeFile(path.join(folder, "main.c"), "int main(void) { return 0; }\n");
-    for (const phase of ["select", "defer", "build", "upgrade"]) {
-      const profile = phase === "upgrade" ? "upgrade" : "new";
+    for (const phase of ["select", "defer", "build", "upgrade", "clangd", "microsoft"]) {
+      const recovery = phase === "clangd" || phase === "microsoft";
+      const profile = recovery || phase === "upgrade" ? phase : "new";
+      if (recovery) {
+        await writeFile(path.join(folder, ".vscode/settings.json"), JSON.stringify({
+          "cInsight.engine": phase, "cInsight.clangd.path": path.join(folder, "missing-clangd"),
+          "cInsight.session.restore": false, "cInsight.backgroundIndex": false,
+        }));
+      }
       await runTests({
         version: process.env.C_INSIGHT_VSCODE_TEST_VERSION ?? "1.130.0",
         vscodeExecutablePath: process.env.C_INSIGHT_VSCODE_EXECUTABLE_PATH || undefined,
-        extensionDevelopmentPath: project, extensionTestsPath: path.join(__dirname, "suite/onboarding.js"),
+        extensionDevelopmentPath: project, extensionTestsPath: path.join(__dirname, recovery ? "suite/statusActions.js" : "suite/onboarding.js"),
         extensionTestsEnv: { C_INSIGHT_ONBOARDING_PHASE: phase },
         launchArgs: [folder, "--user-data-dir=" + path.join(root, profile), "--extensions-dir=" + path.join(root, "extensions"),
           "--disable-extensions", "--disable-gpu", "--no-sandbox", "--disable-workspace-trust", "--skip-welcome"],
