@@ -105,13 +105,13 @@ fi
 ### 3.1 取消选择引擎
 
 1. 在选择引擎时按 `Esc`。底部应显示黄色的 `C Insight: 未选择分析引擎`。
-2. 单击黄色状态栏，选“内置索引”，在选择保存范围时再按 `Esc`。状态应保持不变，工作区不应写入 `cInsight.engine`。
+2. 单击黄色状态栏，选“选择分析引擎…”→“内置索引”，在选择保存范围时再按 `Esc`。状态应保持不变，工作区不应写入 `cInsight.engine`。
 3. 切换文件并执行“C Insight：刷新”。本窗口不应再次自动弹出引擎选择框，也不应启动 clangd。
 4. 执行“C Insight：打开视图…”，分别打开“工程文件”和“搜索与替换”。应能看到三个源文件，搜索 `add_points` 应有结果。
 
 ### 3.2 暂时不建索引
 
-1. 单击黄色状态栏，选“内置索引”→“仅当前工作区”→“重新加载窗口”。
+1. 单击黄色状态栏，选“选择分析引擎…”→“内置索引”→“仅当前工作区”→“重新加载窗口”。
 2. 在建索引通知中点 **暂不建立**。
 3. 在 `main.c` 中移动光标，切换文件，再执行“C Insight：刷新”。黄色的“未建立索引”应保留，本窗口不再询问。
 4. 回到 `main.c`。“文档符号”应列出 `main` 和 `play_round`，“调用者”应提示先建索引。
@@ -152,14 +152,28 @@ fi
 2. 选“内置索引”→“仅当前工作区”→“重新加载窗口”。
 3. 在右下角点 **切换分析引擎…**，按 `Esc`。应仍显示“未建立索引”。
 4. 单击黄色状态栏，选“切换分析引擎…”，从下表选一种引擎，再选“仅当前工作区”并重新加载窗口。
-5. 打开 `main.c`，执行“C Insight：打开工程诊断”。检查实际使用的引擎，不应再询问是否建立内置索引。要测另一种引擎，重新从本节第 1 步开始。
+5. 打开 `main.c`，保持 C Insight 侧栏关闭。检查下表中的现象，不应再询问是否建立内置索引。要测另一种引擎，重新从本节第 1 步开始。
 
 | 选择 | 检查结果 |
 | --- | --- |
-| clangd | 在“输出 → C Insight”确认启动的程序。若 WSL 已安装 clangd 20，可在工作区设置中指定 `"cInsight.clangd.path": "/usr/bin/clangd-20"` 后重新加载 |
-| Microsoft C/C++ | 当前 WSL 未安装微软扩展时，应提示缺失；已安装且 IntelliSense 可用时，应显示微软提供程序 |
+| clangd | 此工程没有编译数据库。clangd 正常启动后，单击黄色状态栏应有“选择或输入编译数据库路径…”，按 `Esc` 退出。侧栏保持关闭，不提示打开视图 |
+| Microsoft C/C++ | 当前 WSL 未安装微软扩展时，红色菜单应有“打开 Microsoft C/C++ 扩展页面”，没有 clangd 路径操作。已安装且 IntelliSense 正常时可打开工程诊断检查提供程序 |
 
-这个小工程没有 `compile_commands.json`。本轮只检查引擎是否切换成功。
+### 5.1 可选：从红色错误恢复到正常
+
+1. 在第 5 节选择 clangd。用 VS Code 集成终端执行 `command -v clangd-20 || command -v clangd`，记下打印的路径。没有输出时，请先确认本机可用的 clangd 路径。
+2. 在测试工程的工作区设置中把 `cInsight.clangd.path` 改成 `/not-found/clangd`，执行 `Developer: Reload Window`。应出现启动错误通知，状态栏变红。
+3. 单击红色状态栏。找不到 clangd 的操作应在缺少编译数据库的操作之前。底部应有“切换分析引擎…”、“打开工程诊断”和“入门指南”。按 `Esc` 关闭，侧栏应保持关闭。
+4. 再次单击，选“选择或输入 clangd 路径…”，粘贴第 1 步的路径后回车。启动成功后，只剩缺少编译数据库的黄色警告。
+5. 在测试工程根目录的集成终端生成一份位于工程外的数据库，复制最后打印的文件路径：
+
+```bash
+DB_DIR=$(mktemp -d)
+node -e 'const fs = require("node:fs"); const rows = ["main.c", "score.c"].map(file => ({ directory: process.cwd(), file, arguments: ["cc", "-c", file] })); fs.writeFileSync(process.argv[1], JSON.stringify(rows))' "$DB_DIR/compile_commands.json"
+realpath "$DB_DIR/compile_commands.json"
+```
+
+6. 单击黄色状态栏，选“选择或输入编译数据库路径…”。点文件夹按钮，选第 5 步的文件，回车。启动完成后，状态栏应恢复正常，单击才打开工程诊断。两项路径只应出现在测试工程的工作区设置里。
 
 ## 6. 第四轮：同一用户打开另一个工程
 
@@ -192,7 +206,7 @@ fi
 1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 预览包的完整路径，第二行打开一个未加载开发版的新窗口。
 
 ```bash
-realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-onboarding-preview/c-insight-0.25.3-linux-x64-onboarding-preview.vsix"
+realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-status-actions-preview/c-insight-0.25.3-linux-x64-status-actions-preview.vsix"
 "$HOME/projects/c-insight-onboarding-test/retest.sh" --bare
 ```
 

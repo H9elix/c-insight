@@ -565,11 +565,19 @@ Cross-compiled bare-metal and embedded Linux projects should generate that datab
 
 ### 8.1 Reliability and diagnostics
 
+Click a yellow or red C Insight status item to see actions grouped by problem, with engine failures first. Press `Esc` to leave the sidebar and settings unchanged. **Common Actions** always offers **Switch Analysis Engine…** (or **Select Analysis Engine…**), **Open Project Diagnostics** and **Getting Started**. A normal status item opens Project Diagnostics directly. Starting, restarting and indexing show progress without a warning color unless another issue needs attention.
+
+- **clangd:** A missing executable keeps the startup error notification and a red status. Set the executable path, restore automatic detection or retry. A missing or invalid compilation database, an unmatched source file, missing headers and macro encoding mismatches each have their own actions.
+- **Built-in Index:** Build the first index, retry an update, rebuild, inspect cache details or reload an unavailable worker as appropriate.
+- **Microsoft C/C++:** Open the extension page, check IntelliSense or resolve a provider conflict.
+
 Project Diagnostics explains engine availability, compilation database detection, the active file command, indexing progress, request performance, and result reliability. Runtime counters include edit-induced cursor suppression, same lexical-target deduplication, known symbol-free target suppression, and rejected stale context writes to Code Preview. Raw clangd/cpptools logs, command IDs, setting IDs, symbol names, file paths, and exported JSON field names remain untranslated so diagnostic evidence and automation stay stable.
 
 If the managed clangd process exits unexpectedly, C Insight automatically restarts it up to four times in a three-minute sliding window. A fifth close stops the crash loop; inspect **C Insight: clangd**, then run **C Insight: Restart clangd** explicitly. A `Server process exited with signal SIGSEGV` line is the primary process failure. Subsequent `EPIPE`, destroyed-stream, and `textDocument/didOpen failed` messages are secondary effects of pending synchronization reaching the closed pipe; C Insight collapses duplicates but cannot repair the clangd defect that caused the signal. Automatic recovery resets index progress and marks dependent semantic results stale until the new process is ready.
 
 ### 8.2 Compilation-database paths
+
+Choose **Set clangd Executable Path…** or **Set compile_commands.json Path…** from the status menu. Paste a path or use the folder button, then press Enter. For the database you can also enter its directory. Relative paths use the first workspace folder. In WSL or SSH use paths on the remote host. Select only a trusted executable: C Insight runs it with `--version` in a trusted workspace. Database validation checks the name, JSON and command entries. A valid selection saves `cInsight.clangd.path` or `cInsight.compileCommandsDir` to this workspace only. In clangd mode, C Insight restarts the engine and refreshes diagnostics. Confirm the same path again to retry after repairing a file in place.
 
 In clangd mode, a relative `cInsight.compileCommandsDir` is resolved against the first workspace folder. The setting does not interpolate `${workspaceFolder}`; use `"build"` or an absolute directory. C Insight passes the selected directory to clangd but never executes build commands or compilation-database entries. An explicit `--query-driver` does authorize clangd to execute a matching trusted driver. In Microsoft mode, the same C Insight setting supports diagnostics but does not configure cpptools.
 

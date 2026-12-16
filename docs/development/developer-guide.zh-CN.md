@@ -340,8 +340,8 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | 文件 | 管理的功能 |
 | --- | --- |
 | `analysisReliability.ts` | 根据引擎、索引、编译数据库和文件编译命令形成可靠性等级与问题。 |
-| `reliabilityStatusPresentation.ts` | 将可靠性映射为状态栏文本、颜色、严重级别和 tooltip。 |
-| `reliabilityStatusBar.ts` | 状态栏生命周期和更新。 |
+| `reliabilityStatusPresentation.ts` | `statusProblems()` 从完整可靠性信息中筛出需要处理的问题，供状态栏计数、颜色和操作菜单共用。启动、重启和索引活动单独显示。 |
+| `reliabilityStatusBar.ts` | 管理状态栏和悬停信息。黄、红状态指向 `cInsight.setup`，正常状态指向工程诊断。 |
 | `projectDiagnosticsModel.ts` | 编译命令拆解、缺头文件识别、结构化报告、脱敏和文本输出。 |
 | `projectDiagnostics.ts` | 工程诊断（Project Diagnostics）树、VS Code diagnostics 收集、引擎状态、提供程序（Provider）证据及报告导出。 |
 | `runtimeDiagnostics.ts` | 进程内计数器和 gauges，包括调度、缓存、查询和图渲染指标；不上传遥测。 |
@@ -361,6 +361,8 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | `hierarchyCommands.ts` | 类型/包含层次（Type/Include Hierarchy）的显示、刷新、展开、搜索、过滤和导出。 |
 | `workspaceToolCommands.ts` | History、书签（Bookmarks）、符号搜索（Symbol Search）和工作区会话（Workspace Session）命令。 |
 | `diagnosticCommands.ts` | 工程诊断（Project Diagnostics）、编译数据库选择、复制/导出报告和索引操作。 |
+| `projectSetup.ts` | 读取当前引擎、启动失败原因、内置索引和工程诊断快照，生成按问题分组、操作去重的菜单并附加通用入口。 |
+| `analysisPaths.ts` | 处理 clangd 和编译数据库路径输入、文件浏览、校验和工作区写入。路径变更由配置监听器处理，原路径重试显式刷新。 |
 | `extensionControlCommands.ts` | 原生入门指南、用户手册、关于、引擎控制和扩展级刷新。六步引导由 `package.json` 的 `walkthroughs`、两份 `package.nls` 语言资源及 `media/onboarding/` 插图组成。 |
 
 新增命令的顺序是：修改 `package.json` contribution → 更新 NLS → 运行 `npm run ids:generate` → 在唯一一个命令组注册 → 更新中英文用户手册。自动测试会要求每个 manifest 命令恰好有一个注册位置。

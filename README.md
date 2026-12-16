@@ -155,7 +155,9 @@ Hierarchy expansion is lazy and bounded. Each direction keeps its own configured
 
 ## Project status and reliability
 
-The Project Diagnostics view shows the selected engine, detected compilation database, active source-file command, include paths, definitions, diagnostics, indexing state, and runtime performance counters. The bottom status bar is the single global reliability indicator: select it to inspect missing project evidence, provider conflicts, indexing, or engine availability.
+When the C Insight status item turns yellow or red, click it to resolve the reported issues. You can set the clangd path, select a compilation database or build the built-in index, depending on the problem. The same menu lets you switch engines, open Project Diagnostics or visit Getting Started.
+
+When the status is normal, click it to open Project Diagnostics and inspect the selected engine, compilation database, active file's compile command, include paths, definitions, diagnostics, indexing state and performance counters.
 
 When the managed clangd process exits unexpectedly, C Insight performs bounded automatic recovery and stops a repeated crash loop before it can restart indefinitely. Existing results are retained and marked stale after relevant edits, engine restarts, configuration changes, or a new indexing pass.
 
