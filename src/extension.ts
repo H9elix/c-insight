@@ -151,7 +151,10 @@ export async function activate(
     engine,
     callRepository,
   );
-  registerGettingStarted(context, { analysis, diagnostics: projectDiagnostics, output });
+  registerGettingStarted(context, {
+    analysis, diagnostics: projectDiagnostics, output, manager,
+    disableLlvm: () => disableConflictingProviders(context, [LLVM_CLANGD_EXTENSION_ID]),
+  });
   if (analysis.onDidChangeMacroEncodingStatus) context.subscriptions.push(analysis.onDidChangeMacroEncodingStatus(() => {
     void projectDiagnostics.refresh();
   }));
@@ -862,6 +865,7 @@ export async function activate(
     vscode.extensions.onDidChange(() => {
       providerConflictPromptState.warned.clear();
       scheduleProviderConflictCheck(undefined, 0);
+      if (engine === "microsoft") scheduleProjectDiagnosticsRefresh(0);
     }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (event.affectsConfiguration("cInsight.clangd.macroEncodingFallback")) {
@@ -873,6 +877,7 @@ export async function activate(
       ) {
         providerConflictPromptState.warned.clear();
         scheduleProviderConflictCheck(undefined, 0);
+        if (engine === "microsoft") scheduleProjectDiagnosticsRefresh(0);
       }
       if (event.affectsConfiguration("cInsight.codePreview")) {
         views.preview.configurationChanged(event);
@@ -1022,17 +1027,14 @@ export async function activate(
   await projectDiagnostics.refresh();
 
   registerProviderSettingRestore(context);
-  try {
-    await startAnalysisEngine(engine, manager, output, () => {
-      void showMicrosoftEngineNotice(context);
-    });
+  const startBrowsing = async () => {
     await projectDiagnostics.refresh();
     if (initialSession) {
       await restoreWithProgress(initialSession).catch((error: unknown) => {
         output.appendLine(`Workspace session restore failed: ${String(error)}`);
       });
     }
-    workspaceSession.startAutosave();
+    workspaceSession?.startAutosave();
     controllerStarted = true;
     controller.start();
     await updateDocumentSymbols(
@@ -1042,7 +1044,20 @@ export async function activate(
       output,
     );
     scheduleProviderConflictCheck(undefined, 0);
+  };
+  try {
+    await startAnalysisEngine(engine, manager, output, () => {
+      void showMicrosoftEngineNotice(context);
+    });
   } catch (error) {
+    if (engine === "clangd") {
+      // A corrected path or a manual retry can recover without reactivating the extension.
+      const retry = manager.onDidStart(() => {
+        retry.dispose();
+        void startBrowsing().catch(error => output.appendLine(`Failed to resume browsing: ${String(error)}`));
+      });
+      context.subscriptions.push(retry);
+    }
     if (engine === "microsoft") {
       manager.failExternalEngine();
     }
@@ -1057,7 +1072,9 @@ export async function activate(
     } else {
       void showAnalysisEngineStartupFailure(engine, error);
     }
+    return;
   }
+  await startBrowsing();
 }
 
 async function handleMicrosoftStartupFailure(

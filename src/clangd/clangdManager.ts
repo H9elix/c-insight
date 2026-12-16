@@ -34,6 +34,8 @@ export class ClangdManager implements vscode.Disposable {
   private installation?: ClangdInstallation;
   private state: ClangdState = "stopped";
   private readonly stateEmitter = new vscode.EventEmitter<ClangdState>();
+  private readonly started = new vscode.EventEmitter<void>();
+  readonly onDidStart = this.started.event;
   private readonly indexProgressEmitter =
     new vscode.EventEmitter<IndexProgressState>();
   private indexProgress = initialIndexProgress(true);
@@ -97,7 +99,9 @@ export class ClangdManager implements vscode.Disposable {
     const promise = this.startInternal();
     this.startPromise = promise;
     try {
-      return await promise;
+      const client = await promise;
+      this.started.fire();
+      return client;
     } catch (error) {
       this.failure ??= "startup";
       this.output.appendLine(`clangd ${this.failure} failed: ${String(error)}`);
@@ -293,6 +297,7 @@ export class ClangdManager implements vscode.Disposable {
     void this.stop();
     this.disposables.forEach((item) => item.dispose());
     this.stateEmitter.dispose();
+    this.started.dispose();
     this.indexProgressEmitter.dispose();
   }
 

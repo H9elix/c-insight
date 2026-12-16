@@ -2,6 +2,13 @@ import * as vscode from "vscode";
 
 export const MACRO_ENCODING_SETTING = "cInsight.clangd.macroEncodingFallback";
 
+export async function enableMacroFallback(uri: vscode.Uri): Promise<void> {
+  if (!vscode.workspace.getWorkspaceFolder(uri)) return;
+  await vscode.workspace.getConfiguration("cInsight.clangd", uri).update("macroEncodingFallback", true,
+    (vscode.workspace.workspaceFolders?.length ?? 0) > 1
+      ? vscode.ConfigurationTarget.WorkspaceFolder : vscode.ConfigurationTarget.Workspace);
+}
+
 export class MacroEncodingNotice {
   private shown = false;
   private disposed = false;
@@ -22,9 +29,7 @@ export class MacroEncodingNotice {
     if (this.disposed) return;
     if (choice === enable && folder) {
       try {
-        await vscode.workspace.getConfiguration("cInsight.clangd", uri).update("macroEncodingFallback", true,
-          (vscode.workspace.workspaceFolders?.length ?? 0) > 1
-            ? vscode.ConfigurationTarget.WorkspaceFolder : vscode.ConfigurationTarget.Workspace);
+        await enableMacroFallback(uri);
       } catch {
         void vscode.window.showErrorMessage(vscode.l10n.t("C Insight could not enable macro encoding fallback. Open the project settings and enable cInsight.clangd.macroEncodingFallback manually."));
       }

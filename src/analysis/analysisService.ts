@@ -561,6 +561,10 @@ export class AnalysisService {
           if (!this.backend) throw new Error("Built-in Index backend is not configured; external provider fallback is disabled.");
           return this.measure(`builtin/${method}`, async () => await this.backend!.request(method, params, token) as T, token);
         }
+        // Do not re-run a failed executable probe on every cursor movement.
+        if (this.manager.currentState === "failed" && this.manager.failureReason) {
+          throw new vscode.CancellationError();
+        }
         const client =
           this.manager.languageClient ?? (await this.manager.start());
         return this.measure(method, () => token

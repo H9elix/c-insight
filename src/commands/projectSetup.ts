@@ -1,5 +1,10 @@
 import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
+import { microsoftProviderStatus } from "../analysis/microsoftProviderStatus";
+import { LLVM_CLANGD_EXTENSION_ID, MICROSOFT_CPP_EXTENSION_ID } from "../analysis/providerConflictModel";
+import type { ClangdManager } from "../clangd/clangdManager";
+import { enableMacroFallback, MACRO_ENCODING_SETTING } from "../clangd/macroEncodingNotice";
+import { setAnalysisPath } from "./analysisPaths";
 import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { builtinReliability } from "../diagnostics/analysisReliability";
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
@@ -7,6 +12,8 @@ import { COMMANDS } from "../ids";
 
 export interface SetupContext {
   analysis: AnalysisService;
+  manager: ClangdManager;
+  disableLlvm(): Promise<void>;
   diagnostics: ProjectDiagnostics;
   output: vscode.OutputChannel;
 }
@@ -27,7 +34,98 @@ function settings(label: string, setting: string): Action {
   return command("settings-gear", label, "workbench.action.openSettings", setting);
 }
 
-function setupRows({ analysis, diagnostics, output }: SetupContext): Action[] {
+type Group = (label: string, ...items: Action[]) => void;
+
+function clangdActions(manager: ClangdManager, group: Group, log: Action): void {
+  if (!vscode.workspace.isTrusted || manager.failureReason === "trust") {
+    group(vscode.l10n.t("Requires workspace trust"),
+      command("shield", vscode.l10n.t("Manage Workspace Trust"), "workbench.trust.manage"), log);
+    return;
+  }
+  const paths = [action("file-symlink-file", vscode.l10n.t("Set clangd Executable Path…"), () => setAnalysisPath("clangd.path"))];
+  if (vscode.workspace.getConfiguration("cInsight").get<string>("clangd.path")) {
+    paths.push(action("search", vscode.l10n.t("Find clangd Automatically"), () => setAnalysisPath("clangd.path", true)));
+  }
+  const retry = command("refresh", vscode.l10n.t("Restart clangd"), COMMANDS.RESTART_CLANGD);
+  if (manager.failureReason === "location") {
+    group(vscode.l10n.t("No usable clangd executable found"), ...paths, retry, log);
+  } else {
+    group(manager.failureReason === "crash" ? vscode.l10n.t("clangd stopped unexpectedly") : vscode.l10n.t("clangd failed to start"),
+      retry, command("output", vscode.l10n.t("Show clangd Log"), COMMANDS.DIAGNOSTICS_SHOW_CLANGD_LOG),
+      settings(vscode.l10n.t("Check clangd Arguments"), "cInsight.clangd.arguments"), ...paths, log);
+  }
+}
+
+function microsoftActions(context: SetupContext, group: Group, reload: Action, log: Action): void {
+  const status = microsoftProviderStatus(vscode.window.activeTextEditor?.document.uri);
+  const extension = command("extensions", vscode.l10n.t("Open Microsoft C/C++ Extension"),
+    "extension.open", MICROSOFT_CPP_EXTENSION_ID);
+  const options = settings(vscode.l10n.t("Check IntelliSense Settings"), "C_Cpp.intelliSenseEngine");
+  if (!status.extensionInstalled) {
+    group(vscode.l10n.t("Microsoft C/C++ is not installed in this extension host."), extension, reload);
+  } else if (status.state === "ambiguous") {
+    const disable = action("debug-disconnect", vscode.l10n.t("Disable LLVM clangd for This Workspace"), context.disableLlvm);
+    group(vscode.l10n.t("Provider conflict"),
+      ...(status.conflicts.includes(LLVM_CLANGD_EXTENSION_ID) && vscode.workspace.workspaceFolders?.length ? [disable] : []),
+      command("settings-gear", vscode.l10n.t("Open Workspace Settings"), "workbench.action.openWorkspaceSettingsFile"), reload);
+  } else if (status.state !== "verified") {
+    group(vscode.l10n.t("Microsoft IntelliSense is not enabled"), options, reload);
+  } else {
+    group(vscode.l10n.t("Microsoft C/C++ is unavailable"), reload, extension, options, log);
+  }
+}
+
+function selectDatabase(): Action {
+  return command("database", vscode.l10n.t("Set compile_commands.json Path…"), COMMANDS.DIAGNOSTICS_SELECT_COMPILATION_DATABASE);
+}
+
+function databaseActions(diagnostics: ProjectDiagnostics, group: Group, missingEntry: boolean): void {
+  const database = diagnostics.currentDatabase;
+  const actions: Action[] = [];
+  if (database?.path) {
+    actions.push(command("go-to-file", vscode.l10n.t("Open compile_commands.json"), "vscode.open", vscode.Uri.file(database.path)));
+  }
+  actions.push(selectDatabase());
+  if (vscode.workspace.getConfiguration("cInsight").get<string>("compileCommandsDir")) {
+    actions.push(command("search", vscode.l10n.t("Use Automatic Database Detection"), COMMANDS.DIAGNOSTICS_CLEAR_COMPILATION_DATABASE));
+  } else {
+    actions.push(action("search", vscode.l10n.t("Search Again for compile_commands.json"), async () => {
+      diagnostics.invalidateCompilationDatabase();
+      await diagnostics.refresh();
+      const found = diagnostics.currentDatabase;
+      if (found?.path && !found.error) {
+        await vscode.commands.executeCommand(COMMANDS.RESTART_CLANGD);
+      } else {
+        void vscode.window.showWarningMessage(found?.error ?? vscode.l10n.t("No compile_commands.json found."));
+      }
+    }));
+  }
+  actions.push(action("book", vscode.l10n.t("How to Configure a Compilation Database"), () =>
+    vscode.window.showInformationMessage(vscode.l10n.t("Generate compile_commands.json for your actual build target. With CMake, configure with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON. Check that the current source file has a matching entry, then select the generated file."), { modal: true })));
+  group(missingEntry ? vscode.l10n.t("No compile command for this source file") :
+    database?.error ? vscode.l10n.t("Cannot read compile_commands.json") : vscode.l10n.t("No compile_commands.json found."), ...actions);
+}
+
+function macroActions(diagnostics: ProjectDiagnostics, group: Group): void {
+  const document = vscode.window.activeTextEditor?.document;
+  const actions: Action[] = [];
+  if (document && document.uri.fsPath === diagnostics.currentSource) {
+    const uri = document.uri;
+    if (vscode.workspace.getConfiguration("cInsight.clangd", uri).get<boolean>("macroEncodingFallback")) {
+      actions.push(action("refresh", document.isDirty ? vscode.l10n.t("Save and Retry") : vscode.l10n.t("Retry Query"), async () => {
+        if (document.isDirty && !await document.save()) return;
+        if (vscode.window.activeTextEditor?.document === document) await vscode.commands.executeCommand(COMMANDS.REFRESH);
+      }));
+    } else if (vscode.workspace.getWorkspaceFolder(uri)) {
+      actions.push(action("check", vscode.l10n.t("Enable Macro Encoding Fallback for This Project"),
+        () => enableMacroFallback(uri), vscode.l10n.t("Extra compatibility queries may affect performance.")));
+    }
+  }
+  group(vscode.l10n.t("Macro encoding mismatch"), ...actions, settings(vscode.l10n.t("Open Settings"), MACRO_ENCODING_SETTING));
+}
+
+function setupRows(context: SetupContext): Action[] {
+  const { analysis, diagnostics, output } = context;
   const rows: Action[] = [];
   const seen = new Set<string>();
   function group(label: string, ...actions: Action[]): void {
@@ -46,7 +144,7 @@ function setupRows({ analysis, diagnostics, output }: SetupContext): Action[] {
   } else if (!analysis.awaitingEngine) {
     const health = source ? builtinReliability(source, "Built-in Index") : diagnostics.currentReliability;
     const problems = statusProblems(health);
-    if (!problems.length && health.level !== "unavailable") return [];
+    if (!problems.length && (health.level !== "unavailable" || health.activity)) return [];
     const log = action("output", vscode.l10n.t("Show C Insight Log"), () => output.show(true));
     const reload = command("refresh", vscode.l10n.t("Reload Window"), "workbench.action.reloadWindow");
     if (source) {
@@ -61,7 +159,24 @@ function setupRows({ analysis, diagnostics, output }: SetupContext): Action[] {
       if (source.cacheWarning) {
         group(vscode.l10n.t("Index cache unavailable"),
           action("info", vscode.l10n.t("Show Cache Details"), () => vscode.window.showInformationMessage(
-            source.cacheWarning!, { modal: true, detail: source.cacheFile })), update, log);
+            source.cacheWarning!, { modal: true, detail: source.cacheFile })), ...(source.workerFailed ? [] : [update]), log);
+      }
+    } else {
+      for (const { code } of problems) {
+        if (code === "clangd-not-ready") {
+          if (analysis.analysisEngine === "microsoft") microsoftActions(context, group, reload, log);
+          else clangdActions(context.manager, group, log);
+        } else if (code === "missing-includes") {
+          group(vscode.l10n.t("Missing headers"),
+            command("warning", vscode.l10n.t("Show Problems"), "workbench.actions.view.problems"),
+            ...(analysis.analysisEngine === "microsoft"
+              ? [settings(vscode.l10n.t("Check Microsoft C/C++ Settings"), "@ext:ms-vscode.cpptools")]
+              : [selectDatabase(), settings(vscode.l10n.t("Check Fallback Flags"), "cInsight.fallbackFlags")]));
+        } else if (code === "no-compilation-database" || code === "no-compile-command") {
+          databaseActions(diagnostics, group, code === "no-compile-command");
+        } else if (code === "macro-encoding") {
+          macroActions(diagnostics, group);
+        }
       }
     }
   }

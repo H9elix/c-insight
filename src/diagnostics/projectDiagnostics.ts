@@ -101,6 +101,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
     return this.reliability;
   }
 
+  get currentDatabase() { return this.report?.compilationDatabase; }
+  get currentSource() { return this.report?.currentFile?.path; }
+
   async copyReport(format: "text" | "json"): Promise<void> {
     const report = await this.latestExportReport();
     await vscode.env.clipboard.writeText(
@@ -202,7 +205,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       : 0;
     const reliability = this.engine === "builtin" ? builtinReliability(sourceIndex ?? emptyBuiltinStats(), engineLabel) : evaluateReliability({
       macroEncodingIssue: this.engine === "clangd" ? this.analysis.macroEncodingIssue(document?.uri) : undefined,
-      clangdState: state,
+      clangdState: microsoftStatus && microsoftStatus.state !== "verified" && state === "ready" ? "failed" : state,
       engineLabel,
       indexStatus: this.manager.currentIndexProgress.status,
       indexPercentage: this.engine === "clangd" ? this.manager.currentIndexProgress.percentage : undefined,
@@ -213,6 +216,20 @@ export class ProjectDiagnostics implements vscode.Disposable {
       hasCompileCommand: this.engine === "microsoft" ? true : Boolean(entry),
       missingIncludes: currentMissingIncludes,
     });
+    if (this.engine === "clangd") {
+      for (const issue of reliability.issues) {
+        if (issue.code === "clangd-not-ready" && !reliability.activity) {
+          switch (this.manager.failureReason) {
+            case "location": issue.message = vscode.l10n.t("No usable clangd executable found"); break;
+            case "trust": issue.message = vscode.l10n.t("Requires workspace trust"); break;
+            case "crash": issue.message = vscode.l10n.t("clangd stopped unexpectedly"); break;
+            default: issue.message = vscode.l10n.t("clangd failed to start");
+          }
+        } else if (issue.code === "no-compilation-database" && databaseError) {
+          issue.message = vscode.l10n.t("Cannot read compile_commands.json");
+        }
+      }
+    }
 
     const extension = extensionInformation(this.context);
     const callersMode = vscode.workspace
