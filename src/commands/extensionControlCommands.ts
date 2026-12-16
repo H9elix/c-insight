@@ -40,11 +40,12 @@ export function registerExtensionControlCommands(
     const details = [
       vscode.l10n.t("Version: {version}", { version: manifest.version ?? "unknown" }),
       vscode.l10n.t("Developer: {developer}", { developer }),
-      vscode.l10n.t("Semantic engine: {engine}", { engine: awaitingEngine ? vscode.l10n.t("Not selected") : engine }),
+      vscode.l10n.t("Semantic engine: {engine}", { engine: awaitingEngine ? vscode.l10n.t("Not selected")
+        : engine === "builtin" ? vscode.l10n.t("Built-in Index") : engine === "microsoft" ? "Microsoft C/C++" : "clangd" }),
       vscode.l10n.t("License: {license}", { license: manifest.license ?? "MIT" }),
       vscode.l10n.t("VS Code: {version}", { version: vscode.version }),
       vscode.l10n.t("Platform: {platform} {architecture}", { platform: process.platform, architecture: process.arch }),
-      vscode.l10n.t("Remote: {remote}", { remote: vscode.env.remoteName ?? "local" }),
+      vscode.l10n.t("Remote: {remote}", { remote: vscode.env.remoteName ?? vscode.l10n.t("local") }),
       vscode.l10n.t("Telemetry: disabled; source code is not uploaded by C Insight"),
     ].join("\n");
     const copy = vscode.l10n.t("Copy Information");
@@ -79,7 +80,7 @@ export function registerExtensionControlCommands(
         title: vscode.l10n.t("Restarting C Insight clangd") }, () => manager.restart());
       controller.refresh();
     } catch (error) {
-      void vscode.window.showErrorMessage(vscode.l10n.t("C Insight could not start clangd: {error}", { error: String(error) }));
+      void vscode.window.showErrorMessage(vscode.l10n.t("C Insight could not start clangd: {error}", { error: manager.startupFailureMessage(error) }));
     }
   });
 }

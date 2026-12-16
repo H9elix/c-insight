@@ -527,10 +527,10 @@ clangd 模式也支持悬停信息明确识别、仅通过编译参数 `-D` 注�
 
 Microsoft 引用回退结果会显示“基于引用（References-based）”提示。它属于近似结果：普通直接调用通常可以识别，但宏展开、函数指针以及提供程序（Provider）未返回的引用可能缺失。可将 `cInsight.microsoft.callersMode` 改为 `native` 使用 cpptools 原生传入调用（已知对部分跨文件符号存在崩溃风险），或设为 `disabled` 禁用。因此该模式查询为空时不会把提供程序没有提供足够证据误报成“确认没有调用者”：
 
-- 引用查询没有返回调用证据时显示 `No callers found by Microsoft 引用 query — results may be incomplete`。
-- 引用已返回位置，但无法映射到外层函数时显示找到的引用数量以及 `enclosing caller functions could not be identified`。这通常表示提供程序的文档符号缺失、范围或类型不兼容，而不表示没有调用者。
+- 引用查询没有返回调用证据时，提示未找到调用者，查询结果可能不完整。
+- 引用已返回位置，但无法映射到外层函数时，显示找到的引用数量，并提示无法识别所属调用函数。请检查提供程序返回的文档符号、范围和类型。
 
-上述证据会按已经查询过的调用者节点累计显示在 **工程诊断（Project Diagnostics） → Microsoft C/C++ language service (cpptools) → 调用者 evidence (loaded nodes)** 中，包括 Queried nodes、引用、Mapped references、Unmapped references 和调用者（Caller） functions。复制或导出的工程诊断文本/JSON 也包含同一组数据。刷新或修改调用层次（Call Hierarchy）配置导致查询缓存失效时，这些计数会从零重新累计；计数仅覆盖已查询节点。cpptools 将 C 函数以扁平 `Interface` 类型返回时，仅当符号名具有函数参数列表且其完整源码范围包含引用位置时，才将其识别为外层调用函数，避免误把真正的接口或类型符号当作调用者。
+在 **工程诊断（Project Diagnostics）→ Microsoft C/C++ 语言服务（cpptools）→ 调用者统计（已加载节点）** 中，可查看已查询节点、引用、已映射和未映射的引用及调用者函数数量。文本和 JSON 报告包含同一组数据。刷新或修改调用层次（Call Hierarchy）配置使缓存失效时，统计清零。cpptools 将 C 函数以扁平 `Interface` 类型返回时，仅当符号名具有函数参数列表且其完整源码范围包含引用位置时，才将其识别为外层调用函数。
 
 <a id="view-callees"></a>
 
@@ -556,13 +556,13 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 #### 3.5.3 Microsoft 查询与诊断证据
 
-被调用者回答“当前函数调用了哪些函数”。Microsoft 模式使用 cpptools 原生传出调用（Outgoing Calls），当前没有推测性回退。已经展开查询过的节点会累计显示在 **工程诊断（Project Diagnostics） → Microsoft C/C++ language service (cpptools) → 被调用者 evidence (loaded nodes)** 中：
+Microsoft 模式使用 cpptools 原生传出调用（Outgoing Calls）。打开 **工程诊断（Project Diagnostics）→ Microsoft C/C++ 语言服务（cpptools）→ 被调用者统计（已加载节点）**，可以查看以下数据：
 
-- `Queried nodes`：实际派发过原生传出调用的不同节点数；缓存命中不重复计数。
-- `Successful`、`Failed`、`Cancelled`：最后一次节点查询的结果分类。
-- `Empty results`：成功返回但没有被调用者（Callee）的节点数；它与失败分开统计。
-- `Callee functions`：成功查询返回的被调用者数量总和。
-- `Average duration`、`Maximum duration`：这些节点查询的平均和最长耗时。
+- 已查询节点（Queried nodes）：实际派发过原生传出调用的不同节点数，缓存命中不重复计数。
+- 成功（Successful）、失败（Failed）、已取消（Cancelled）：各节点最近一次查询的结果分类。
+- 空结果（Empty results）：成功返回但没有被调用者的节点数，与失败分开统计。
+- 被调用者函数（Callee functions）：成功查询返回的被调用者数量总和。
+- 平均耗时（Average duration）、最长耗时（Maximum duration）：这些节点查询的耗时统计。
 
 同一证据也写入工程诊断文本/JSON 报告；调用层次（Call Hierarchy）缓存失效时清零。统计范围为当前缓存周期内已加载的节点。
 
@@ -805,36 +805,37 @@ Import 书签校验 JSON 格式后提供两种方式：
 工程诊断用于排查“为什么导航结果不准确或不可用”，显示：
 
 - 当前分析引擎及其生命周期状态
-- clangd 模式下的可执行文件、版本、Background Index 状态和进度
-- Microsoft 模式下的扩展版本、`C_Cpp.intelliSenseEngine` 有效值、`verified`/`ambiguous`/`disabled`/`unavailable` 状态及已知提供程序（Provider）冲突
+- clangd 模式下的可执行文件、版本、后台索引（Background Index）状态和进度
+- 内置索引（Built-in Index）模式下的建立进度、耗时、文件编码、跳过原因和缓存位置
+- Microsoft 模式下的扩展、`C_Cpp.intelliSenseEngine` 有效值、提供程序状态及已知冲突。状态包括已确认（`verified`）、存在冲突（`ambiguous`）、已禁用（`disabled`）和不可用（`unavailable`）
 - `compile_commands.json` 路径、来源和条目数
 - 当前文件的编译命令
 - 当前文件的编译工作目录
 - 编译器、显式语言和 `-std` 标准
-- `-I`、`-isystem` 和 `-iquote` Include 路径
+- `-I`、`-isystem` 和 `-iquote` 包含路径
 - `-D` 宏、`-include` 强制包含和 `@response` 文件
-- Language diagnostics 错误和警告数量及来源
+- 语言诊断（Language diagnostics）的错误、警告数量及来源
 - 缺失头文件数量
-- 当前文件的具体 diagnostics
+- 当前文件的具体诊断
 
-标题栏提供：
+根据引擎和工程状态，标题栏及更多操作菜单提供以下命令：
 
 - 刷新工程诊断（Refresh Project Diagnostics）
 - 显示 clangd 日志（Show clangd Log）
-- Select Compilation Database
-- Restart Background 正在索引（Indexing）
-- Copy 工程诊断 Report
-- Export 工程诊断 as JSON
+- 选择编译数据库（Select Compilation Database）
+- 重启 clangd（Restart clangd），或更新内置索引（Update Built-in Index）、强制重建内置索引（Force Rebuild Built-in Index）
+- 复制工程诊断报告（Copy Project Diagnostics Report）
+- 将工程诊断导出为 JSON（Export Project Diagnostics as JSON）
 
-命令面板还可执行 **Export 工程诊断 as Text**。复制和导出报告包含引擎状态；clangd 状态/版本或 Microsoft C/C++ language service (cpptools) 证据；索引状态、编译数据库、当前文件命令拆解、回退配置以及当前文件 diagnostics。JSON 使用带 `schemaVersion` 的结构化格式，适合脚本处理或提交问题；文本格式适合直接粘贴。
+命令面板还可执行 **将工程诊断导出为文本（Export Project Diagnostics as Text）**。报告包含引擎状态、索引信息、编译数据库、当前文件命令拆解、回退配置和诊断。JSON 格式包含 `schemaVersion`，适合脚本处理；文本格式适合直接粘贴。
 
 对于源文件，`compile_commands.json` 中路径完全匹配的条目标记为 `direct`。头文件通常没有独立条目，clangd 会根据其内部 HeaderIncluderCache 等信息推断命令；C Insight 会优先查找同目录同名源文件，再选择同目录源文件作为 `inferred-candidate`。候选项用于诊断 Include 路径和宏；clangd 实际选择的头文件命令未通过 LSP 暴露。没有直接条目或候选条目时标记为 `fallback`；clangd 模式显示 `cInsight.fallbackFlags`，Microsoft 模式说明当前文件使用 `C_Cpp.default.*` 或 `c_cpp_properties.json` 基础配置。
 
 Microsoft 模式要求 `C_Cpp.intelliSenseEngine` 的当前资源有效值为 `default`。值为 `disabled` 或 `Tag Parser` 时拒绝进入 ready；发现已激活的 LLVM clangd 等已知竞争提供程序时标记为 `ambiguous` 并拒绝语义查询。`verified` 只表示未发现已知冲突，因为 VS Code 公共命令仍不返回每条结果的提供程序身份。
 
-VS Code 可能在一次源码修改中连续发布多批 diagnostics。工程诊断会把这类事件合并到 500 ms 的刷新窗口内，避免输入期间反复重建整棵诊断树；手动刷新、活动文件切换和引擎状态变化仍按原有逻辑生效。
+VS Code 可能在一次源码修改中连续发布多批诊断。工程诊断会把这类事件合并到 500 ms 的刷新窗口内，避免输入期间反复重建整棵诊断树；手动刷新、活动文件切换和引擎状态变化仍按原有逻辑生效。
 
-工程诊断中的具体错误/警告单击时在代码预览中显示对应范围，双击时在编辑器中打开。编译数据库路径和头文件候选源文件也可以单击打开。缺少编译数据库时提供选择入口；Fallback Flags 可直接打开相应设置。clangd 索引分组和标题栏统一提供重启 clangd；内置索引提供更新索引及强制重建，其中强制重建也可从标题栏更多菜单执行。诊断刷新只更新展示，不触发索引维护。
+工程诊断中的具体错误/警告单击时在代码预览中显示对应范围，双击时在编辑器中打开。编译数据库路径和头文件候选源文件也可以单击打开。缺少编译数据库时提供选择入口；回退参数（Fallback flags）可直接打开相应设置。clangd 索引分组和标题栏统一提供重启 clangd；内置索引提供更新索引及强制重建，其中强制重建也可从标题栏更多菜单执行。诊断刷新只更新展示，不触发索引维护。
 
 命令面板还提供 **Use Automatic Compilation Database Detection**，用于清除手动选择并恢复自动发现。
 
@@ -856,7 +857,7 @@ VS Code 可能在一次源码修改中连续发布多批 diagnostics。工程诊
 
 #### 3.15.3 Microsoft 查询证据
 
-Microsoft 模式会在 **工程诊断（Project Diagnostics） → Microsoft C/C++ language service (cpptools) → 引用和代码预览证据（References and Code Preview evidence）** 中区分以下阶段：
+在 **工程诊断 → Microsoft C/C++ 语言服务（cpptools）→ 引用与代码预览统计（References and Code Preview evidence）** 中可以区分以下阶段：
 
 - `definition/declaration/references.queries`、`.locations`、`.empty`、`.failed`、`.cancelled`：提供程序查询及其原始结果。
 - `references.postProcessing.completed`、`.outputLocations`、`.failed`：C Insight 排除定义/声明位置后的引用后处理；因此可以区分提供程序无结果与 C Insight 后处理失败。
@@ -1317,7 +1318,7 @@ C Insight 有两类查询。
 
 每个实际展开的调用者语义节点还会并行请求一次定义（Definition）和声明（Declaration），并按 `cInsight.callHierarchy.cacheSize` 使用同一容量上限的独立 LRU 缓存。根节点复用光标上下文已经取得的位置，避免重复请求；隐藏、未展开、重复且不可展开或达到最大深度的节点不会查询声明。声明请求失败不会隐藏已经取得的调用者；调用者查询失败时，已经成功取得的声明仍可导航。达到调用点节点预算后，声明不计入预算，手动展开已有规范节点仍可看到声明和限制提示。cpptools 的浏览数据库尚未就绪时可能暂时返回空字段引用；C Insight 不缓存这种 Microsoft 成员字段空结果。显式执行显示传入调用（Show Incoming Calls）或刷新（Refresh）也会先使现有调用层次缓存失效，再发起新的提供程序（Provider）查询。
 
-光标跟随分为 `followCursorDelay` 基础防抖和 `followCursorDetailsDelay` 详情延迟。可在工程诊断（Project Diagnostics）的 Runtime performance 中查看多窗口峰值并发、取消、按方法耗时和调用层次缓存命中。
+光标跟随分为 `followCursorDelay` 基础防抖和 `followCursorDetailsDelay` 详情延迟。可在工程诊断（Project Diagnostics）的“运行性能”（Runtime performance）中查看多窗口峰值并发、取消、按方法耗时和调用层次缓存命中。
 
 <a id="workspace-sessions"></a>
 
@@ -1377,10 +1378,12 @@ C Insight 有两类查询。
 | --- | --- |
 | `C Insight` | 当前引擎没有需要处理的运行警告 |
 | `C Insight: 未选择分析引擎` / `C Insight: 未建立索引` | 黄色，等待选择引擎或确认建立内置索引 |
-| `C Insight: Starting` / `Restarting` | 正在启动或重启。没有其他问题时使用默认背景 |
+| `C Insight: 正在启动`（Starting）/ `正在重启`（Restarting） | 没有其他问题时使用默认背景 |
 | `C Insight: Indexing N%` | 黄色，正在建立、重建或更新索引，工作区结果可能暂不完整。进度不计入问题数，结束后若无警告则恢复默认背景 |
-| `C Insight: N issues` | 黄色，分析可用，但存在缓存、索引更新或工程配置等问题 |
-| `C Insight unavailable` | 红色，引擎启动失败或不可用。启动错误通知仍会显示 |
+| `C Insight: N 个问题`（N issues） | 黄色，分析可用，但存在缓存、索引更新或工程配置等问题 |
+| `C Insight 不可用`（C Insight unavailable） | 红色，引擎启动失败或不可用。启动错误通知仍会显示 |
+
+状态栏、悬停说明、操作菜单和工程诊断使用 VS Code 的显示语言。索引进度保留 `Indexing` 标识。路径、配置项、系统错误码和引擎原始诊断保留原文，便于对照日志。
 
 ### 9.1 按问题选择操作
 
@@ -1404,6 +1407,8 @@ C Insight 有两类查询。
 2. 粘贴路径，或点输入框右侧的文件夹按钮浏览文件。数据库也可直接输入包含 `compile_commands.json` 的目录。相对路径以工作区第一个文件夹为基准。在 WSL 或 SSH 中请使用远端路径。
 3. 按回车确认。C Insight 在受信任的工作区运行所选程序的 `--version`，请只选择可信的 clangd。数据库会检查文件名、JSON 格式及编译条目。校验失败时可修改后再确认，按 `Esc` 取消。
 4. 校验通过后，只在当前工作区保存 `cInsight.clangd.path` 或 `cInsight.compileCommandsDir`。clangd 模式会自动重启并更新诊断。若文件在原路径修复，重新确认该路径即可重试。
+
+当工作区内正在使用的 `compile_commands.json` 发生变化时，选择“重启 clangd”（Restart clangd）重新加载编译命令，或选“稍后”（Later）继续浏览。Microsoft C/C++ 自行加载配置，结果未更新时可选“重新加载窗口”（Reload Window）。内置索引不使用编译数据库。
 
 ### 9.3 判断结果是否完整
 
@@ -1464,10 +1469,10 @@ clangd 模式下的可靠性判断依据：
 
 ### 10.4 运行时性能（Runtime Performance）诊断
 
-工程诊断（Project Diagnostics）的 `Runtime performance` 分组提供当前扩展会话的只读快照：
+工程诊断（Project Diagnostics）的“运行性能”（Runtime performance）分组提供当前扩展会话的只读快照：
 
-- 语义请求的 active、queued、peak active 数量；
-- submitted、completed、failed、coalesced 和排队期间取消数量；
+- 语义请求的执行中、排队中及峰值并发数量；
+- 完成、失败、合并和开始前取消的请求数量；
 - 已实际发送请求的平均、最大耗时以及超过 1000 ms 的慢请求数量；
 - 最近一次慢请求的方法名和耗时；
 - 引用（References）显示/批量输出限制命中、被省略记录数、过大导出拒绝次数；
@@ -1683,7 +1688,7 @@ clangd 模式下的可靠性判断依据：
 
 调度器按 Interactive、Normal、Background 三档排队。定义（Definition）、悬停信息（Hover）和层级 Prepare 等交互请求优先于已排队的普通/后台工作；已开始的 LSP 请求不会被强制抢占。使用同一取消令牌、方法和参数的相同请求共享底层 Promise；不同取消作用域不会错误合并。排队期间取消的请求不会发送给分析引擎。这些配置在下一次请求进入调度器时生效。
 
-PROJECT DIAGNOSTICS 的 `Runtime performance` 会显示最近一次语义请求、按方法汇总的次数/平均值/最大值/失败/取消数量。Microsoft 模式还会单独显示提供程序（Provider）激活耗时，从而区分扩展启动等待与定义、引用（References）、调用者（Callers）等查询自身的耗时。统计仅保存在当前 Extension Host 会话，不上传源码或遥测数据。
+工程诊断（Project Diagnostics）的“运行性能”（Runtime performance）会显示最近一次语义请求、按方法汇总的次数/平均值/最大值/失败/取消数量。Microsoft 模式还会单独显示提供程序（Provider）激活耗时，从而区分扩展启动等待与定义、引用（References）、调用者（Callers）等查询自身的耗时。统计仅保存在当前 Extension Host 会话，不上传源码或遥测数据。
 
 ### 11.14 导出资源限制
 

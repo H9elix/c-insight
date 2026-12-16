@@ -23,7 +23,7 @@ export class MicrosoftSemanticProvider {
     const extension = vscode.extensions.getExtension("ms-vscode.cpptools");
     if (!extension) {
       throw new MicrosoftProviderUnavailableError(
-        "Microsoft C/C++ extension (ms-vscode.cpptools) is not installed in this VS Code host.",
+        vscode.l10n.t("Microsoft C/C++ is not installed in this extension host."),
       );
     }
     await extension.activate();

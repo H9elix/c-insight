@@ -13,7 +13,7 @@ export class ReliabilityStatusBar implements vscode.Disposable {
   );
 
   constructor(private readonly awaitingEngine = false) {
-    this.item.name = "C Insight Analysis Reliability";
+    this.item.name = vscode.l10n.t("C Insight analysis reliability");
     this.item.command = COMMANDS.OPEN_PROJECT_DIAGNOSTICS;
     this.item.show();
   }
@@ -43,7 +43,7 @@ export class ReliabilityStatusBar implements vscode.Disposable {
     }
     const presentation = source
       ? builtinStatusPresentation(source)
-      : reliabilityStatusPresentation(reliability, indexProgress);
+      : reliabilityStatusPresentation(vscode.l10n, reliability, indexProgress);
     const healthy = presentation.severity === "normal";
     this.item.command = healthy ? COMMANDS.OPEN_PROJECT_DIAGNOSTICS : COMMANDS.SETUP;
     const hint = healthy ? vscode.l10n.t("Click to open Project Diagnostics.") : vscode.l10n.t("Click to see how to resolve these issues.");

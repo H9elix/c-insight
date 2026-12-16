@@ -348,6 +348,8 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 
 内置索引的状态栏按实时批次判断运行状态，工程诊断和结果视图共用 `builtinReliability()` 的完整可靠性判断。`syntax-index` 和 `source-index-partial` 在状态栏归入提示，不计入警告数量；仅有跳过文件时维护命令使用普通完成通知。引用和调用树继续依据结果覆盖范围判断空结果文案。
 
+可靠性、微软提供程序状态和编译数据库通知模型由调用方传入 `vscode.l10n`。按问题代码决定颜色与菜单，按通知项的 `action` 分派操作。缓存工作线程保留原始原因，界面由 `cacheWarningMessage()` 翻译已知原因。新增文案后运行 `npm run l10n:export`，补齐简体中文资源，再用 [analysisLocalization](../../test/unit/analysisLocalization.test.ts) 检查实际生成的状态、原因及按钮。
+
 ### 4.13 命令层 `src/commands`
 
 | 文件 | 管理的功能 |

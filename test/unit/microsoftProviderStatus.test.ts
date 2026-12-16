@@ -1,10 +1,11 @@
 import * as assert from "node:assert/strict";
+import { english } from "./analysisMessages";
 import { describe, it } from "node:test";
 import { deriveMicrosoftProviderStatus } from "../../src/analysis/microsoftProviderStatusModel";
 
 describe("Microsoft Provider status", () => {
   it("rejects a disabled Microsoft language service", () => {
-    const status = deriveMicrosoftProviderStatus({
+    const status = deriveMicrosoftProviderStatus(english, {
       extensionInstalled: true,
       extensionActive: true,
       extensionVersion: "1.32.2",
@@ -15,7 +16,7 @@ describe("Microsoft Provider status", () => {
   });
 
   it("reports known active providers as ambiguous", () => {
-    const status = deriveMicrosoftProviderStatus({
+    const status = deriveMicrosoftProviderStatus(english, {
       extensionInstalled: true,
       extensionActive: true,
       intelliSenseEngine: "default",
@@ -25,7 +26,7 @@ describe("Microsoft Provider status", () => {
   });
 
   it("verifies the supported conflict-free configuration", () => {
-    const status = deriveMicrosoftProviderStatus({
+    const status = deriveMicrosoftProviderStatus(english, {
       extensionInstalled: true,
       extensionActive: true,
       intelliSenseEngine: "default",

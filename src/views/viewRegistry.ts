@@ -965,7 +965,7 @@ export class ViewRegistry implements vscode.Disposable {
     } else if (outgoingDepth > 0 && !hasExactState) {
       await this.expandCallHierarchy("outgoing", outgoingDepth, false);
     }
-    this.markResultsStale("restored from the previous session");
+    this.markResultsStale(vscode.l10n.t("restored from the previous session"));
   }
 
   updateStatus(
@@ -1110,7 +1110,7 @@ export class ViewRegistry implements vscode.Disposable {
   }
 
   markPinnedViewsStale(): void {
-    const reason = "the active source file changed";
+    const reason = vscode.l10n.t("the active source file changed");
     this.referenceExplorer.markSourceChanged(reason);
     const callReasonChanged = this.callResultsStaleReason !== reason;
     this.callResultsStaleReason = reason;

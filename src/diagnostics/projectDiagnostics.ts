@@ -10,7 +10,6 @@ import {
   configuredAnalysisEngine,
 } from "../analysis/analysisEngine";
 import { microsoftProviderStatus } from "../analysis/microsoftProviderStatus";
-import { analysisEngineDisplayName } from "../analysis/enginePresentation";
 import { runtimeDiagnostics } from "./runtimeDiagnostics";
 import {
   CompilationDatabaseSelection,
@@ -38,6 +37,7 @@ import {
   AnalysisReliability,
   builtinReliability,
   evaluateReliability,
+  cacheWarningMessage,
 } from "./analysisReliability";
 
 interface CachedDatabase {
@@ -161,13 +161,14 @@ export class ProjectDiagnostics implements vscode.Disposable {
     const counts = sourceIndex?.progress ? sourceIndex.progress.files : sourceIndex;
     const checked = sourceIndex?.progress ? sourceIndex.progress.files?.completed : sourceIndex?.checked;
     const backgroundState = sourceIndex?.updateError
-      ? (sourceIndex.available ? "Failed; previous index retained" : "Failed")
+      ? (sourceIndex.available ? vscode.l10n.t("Failed; previous index retained") : vscode.l10n.t("Failed"))
       : sourceIndex?.progress || sourceIndex?.updating
-        ? (sourceIndex.available ? "Updating; previous index available" : "Indexing")
-        : sourceIndex?.pendingChanges ? "Pending" : "Idle";
+        ? (sourceIndex.available ? vscode.l10n.t("Updating; previous index available") : vscode.l10n.t("Indexing"))
+        : sourceIndex?.pendingChanges ? vscode.l10n.t("Pending") : vscode.l10n.t("Idle");
     const state = this.engine === "builtin" ? sourceIndex?.state ?? "idle" : this.manager.currentState;
     const config = readConfiguration();
-    const engineLabel = this.engine === "builtin" ? vscode.l10n.t("Built-in Index") : analysisEngineDisplayName(this.engine);
+    const engineLabel = this.engine === "builtin" ? vscode.l10n.t("Built-in Index")
+      : this.engine === "microsoft" ? vscode.l10n.t("Microsoft C/C++ language service (cpptools)") : "clangd";
     const databaseSelection = this.engine === "builtin" ? undefined : await resolveCompilationDatabase();
     this.databaseSelection = databaseSelection;
     const databasePath = databaseSelection?.path;
@@ -203,7 +204,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
           .getDiagnostics(document.uri)
           .filter((item) => isMissingInclude(item.message)).length
       : 0;
-    const reliability = this.engine === "builtin" ? builtinReliability(sourceIndex ?? emptyBuiltinStats(), engineLabel) : evaluateReliability({
+    const reliability = this.engine === "builtin" ? builtinReliability(vscode.l10n, sourceIndex ?? emptyBuiltinStats()) : evaluateReliability(vscode.l10n, {
       macroEncodingIssue: this.engine === "clangd" ? this.analysis.macroEncodingIssue(document?.uri) : undefined,
       clangdState: microsoftStatus && microsoftStatus.state !== "verified" && state === "ready" ? "failed" : state,
       engineLabel,
@@ -216,6 +217,10 @@ export class ProjectDiagnostics implements vscode.Disposable {
       hasCompileCommand: this.engine === "microsoft" ? true : Boolean(entry),
       missingIncludes: currentMissingIncludes,
     });
+    if (microsoftStatus && microsoftStatus.state !== "verified" && !reliability.activity) {
+      const failure = reliability.issues.find(issue => issue.code === "clangd-not-ready");
+      if (failure) failure.message = microsoftStatus.detail;
+    }
     if (this.engine === "clangd") {
       for (const issue of reliability.issues) {
         if (issue.code === "clangd-not-ready" && !reliability.activity) {
@@ -245,20 +250,20 @@ export class ProjectDiagnostics implements vscode.Disposable {
     );
 
     const roots: TreeNode[] = [
-      group("Extension information", "extensions", [
-        detail("Version", extension.version, "versions"),
-        detail("Developer", extension.developer, "account"),
-        detail("License", extension.license, "law"),
+      group(vscode.l10n.t("Extension information"), "extensions", [
+        detail(vscode.l10n.t("Version"), extension.version, "versions"),
+        detail(vscode.l10n.t("Developer"), extension.developer, "account"),
+        detail(vscode.l10n.t("License"), extension.license, "law"),
         detail("VS Code", extension.vscodeVersion, "code"),
         detail("Node", extension.nodeVersion, "server-process"),
         detail(
-          "Host",
-          `${extension.platform} ${extension.architecture} · ${extension.remoteName ?? "local"} · ${extension.extensionMode}`,
+          vscode.l10n.t("Host"),
+          `${extension.platform} ${extension.architecture} · ${extension.remoteName ?? vscode.l10n.t("local")} · ${diagnosticLabel(extension.extensionMode)}`,
           "remote",
         ),
       ], vscode.TreeItemCollapsibleState.Collapsed),
       group(
-        `${engineLabel}: ${sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : state}`,
+        `${engineLabel}: ${sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : diagnosticLabel(state)}`,
         state === "ready"
           ? "pass-filled"
           : state === "failed"
@@ -266,39 +271,42 @@ export class ProjectDiagnostics implements vscode.Disposable {
             : "sync",
         this.engine === "builtin"
           ? [
-              detail("Analysis", "Bundled C/C++ syntax index; no external language service", "database"),
+              detail(vscode.l10n.t("Analysis"), vscode.l10n.t("Bundled C/C++ syntax index; no external language service"), "database"),
               ...(this.analysis.setup?.actions.map(action =>
                 actionDetail(action.label, "", "arrow-right", action.command)) ?? []),
               ...(builtinProgress ? [detail(vscode.l10n.t("Index progress"),
                 [builtinProgress.title, ...builtinProgress.details].join(" · "), "sync")] : []),
               ...timingLines(sourceIndex?.timings).map(line => detail(vscode.l10n.t("Index timing"), line, "watch")),
-              detail("Files", String(sourceIndex?.files ?? 0), "files"),
-              detail("Symbols", String(sourceIndex?.symbols ?? 0), "symbol-method"),
-              detail("Occurrences", String(sourceIndex?.occurrences ?? 0), "references"),
-              detail("Parsed / reused", `${counts?.parsed ?? 0} / ${counts?.reused ?? 0}`, "sync"),
-              detail("Skipped files", String(counts?.skipped ?? 0), counts?.skipped ? "warning" : "pass"),
-              detail("Source encodings", Object.entries(sourceIndex?.encodings ?? {}).map(([encoding, count]) => `${encoding}: ${count}`).join(", ") || "—", "symbol-text"),
-              detail("Guessed / configured fallback", `${sourceIndex?.guessedFiles ?? 0} / ${sourceIndex?.encodingFallbacks ?? 0}`, "info"),
-              ...Object.entries(sourceIndex?.progress ? {} : sourceIndex?.skipReasons ?? {}).map(([reason, count]) => detail(`Skipped: ${reason}`, String(count), "warning")),
-              detail("Syntax recovery files", String(sourceIndex?.parseErrorFiles ?? 0), "info"),
-              detail("Update / checked files", `${sourceIndex?.progress?.operation ?? sourceIndex?.updateMode ?? "idle"} / ${checked ?? 0}`, "sync"),
-              detail("Committed generation / available", `${sourceIndex?.generation ?? 0} / ${Boolean(sourceIndex?.available)}`, "database"),
-              detail("Background update", backgroundState, "sync"),
-              ...(sourceIndex?.updateError ? [detail("Update error", sourceIndex.updateError, "warning")] : []),
-              detail("Cache", sourceIndex?.persistence === "pending" ? "Pending" : sourceIndex?.persistence === "saving" ? "Saving" : sourceIndex?.cacheSaved ? "Saved" : sourceIndex?.cacheLoaded ? "Loaded" : "Not loaded", "database"),
-              detail("Cache storage", sourceIndex?.cacheMode === "project" ? "Project directory" : "Memory only", "database"),
-              ...(sourceIndex?.cacheFile ? [detail("Cache file", sourceIndex.cacheFile, "file")] : []),
-              ...(sourceIndex?.cacheWarning ? [detail("Cache warning", sourceIndex.cacheWarning, "warning")] : []),
-              ...(sourceIndex?.detail ? [detail("Details", sourceIndex.detail, "info")] : []),
+              detail(vscode.l10n.t("Files"), String(sourceIndex?.files ?? 0), "files"),
+              detail(vscode.l10n.t("Symbols"), String(sourceIndex?.symbols ?? 0), "symbol-method"),
+              detail(vscode.l10n.t("Occurrences"), String(sourceIndex?.occurrences ?? 0), "references"),
+              detail(vscode.l10n.t("Parsed / reused"), `${counts?.parsed ?? 0} / ${counts?.reused ?? 0}`, "sync"),
+              detail(vscode.l10n.t("Skipped files"), String(counts?.skipped ?? 0), counts?.skipped ? "warning" : "pass"),
+              detail(vscode.l10n.t("Source encodings"), Object.entries(sourceIndex?.encodings ?? {}).map(([encoding, count]) => `${encoding}: ${count}`).join(", ") || "—", "symbol-text"),
+              detail(vscode.l10n.t("Guessed / configured fallback"), `${sourceIndex?.guessedFiles ?? 0} / ${sourceIndex?.encodingFallbacks ?? 0}`, "info"),
+              ...Object.entries(sourceIndex?.progress ? {} : sourceIndex?.skipReasons ?? {}).map(([reason, count]) =>
+                detail(vscode.l10n.t("Skipped: {reason}", { reason: diagnosticLabel(reason) }), String(count), "warning")),
+              detail(vscode.l10n.t("Syntax recovery files"), String(sourceIndex?.parseErrorFiles ?? 0), "info"),
+              detail(vscode.l10n.t("Update / checked files"), `${diagnosticLabel(sourceIndex?.progress?.operation ?? sourceIndex?.updateMode ?? "idle")} / ${checked ?? 0}`, "sync"),
+              detail(vscode.l10n.t("Committed generation / available"), `${sourceIndex?.generation ?? 0} / ${sourceIndex?.available ? vscode.l10n.t("Yes") : vscode.l10n.t("No")}`, "database"),
+              detail(vscode.l10n.t("Background update"), backgroundState, "sync"),
+              ...(sourceIndex?.updateError ? [detail(vscode.l10n.t("Update error"), sourceIndex.updateError, "warning")] : []),
+              detail(vscode.l10n.t("Cache"), sourceIndex?.persistence === "pending" ? vscode.l10n.t("Pending") : sourceIndex?.persistence === "saving" ? vscode.l10n.t("Saving") : sourceIndex?.cacheSaved ? vscode.l10n.t("Saved") : sourceIndex?.cacheLoaded ? vscode.l10n.t("Loaded") : vscode.l10n.t("Not loaded"), "database"),
+              detail(vscode.l10n.t("Cache storage"), sourceIndex?.cacheMode === "project" ? vscode.l10n.t("Project directory") : vscode.l10n.t("Memory only"), "database"),
+              ...(sourceIndex?.cacheFile ? [detail(vscode.l10n.t("Cache file"), sourceIndex.cacheFile, "file")] : []),
+              ...(sourceIndex?.cacheWarning ? [detail(vscode.l10n.t("Cache warning"), cacheWarningMessage(vscode.l10n, sourceIndex.cacheWarning), "warning")] : []),
+              ...(sourceIndex?.detail ? [detail(vscode.l10n.t("Details"), sourceIndex.skipped
+                ? vscode.l10n.t("Some source files were skipped; check skip reasons, source encoding and size budgets.")
+                : sourceIndex.detail, "info")] : []),
               ...sourceIndex?.needsConsent ? [] : [actionDetail(vscode.l10n.t("Update Built-in Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex")],
               actionDetail(vscode.l10n.t("Force Rebuild Built-in Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
             ]
           : this.engine === "microsoft"
           ? [
-              detail("Extension", "ms-vscode.cpptools", "extensions"),
+              detail(vscode.l10n.t("Extension"), "ms-vscode.cpptools", "extensions"),
               detail(
-                "Provider status",
-                microsoftStatus?.state ?? "unavailable",
+                vscode.l10n.t("Provider status"),
+                diagnosticLabel(microsoftStatus?.state ?? "unavailable"),
                 microsoftStatus?.state === "verified"
                   ? "pass"
                   : microsoftStatus?.state === "ambiguous"
@@ -307,42 +315,42 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ),
               detail(
                 "C_Cpp.intelliSenseEngine",
-                microsoftStatus?.intelliSenseEngine ?? "unknown",
+                microsoftStatus?.intelliSenseEngine ?? vscode.l10n.t("Unknown"),
                 microsoftStatus?.intelliSenseEngine === "default"
                   ? "pass"
                   : "error",
               ),
               detail(
-                "Known Provider conflicts",
-                microsoftStatus?.conflicts.join(", ") || "None active",
+                vscode.l10n.t("Known Provider conflicts"),
+                microsoftStatus?.conflicts.join(", ") || vscode.l10n.t("None active"),
                 microsoftStatus?.conflicts.length ? "warning" : "pass",
               ),
               detail(
-                "Status evidence",
-                microsoftStatus?.detail ?? "Microsoft C/C++ status unavailable",
+                vscode.l10n.t("Status evidence"),
+                microsoftStatus?.detail ?? vscode.l10n.t("Microsoft C/C++ status unavailable"),
                 "info",
               ),
               detail(
-                "Index progress",
-                "Managed by Microsoft C/C++; not exposed through the public Provider API",
+                vscode.l10n.t("Index progress"),
+                vscode.l10n.t("Managed by Microsoft C/C++; not exposed through the public Provider API"),
                 "info",
               ),
               detail(
-                "Callers mode",
-                callersMode,
+                vscode.l10n.t("Callers mode"),
+                diagnosticLabel(callersMode),
                 "shield",
               ),
               ...(callersMode === "references" && callerEvidence
                 ? [
                     group(
-                      "Callers evidence (loaded nodes)",
+                      vscode.l10n.t("Callers evidence (loaded nodes)"),
                       "references",
                       [
-                        detail("Queried nodes", String(callerEvidence.queriedNodes), "list-tree"),
-                        detail("References", String(callerEvidence.references), "references"),
-                        detail("Mapped references", String(callerEvidence.mappedReferences), "pass"),
-                        detail("Unmapped references", String(callerEvidence.unmappedReferences), callerEvidence.unmappedReferences > 0 ? "warning" : "pass"),
-                        detail("Caller functions", String(callerEvidence.callerFunctions), "symbol-method"),
+                        detail(vscode.l10n.t("Queried nodes"), String(callerEvidence.queriedNodes), "list-tree"),
+                        detail(vscode.l10n.t("References"), String(callerEvidence.references), "references"),
+                        detail(vscode.l10n.t("Mapped references"), String(callerEvidence.mappedReferences), "pass"),
+                        detail(vscode.l10n.t("Unmapped references"), String(callerEvidence.unmappedReferences), callerEvidence.unmappedReferences > 0 ? "warning" : "pass"),
+                        detail(vscode.l10n.t("Caller functions"), String(callerEvidence.callerFunctions), "symbol-method"),
                       ],
                       vscode.TreeItemCollapsibleState.Collapsed,
                     ),
@@ -351,17 +359,17 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...(calleeEvidence
                 ? [
                     group(
-                      "Callees evidence (loaded nodes)",
+                      vscode.l10n.t("Callees evidence (loaded nodes)"),
                       "type-hierarchy-sub",
                       [
-                        detail("Queried nodes", String(calleeEvidence.queriedNodes), "list-tree"),
-                        detail("Successful", String(calleeEvidence.successful), "pass"),
-                        detail("Failed", String(calleeEvidence.failed), calleeEvidence.failed > 0 ? "error" : "pass"),
-                        detail("Cancelled", String(calleeEvidence.cancelled), calleeEvidence.cancelled > 0 ? "circle-slash" : "pass"),
-                        detail("Empty results", String(calleeEvidence.empty), "circle-outline"),
-                        detail("Callee functions", String(calleeEvidence.callees), "symbol-method"),
-                        detail("Average duration", `${Math.round(calleeEvidence.averageDurationMs)} ms`, "dashboard"),
-                        detail("Maximum duration", `${Math.round(calleeEvidence.maximumDurationMs)} ms`, "clock"),
+                        detail(vscode.l10n.t("Queried nodes"), String(calleeEvidence.queriedNodes), "list-tree"),
+                        detail(vscode.l10n.t("Successful"), String(calleeEvidence.successful), "pass"),
+                        detail(vscode.l10n.t("Failed"), String(calleeEvidence.failed), calleeEvidence.failed > 0 ? "error" : "pass"),
+                        detail(vscode.l10n.t("Cancelled"), String(calleeEvidence.cancelled), calleeEvidence.cancelled > 0 ? "circle-slash" : "pass"),
+                        detail(vscode.l10n.t("Empty results"), String(calleeEvidence.empty), "circle-outline"),
+                        detail(vscode.l10n.t("Callee functions"), String(calleeEvidence.callees), "symbol-method"),
+                        detail(vscode.l10n.t("Average duration"), `${Math.round(calleeEvidence.averageDurationMs)} ms`, "dashboard"),
+                        detail(vscode.l10n.t("Maximum duration"), `${Math.round(calleeEvidence.maximumDurationMs)} ms`, "clock"),
                       ],
                       vscode.TreeItemCollapsibleState.Collapsed,
                     ),
@@ -370,7 +378,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...(microsoftNavigationEvidence.length > 0
                 ? [
                     group(
-                      "References and Code Preview evidence",
+                      vscode.l10n.t("References and Code Preview evidence"),
                       "preview",
                       microsoftNavigationEvidence.map(([name, value]) =>
                         detail(
@@ -390,13 +398,13 @@ export class ProjectDiagnostics implements vscode.Disposable {
             ]
           : [
           detail(
-            "Executable",
-            installation?.command || config.clangdPath || "Auto-detect",
+            vscode.l10n.t("Executable"),
+            installation?.command || config.clangdPath || vscode.l10n.t("Auto-detect"),
             "terminal",
           ),
           detail(
-            "Version",
-            installation?.version ?? "Not located yet",
+            vscode.l10n.t("Version"),
+            installation?.version ?? vscode.l10n.t("Not located yet"),
             "versions",
           ),
             ],
@@ -405,15 +413,15 @@ export class ProjectDiagnostics implements vscode.Disposable {
         ? [indexProgressNode(this.manager.currentIndexProgress)]
         : []),
       group(
-        this.engine === "builtin" ? "Compilation database: not used" : databasePath
-          ? "Compilation database: found"
-          : "Compilation database: missing",
+        this.engine === "builtin" ? vscode.l10n.t("Compilation database: not used") : databasePath
+          ? vscode.l10n.t("Compilation database: found")
+          : vscode.l10n.t("Compilation database: missing"),
         this.engine === "builtin" ? "info" : databasePath ? "database" : "warning",
         [
           ...(databasePath
             ? [
                 actionDetail(
-                  "Path",
+                  vscode.l10n.t("Path"),
                   vscode.workspace.asRelativePath(databasePath),
                   "file-code",
                   "vscode.open",
@@ -422,15 +430,15 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ]
             : [
                 detail(
-                  "Path",
+                  vscode.l10n.t("Path"),
                   config.compileCommandsDir
-                    ? `Configured file not found: ${path.join(config.compileCommandsDir, "compile_commands.json")}`
-                    : "No compile_commands.json found in the workspace or common build directories",
+                    ? vscode.l10n.t("Configured file not found: {path}", { path: path.join(config.compileCommandsDir, "compile_commands.json") })
+                    : vscode.l10n.t("No compile_commands.json found in the workspace or common build directories"),
                   "warning",
                 ),
                 actionDetail(
-                  "Select compilation database…",
-                  "Choose compile_commands.json",
+                  vscode.l10n.t("Select compilation database…"),
+                  vscode.l10n.t("Choose compile_commands.json"),
                   "database",
                   "cInsight.diagnostics.selectCompilationDatabase",
                 ),
@@ -438,8 +446,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
           ...(databasePath && !database
             ? [
                 detail(
-                  "Read error",
-                  databaseError ?? "compile_commands.json could not be parsed",
+                  vscode.l10n.t("Read error"),
+                  databaseError ? `${vscode.l10n.t("Cannot read compile_commands.json")}: ${databaseError}`
+                    : vscode.l10n.t("compile_commands.json could not be parsed"),
                   "error",
                 ),
               ]
@@ -447,7 +456,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
           ...(database
             ? [
                 detail(
-                  "Entries",
+                  vscode.l10n.t("Entries"),
                   String(database.entries.size),
                   "list-unordered",
                 ),
@@ -456,8 +465,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
           ...(databaseSelection
             ? [
                 detail(
-                  "Source",
-                  databaseSelection.source,
+                  vscode.l10n.t("Source"),
+                  diagnosticLabel(databaseSelection.source),
                   databaseSelection.source === "configured"
                     ? "settings-gear"
                     : "search",
@@ -478,40 +487,40 @@ export class ProjectDiagnostics implements vscode.Disposable {
         : undefined;
       roots.push(
         group(
-          `Current file: ${path.basename(document.uri.fsPath)}`,
+          vscode.l10n.t("Current file: {name}", { name: path.basename(document.uri.fsPath) }),
           entry || !isSource ? "file-code" : "warning",
           [
             detail(
-              "Path",
+              vscode.l10n.t("Path"),
               vscode.workspace.asRelativePath(document.uri),
               "file",
             ),
             ...(entry
               ? [
-                  detail("Working directory", entry.directory, "folder"),
+                  detail(vscode.l10n.t("Working directory"), entry.directory, "folder"),
                   detail(
-                    "Compile command",
-                    command ?? "Entry has no command or arguments",
+                    vscode.l10n.t("Compile command"),
+                    command ?? vscode.l10n.t("Entry has no command or arguments"),
                     command ? "terminal" : "warning",
                   ),
                 ]
               : [
                   detail(
-                    "Compile command",
+                    vscode.l10n.t("Compile command"),
                     this.engine === "microsoft" && isSource
-                      ? "No exact entry for this source file; Microsoft C/C++ uses its base C_Cpp.default.* or c_cpp_properties.json configuration"
+                      ? vscode.l10n.t("No exact entry for this source file; Microsoft C/C++ uses its base C_Cpp.default.* or c_cpp_properties.json configuration")
                       : isSource
-                      ? "No entry for this source file; clangd is using fallback flags"
+                      ? vscode.l10n.t("No entry for this source file; clangd is using fallback flags")
                       : inferredEntry
-                        ? "Header command is inferred by clangd; the candidate below is diagnostic guidance, not a confirmed clangd choice"
-                        : "Header commands are inferred by clangd from a related source file",
+                        ? vscode.l10n.t("Header command is inferred by clangd; the candidate below is diagnostic guidance, not a confirmed clangd choice")
+                        : vscode.l10n.t("Header commands are inferred by clangd from a related source file"),
                     isSource ? "warning" : "info",
                   ),
                   ...(this.engine === "microsoft"
                     ? [
                         actionDetail(
-                          "Microsoft base configuration",
-                          "Open C/C++ settings",
+                          vscode.l10n.t("Microsoft base configuration"),
+                          vscode.l10n.t("Open C/C++ settings"),
                           "settings-gear",
                           "workbench.action.openSettings",
                           ["C_Cpp.default"],
@@ -519,8 +528,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
                       ]
                     : [
                         actionDetail(
-                          "Fallback flags",
-                          config.fallbackFlags.join(" ") || "None",
+                          vscode.l10n.t("Fallback flags"),
+                          config.fallbackFlags.join(" ") || vscode.l10n.t("None"),
                           "settings-gear",
                           "workbench.action.openSettings",
                           ["cInsight.fallbackFlags"],
@@ -529,7 +538,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
                   ...(inferredEntry
                     ? [
                         actionDetail(
-                          "Candidate source",
+                          vscode.l10n.t("Candidate source"),
                           vscode.workspace.asRelativePath(
                             inferredEntry.file,
                           ),
@@ -538,8 +547,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
                           [vscode.Uri.file(inferredEntry.file)],
                         ),
                         detail(
-                          "Candidate command",
-                          command ?? "Entry has no command or arguments",
+                          vscode.l10n.t("Candidate command"),
+                          command ?? vscode.l10n.t("Entry has no command or arguments"),
                           command ? "terminal" : "warning",
                         ),
                       ]
@@ -553,10 +562,10 @@ export class ProjectDiagnostics implements vscode.Disposable {
       );
     } else {
       roots.push(
-        group("Current file: no active C/C++ editor", "info", [
+        group(vscode.l10n.t("Current file: no active C/C++ editor"), "info", [
           detail(
-            "Status",
-            "Open a C or C++ file to inspect its compile command",
+            vscode.l10n.t("Status"),
+            vscode.l10n.t("Open a C or C++ file to inspect its compile command"),
             "info",
           ),
         ]),
@@ -569,27 +578,35 @@ export class ProjectDiagnostics implements vscode.Disposable {
     const runtime = runtimeDiagnostics.snapshot();
     const runtimeLimits = configuredRuntimeLimits();
     roots.push(
-      group("Runtime performance", "pulse", [
+      group(vscode.l10n.t("Runtime performance"), "pulse", [
         detail(
-          "Semantic request queue",
-          `${scheduler.active} active · ${scheduler.queued} queued · peak ${scheduler.peakActive}`,
+          vscode.l10n.t("Semantic request queue"),
+          vscode.l10n.t("{active} active · {queued} queued · peak {peak}", {
+            active: scheduler.active, queued: scheduler.queued, peak: scheduler.peakActive,
+          }),
           scheduler.queued > 0 ? "clock" : "pass",
         ),
         detail(
-          "Request outcomes",
-          `${scheduler.completed} completed · ${scheduler.failed} failed · ${scheduler.coalesced} coalesced · ${scheduler.cancelledBeforeStart} cancelled before start`,
+          vscode.l10n.t("Request outcomes"),
+          vscode.l10n.t("{completed} completed · {failed} failed · {coalesced} coalesced · {cancelled} cancelled before start", {
+            completed: scheduler.completed, failed: scheduler.failed, coalesced: scheduler.coalesced, cancelled: scheduler.cancelledBeforeStart,
+          }),
           scheduler.failed > 0 ? "warning" : "pass",
         ),
         detail(
-          "Request latency",
-          `${timing.measured === 0 ? 0 : Math.round(timing.totalDurationMs / timing.measured)} ms average · ${Math.round(timing.maximumDurationMs)} ms maximum · ${timing.slow} slow`,
+          vscode.l10n.t("Request latency"),
+          vscode.l10n.t("{average} ms average · {maximum} ms maximum · {slow} slow", {
+            average: timing.measured === 0 ? 0 : Math.round(timing.totalDurationMs / timing.measured),
+            maximum: Math.round(timing.maximumDurationMs), slow: timing.slow,
+          }),
           timing.slow > 0 ? "warning" : "dashboard",
         ),
         ...(timing.last
           ? [
               detail(
-                "Last semantic request",
-                `${timing.last.method} · ${timing.last.outcome} · ${Math.round(timing.last.durationMs)} ms${timing.last.providerActivationDurationMs === undefined ? "" : ` · Provider activation ${Math.round(timing.last.providerActivationDurationMs)} ms`}`,
+                vscode.l10n.t("Last semantic request"),
+                `${timing.last.method} · ${diagnosticLabel(timing.last.outcome)} · ${Math.round(timing.last.durationMs)} ms` +
+                  (timing.last.providerActivationDurationMs === undefined ? "" : " · " + vscode.l10n.t("Provider activation {time} ms", { time: Math.round(timing.last.providerActivationDurationMs) })),
                 timing.last.outcome === "failed"
                   ? "error"
                   : timing.last.outcome === "cancelled"
@@ -601,35 +618,38 @@ export class ProjectDiagnostics implements vscode.Disposable {
         ...(timing.lastSlowMethod
           ? [
               detail(
-                "Last slow request",
+                vscode.l10n.t("Last slow request"),
                 `${timing.lastSlowMethod} · ${Math.round(timing.lastSlowDurationMs ?? 0)} ms`,
                 "clock",
               ),
             ]
           : []),
         group(
-          "Semantic requests by method",
+          vscode.l10n.t("Semantic requests by method"),
           "list-tree",
           Object.entries(timing.byMethod).map(([method, value]) =>
             detail(
               method,
-              `${value.measured} requests · ${Math.round(value.averageDurationMs)} ms average · ${Math.round(value.maximumDurationMs)} ms maximum · ${value.failed} failed · ${value.cancelled} cancelled`,
+              vscode.l10n.t("{total} requests · {average} ms average · {maximum} ms maximum · {failed} failed · {cancelled} cancelled", {
+                total: value.measured, average: Math.round(value.averageDurationMs), maximum: Math.round(value.maximumDurationMs),
+                failed: value.failed, cancelled: value.cancelled,
+              }),
               value.failed > 0 ? "warning" : "dashboard",
             ),
           ),
           vscode.TreeItemCollapsibleState.Collapsed,
         ),
         ...Object.entries(runtime.counters).map(([name, value]) =>
-          detail(runtimeLabel(name), String(value), "warning"),
+          detail(diagnosticLabel(name), String(value), "warning"),
         ),
         ...Object.entries(runtime.gauges).map(([name, value]) =>
-          detail(runtimeLabel(name), String(value), "database"),
+          detail(diagnosticLabel(name), String(value), "database"),
         ),
         group(
-          "Configured resource limits",
+          vscode.l10n.t("Configured resource limits"),
           "settings-gear",
           Object.entries(runtimeLimits).map(([name, value]) =>
-            detail(runtimeLabel(name), String(value), "symbol-number"),
+            detail(diagnosticLabel(name), String(value), "symbol-number"),
           ),
           vscode.TreeItemCollapsibleState.Collapsed,
         ),
@@ -732,7 +752,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
   private async latestReport(): Promise<ProjectDiagnosticsReport> {
     await this.refresh();
     if (!this.report) {
-      throw new Error("Project diagnostics are not available.");
+      throw new Error(vscode.l10n.t("Project diagnostics are not available."));
     }
     return this.report;
   }
@@ -782,14 +802,14 @@ function indexProgressNode(
 ): TreeNode {
   const label =
     progress.status === "disabled"
-      ? "Background index: disabled"
+      ? vscode.l10n.t("Background index: disabled")
       : progress.status === "indexing"
-        ? `Background index: indexing${progress.percentage === undefined ? "" : ` ${Math.round(progress.percentage)}%`}`
-        : "Background index: idle";
+        ? vscode.l10n.t("Background index: indexing") + (progress.percentage === undefined ? "" : ` ${Math.round(progress.percentage)}%`)
+        : vscode.l10n.t("Background index: idle");
   const count =
     progress.completed !== undefined && progress.total !== undefined
-      ? `${progress.completed} / ${progress.total} files`
-      : progress.message ?? "No active indexing work";
+      ? vscode.l10n.t("{completed} / {total} files", { completed: progress.completed, total: progress.total })
+      : progress.message ?? vscode.l10n.t("No active indexing work");
   return group(
     label,
     progress.status === "disabled"
@@ -798,9 +818,9 @@ function indexProgressNode(
         ? "sync~spin"
         : "pass-filled",
     [
-      detail("Progress", count, "graph"),
+      detail(vscode.l10n.t("Progress"), count, "graph"),
       detail(
-        "Last update",
+        vscode.l10n.t("Last update"),
         new Date(progress.updatedAt).toLocaleTimeString(),
         "history",
       ),
@@ -856,14 +876,14 @@ function diagnosticNodes(document?: vscode.TextDocument): {
   return {
     nodes: [group(
       problemCount === 0
-        ? "Language diagnostics: no problems"
-        : `Language diagnostics: ${counts.errors} errors, ${counts.warnings} warnings`,
+        ? vscode.l10n.t("Language diagnostics: no problems")
+        : vscode.l10n.t("Language diagnostics: {errors} errors, {warnings} warnings", { errors: counts.errors, warnings: counts.warnings }),
       counts.errors > 0 ? "error" : counts.warnings > 0 ? "warning" : "pass",
       [
-        detail("Errors", String(counts.errors), "error"),
-        detail("Warnings", String(counts.warnings), "warning"),
+        detail(vscode.l10n.t("Errors"), String(counts.errors), "error"),
+        detail(vscode.l10n.t("Warnings"), String(counts.warnings), "warning"),
         detail(
-          "Missing includes",
+          vscode.l10n.t("Missing includes"),
           String(counts.missingIncludes),
           counts.missingIncludes > 0 ? "warning" : "pass",
         ),
@@ -873,8 +893,8 @@ function diagnosticNodes(document?: vscode.TextDocument): {
             )
           : [
               detail(
-                "Current file",
-                "No language diagnostics",
+                vscode.l10n.t("Current file"),
+                vscode.l10n.t("No language diagnostics"),
                 "pass",
               ),
             ]),
@@ -889,48 +909,48 @@ function compileCommandGroup(
   summary: ReturnType<typeof analyzeCompileCommand>,
 ): TreeNode {
   const allIncludePaths = [
-    ...summary.quoteIncludePaths.map((value) => `quote: ${value}`),
-    ...summary.includePaths.map((value) => `user: ${value}`),
-    ...summary.systemIncludePaths.map((value) => `system: ${value}`),
+    ...summary.quoteIncludePaths.map((value) => vscode.l10n.t("quote: {path}", { path: value })),
+    ...summary.includePaths.map((value) => vscode.l10n.t("user: {path}", { path: value })),
+    ...summary.systemIncludePaths.map((value) => vscode.l10n.t("system: {path}", { path: value })),
   ];
-  return group("Compile command breakdown", "list-tree", [
-    detail("Compiler", summary.compiler ?? "Unknown", "terminal"),
-    detail("Language", summary.language ?? "Compiler default", "symbol-key"),
-    detail("Standard", summary.standard ?? "Compiler default", "symbol-enum"),
+  return group(vscode.l10n.t("Compile command breakdown"), "list-tree", [
+    detail(vscode.l10n.t("Compiler"), summary.compiler ?? vscode.l10n.t("Unknown"), "terminal"),
+    detail(vscode.l10n.t("Language"), summary.language ?? vscode.l10n.t("Compiler default"), "symbol-key"),
+    detail(vscode.l10n.t("Standard"), summary.standard ?? vscode.l10n.t("Compiler default"), "symbol-enum"),
     group(
-      `Include paths: ${allIncludePaths.length}`,
+      vscode.l10n.t("Include paths: {count}", { count: allIncludePaths.length }),
       "folder-library",
       allIncludePaths.length > 0
-        ? allIncludePaths.map((value) => detail("Path", value, "folder"))
-        : [detail("Paths", "None explicitly configured", "info")],
+        ? allIncludePaths.map((value) => detail(vscode.l10n.t("Path"), value, "folder"))
+        : [detail(vscode.l10n.t("Paths"), vscode.l10n.t("None explicitly configured"), "info")],
       vscode.TreeItemCollapsibleState.Collapsed,
     ),
     group(
-      `Defines: ${summary.defines.length}`,
+      vscode.l10n.t("Defines: {count}", { count: summary.defines.length }),
       "symbol-constant",
       summary.defines.length > 0
-        ? summary.defines.map((value) => detail("Define", value, "symbol-constant"))
-        : [detail("Defines", "None", "info")],
+        ? summary.defines.map((value) => detail(vscode.l10n.t("Define"), value, "symbol-constant"))
+        : [detail(vscode.l10n.t("Defines"), vscode.l10n.t("None"), "info")],
       vscode.TreeItemCollapsibleState.Collapsed,
     ),
     group(
-      `Forced includes: ${summary.forcedIncludes.length}`,
+      vscode.l10n.t("Forced includes: {count}", { count: summary.forcedIncludes.length }),
       "files",
       summary.forcedIncludes.length > 0
         ? summary.forcedIncludes.map((value) =>
-            detail("Include", value, "file-code"),
+            detail(vscode.l10n.t("Include"), value, "file-code"),
           )
-        : [detail("Forced includes", "None", "info")],
+        : [detail(vscode.l10n.t("Forced includes"), vscode.l10n.t("None"), "info")],
       vscode.TreeItemCollapsibleState.Collapsed,
     ),
     group(
-      `Response files: ${summary.responseFiles.length}`,
+      vscode.l10n.t("Response files: {count}", { count: summary.responseFiles.length }),
       "file",
       summary.responseFiles.length > 0
         ? summary.responseFiles.map((value) =>
-            detail("Response file", value, "file"),
+            detail(vscode.l10n.t("Response file"), value, "file"),
           )
-        : [detail("Response files", "None", "info")],
+        : [detail(vscode.l10n.t("Response files"), vscode.l10n.t("None"), "info")],
       vscode.TreeItemCollapsibleState.Collapsed,
     ),
   ], vscode.TreeItemCollapsibleState.Collapsed);
@@ -1014,7 +1034,7 @@ function diagnosticDetail(
 ): TreeNode {
   const node: TreeNode = {
     ...detail(
-      `Line ${diagnostic.range.start.line + 1}`,
+      vscode.l10n.t("Line {line}", { line: diagnostic.range.start.line + 1 }),
       diagnostic.message,
       diagnostic.severity === vscode.DiagnosticSeverity.Error
         ? "error"
@@ -1036,30 +1056,65 @@ function normalizeFile(file: string): string {
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
-function runtimeLabel(name: string): string {
-  const labels: Record<string, string> = {
-    "limits.references.display": "References display-limit hits",
-    "limits.references.bulkOutput": "References bulk-output limit hits",
-    "limits.references.omittedRecords": "References records omitted",
-    "limits.export.maximumMegabytes": "Oversized exports rejected",
-    "cache.references.highlightEvictions": "Highlight cache evictions",
-    "cache.references.parameterEvictions": "Parameter cache evictions",
-    "cache.references.highlights": "Highlight cache entries",
-    "cache.references.parameters": "Parameter cache entries",
-    "navigation.editRefreshSuppressed": "Edit-driven navigation refreshes suppressed",
-    "navigation.editAutomaticRefreshSuppressed": "Automatic refreshes blocked after editing",
-    "navigation.cursor.editSelectionSuppressed": "Edit-induced selection events suppressed",
-    "navigation.cursor.sameTargetSuppressed": "Same lexical-target refreshes suppressed",
-    "navigation.cursor.noTargetSuppressed": "Whitespace or known-empty refreshes suppressed",
-    "navigation.preview.staleContextSuppressed": "Stale context preview writes suppressed",
-    "analysis.maximumConcurrentRequests": "Semantic request concurrency",
-    "analysis.maximumBackgroundRequests": "Background request concurrency",
-    "references.maximumDisplayedResults": "References displayed results",
-    "references.detailRequestCacheSize": "References detail cache entries",
-    "export.maximumResults": "References bulk-output records",
-    "export.maximumMegabytes": "Export encoded size (MiB)",
-  };
-  return labels[name] ?? name;
+// Translate only the view. Keep raw status values and counter IDs in diagnostics exports.
+function diagnosticLabel(name: string): string {
+  switch (name) {
+    case "production": return vscode.l10n.t("production");
+    case "development": return vscode.l10n.t("development");
+    case "test": return vscode.l10n.t("test");
+    case "idle": return vscode.l10n.t("idle");
+    case "ready": return vscode.l10n.t("ready");
+    case "stopped": return vscode.l10n.t("stopped");
+    case "locating": return vscode.l10n.t("locating");
+    case "starting": return vscode.l10n.t("starting");
+    case "restarting": return vscode.l10n.t("restarting");
+    case "indexing": return vscode.l10n.t("indexing");
+    case "failed": return vscode.l10n.t("failed");
+    case "completed": return vscode.l10n.t("completed");
+    case "cancelled": return vscode.l10n.t("cancelled");
+    case "verified": return vscode.l10n.t("verified");
+    case "unavailable": return vscode.l10n.t("unavailable");
+    case "ambiguous": return vscode.l10n.t("ambiguous");
+    case "disabled": return vscode.l10n.t("disabled");
+    case "references": return vscode.l10n.t("references");
+    case "native": return vscode.l10n.t("native");
+    case "configured": return vscode.l10n.t("configured");
+    case "workspace root": return vscode.l10n.t("workspace root");
+    case "common build directory": return vscode.l10n.t("common build directory");
+    case "workspace search": return vscode.l10n.t("workspace search");
+    case "full": return vscode.l10n.t("full");
+    case "check": return vscode.l10n.t("check");
+    case "build": return vscode.l10n.t("build");
+    case "rebuild": return vscode.l10n.t("rebuild");
+    case "incremental": return vscode.l10n.t("incremental");
+    case "encoding": return vscode.l10n.t("encoding");
+    case "binary": return vscode.l10n.t("binary");
+    case "size": return vscode.l10n.t("size");
+    case "read": return vscode.l10n.t("read");
+    case "budget": return vscode.l10n.t("budget");
+    case "parse": return vscode.l10n.t("parse");
+    case "limits.references.display": return vscode.l10n.t("References display-limit hits");
+    case "limits.references.bulkOutput": return vscode.l10n.t("References bulk-output limit hits");
+    case "limits.references.omittedRecords": return vscode.l10n.t("References records omitted");
+    case "limits.export.maximumMegabytes": return vscode.l10n.t("Oversized exports rejected");
+    case "cache.references.highlightEvictions": return vscode.l10n.t("Highlight cache evictions");
+    case "cache.references.parameterEvictions": return vscode.l10n.t("Parameter cache evictions");
+    case "cache.references.highlights": return vscode.l10n.t("Highlight cache entries");
+    case "cache.references.parameters": return vscode.l10n.t("Parameter cache entries");
+    case "navigation.editRefreshSuppressed": return vscode.l10n.t("Edit-driven navigation refreshes suppressed");
+    case "navigation.editAutomaticRefreshSuppressed": return vscode.l10n.t("Automatic refreshes blocked after editing");
+    case "navigation.cursor.editSelectionSuppressed": return vscode.l10n.t("Edit-induced selection events suppressed");
+    case "navigation.cursor.sameTargetSuppressed": return vscode.l10n.t("Same lexical-target refreshes suppressed");
+    case "navigation.cursor.noTargetSuppressed": return vscode.l10n.t("Whitespace or known-empty refreshes suppressed");
+    case "navigation.preview.staleContextSuppressed": return vscode.l10n.t("Stale context preview writes suppressed");
+    case "analysis.maximumConcurrentRequests": return vscode.l10n.t("Semantic request concurrency");
+    case "analysis.maximumBackgroundRequests": return vscode.l10n.t("Background request concurrency");
+    case "references.maximumDisplayedResults": return vscode.l10n.t("References displayed results");
+    case "references.detailRequestCacheSize": return vscode.l10n.t("References detail cache entries");
+    case "export.maximumResults": return vscode.l10n.t("References bulk-output records");
+    case "export.maximumMegabytes": return vscode.l10n.t("Export encoded size (MiB)");
+    default: return name;
+  }
 }
 
 function configuredRuntimeLimits(): Record<string, number> {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { english } from "./analysisMessages";
 import { describe, it } from "node:test";
 import { initialIndexProgress } from "../../src/clangd/indexProgress";
 import { emptyBuiltinStats, type BuiltinIndexStats } from "../../src/builtin/model";
@@ -9,8 +10,8 @@ describe("reliability status bar presentation", () => {
   const ready = { ...emptyBuiltinStats(), state: "ready" as const, available: true };
   it("treats builtin limitations as notes without changing result completeness", () => {
     for (const skipped of [0, 3]) {
-      const reliability = builtinReliability({ ...ready, skipped }, "Built-in Index");
-      const status = reliabilityStatusPresentation(reliability, initialIndexProgress(false));
+      const reliability = builtinReliability(english, { ...ready, skipped });
+      const status = reliabilityStatusPresentation(english, reliability, initialIndexProgress(false));
       assert.equal(status.text, "$(check) C Insight");
       assert.equal(status.severity, "normal");
       assert.match(status.tooltip, /Macro expansion/);
@@ -21,7 +22,7 @@ describe("reliability status bar presentation", () => {
   });
   it("counts only operational warnings and retains hard errors alongside notes", () => {
     const source = { ...ready, skipped: 2, cacheWarning: "Cache unavailable" };
-    const present = (stats: BuiltinIndexStats) => reliabilityStatusPresentation(builtinReliability(stats, "Built-in Index"), initialIndexProgress(false));
+    const present = (stats: BuiltinIndexStats) => reliabilityStatusPresentation(english, builtinReliability(english, stats), initialIndexProgress(false));
     const status = present(source);
     assert.equal(status.text, "$(warning) C Insight: 1 issue");
     assert.equal(status.severity, "warning");
@@ -31,17 +32,17 @@ describe("reliability status bar presentation", () => {
     assert.equal(present({ ...source, state: "failed", available: false }).severity, "error");
   });
   it("shows background source updates without marking the index unavailable", () => {
-    const result = reliabilityStatusPresentation({ level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));
+    const result = reliabilityStatusPresentation(english, { level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));
     assert.match(result.text, /Updating index/); assert.match(result.tooltip, /last committed/); assert.equal(result.severity, "normal");
     assert.equal(result.indexing, true);
   });
   it("marks only indexing for yellow progress, separately from actionable warnings", () => {
     for (const clangdState of ["locating", "starting", "restarting", "indexing"]) {
       for (const hasCompilationDatabase of [true, false]) {
-        const health = evaluateReliability({ clangdState, hasCompilationDatabase,
+        const health = evaluateReliability(english, { clangdState, hasCompilationDatabase,
           indexStatus: clangdState === "indexing" ? "indexing" : "idle",
           currentSourceFile: false, hasCompileCommand: false, missingIncludes: 0 });
-        const status = reliabilityStatusPresentation(health, undefined);
+        const status = reliabilityStatusPresentation(english, health, undefined);
         assert.equal(Boolean(status.indexing), clangdState === "indexing");
         assert.equal(status.severity, hasCompilationDatabase ? "normal" : "warning");
         assert.match(status.text, /sync~spin/);
@@ -49,7 +50,7 @@ describe("reliability status bar presentation", () => {
     }
   });
   it("shows a compact ready state", () => {
-    const result = reliabilityStatusPresentation(
+    const result = reliabilityStatusPresentation(english,
       { level: "reliable", issues: [] },
       initialIndexProgress(true),
     );
@@ -58,7 +59,7 @@ describe("reliability status bar presentation", () => {
   });
 
   it("prioritizes unavailable clangd over indexing", () => {
-    const result = reliabilityStatusPresentation(
+    const result = reliabilityStatusPresentation(english,
       {
         level: "unavailable",
         issues: [
@@ -80,7 +81,7 @@ describe("reliability status bar presentation", () => {
   });
 
   it("shows live indexing percentage before other limited issues", () => {
-    const result = reliabilityStatusPresentation(
+    const result = reliabilityStatusPresentation(english,
       {
         level: "limited",
         issues: [
@@ -107,7 +108,7 @@ describe("reliability status bar presentation", () => {
   });
 
   it("shows the number of non-indexing project issues", () => {
-    const result = reliabilityStatusPresentation(
+    const result = reliabilityStatusPresentation(english,
       {
         level: "limited",
         issues: [

@@ -34,7 +34,7 @@ export function microsoftProviderStatus(
     microsoftCppActive: Boolean(extension?.isActive),
     microsoftIntelliSenseEngine: intelliSenseEngine,
   });
-  return deriveMicrosoftProviderStatus({
+  return deriveMicrosoftProviderStatus(vscode.l10n, {
     extensionInstalled: Boolean(extension),
     extensionActive: Boolean(extension?.isActive),
     extensionVersion: extension?.packageJSON.version,

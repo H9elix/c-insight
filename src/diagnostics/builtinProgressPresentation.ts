@@ -35,10 +35,6 @@ export function timingLines(timings?: BuiltinTimings): string[] {
 
 function builtinMessage(issue: ReliabilityIssue, source: BuiltinIndexStats): string {
   switch (issue.code) {
-    case "syntax-index":
-      return vscode.l10n.t("Syntax-based results may include inactive branches. Macro expansion and semantic Type Hierarchy are not available.");
-    case "source-index-partial":
-      return vscode.l10n.t("{count} files were skipped; see Project Diagnostics.", { count: source.skipped });
     case "source-index-update-failed":
       return source.available
         ? vscode.l10n.t("Index update failed. The previous index remains available. Refresh to retry.")
@@ -53,13 +49,13 @@ function builtinMessage(issue: ReliabilityIssue, source: BuiltinIndexStats): str
 export function builtinStatusPresentation(source: BuiltinIndexStats) {
   const label = vscode.l10n.t("Built-in Index");
   // Diagnostics are debounced. Use the current batch for both health and progress.
-  const reliability = builtinReliability(source, label);
+  const reliability = builtinReliability(vscode.l10n, source);
   reliability.issues = reliability.issues.filter(issue =>
     issue.code !== "indexing" && issue.code !== "source-index-updating");
   const current = source.progress;
   const active = current && showIndexActivity(current) && source.state !== "failed"
     ? progressPresentation(current, Boolean(source.available)) : undefined;
-  const presentation = reliabilityStatusPresentation(reliability, undefined, (problems, notes) => {
+  const presentation = reliabilityStatusPresentation(vscode.l10n, reliability, undefined, (problems, notes) => {
     const timings = timingLines(source.timings);
     const header = source.timings?.build ? `${label} · ${timings.shift()}` : label;
     const lines = [header];

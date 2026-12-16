@@ -40,6 +40,13 @@ describe("manifest localization", () => {
     );
   });
 
+  it("preserves all runtime placeholders in the Chinese translations", () => {
+    const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    for (const [key, message] of Object.entries(runtimeEnglish)) {
+      assert.deepEqual(placeholders(runtimeChinese[key]), placeholders(message), key);
+    }
+  });
+
   it("defines every message referenced by package.json", () => {
     const keys = new Set<string>();
     collectMessageKeys(manifest, keys);

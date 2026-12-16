@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { createGzip, gunzip } from "node:zlib";
 import { BUILTIN_SCHEMA, type BuiltinIndexStats } from "./model";
-import type { BuiltinCacheLocation } from "./cachePolicy";
+import { CACHE_WARNINGS, type BuiltinCacheLocation } from "./cachePolicy";
 
 const decompress = promisify(gunzip);
 interface Snapshot { schema: string; key: string; files: unknown[] }
@@ -37,7 +37,7 @@ export class SnapshotCache {
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }
-    catch { this.warning = "Project cache directory is not accessible; the source index is kept in memory only."; return undefined; }
+    catch { this.warning = CACHE_WARNINGS.inaccessible; return undefined; }
     const current = await this.read(this.location.cacheFile, maximumBytes, expectedKey);
     if (current) { this.saved = true; return current; }
     return undefined;
@@ -63,7 +63,7 @@ export class SnapshotCache {
       }
       this.saved = true; this.warning = undefined;
     } catch {
-      this.saved = false; this.warning = "Project cache could not be saved; the source index is kept in memory only.";
+      this.saved = false; this.warning = CACHE_WARNINGS.saveFailed;
     } finally {
       if (temporary) await unlink(temporary).catch(() => undefined);
     }

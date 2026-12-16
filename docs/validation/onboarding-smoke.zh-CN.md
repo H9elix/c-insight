@@ -176,6 +176,21 @@ realpath "$DB_DIR/compile_commands.json"
 
 6. 单击黄色状态栏，选“选择或输入编译数据库路径…”。点文件夹按钮，选第 5 步的文件，回车。启动完成后，状态栏应恢复正常，单击才打开工程诊断。两项路径只应出现在测试工程的工作区设置里。
 
+### 5.2 可选：检查中文悬停与通知（CI-REG-044）
+
+确认测试窗口使用简体中文。每次测试一种引擎时，运行 `"$HOME/projects/c-insight-onboarding-test/retest.sh"` 新建测试工程，直接选择对应引擎，保存到当前工作区并重新加载。下列操作只在测试工程中进行。
+
+1. **clangd 缺少编译数据库**：打开 `main.c`，等启动完成。只有缺库问题时应显示“C Insight: 1 个问题”。悬停应看到“未找到编译数据库”和“单击查看处理方式。”。单击后选择“选择或输入编译数据库路径…”，输入 `/not-found/compile_commands.json` 并回车，检查中文错误、原路径和 `ENOENT`。按 `Esc` 取消。
+2. **就绪与变更通知**：在这个新工程的根目录打开集成终端，运行下面的命令。等创建通知出现后选“重启 clangd”，悬停应显示“工程分析已就绪。”。单击查看工程诊断，检查编译数据库、当前文件和索引状态。打开 `compile_commands.json`，在文件末尾加一个换行并保存。应提示数据库已更改，按钮为“重启 clangd”和“稍后”。选择“稍后”不应重启。此项需使用工作区内的文件，第 5.1 节的外部数据库不在监听范围内。
+
+```bash
+node -e 'const fs = require("node:fs"); const rows = ["main.c", "score.c"].map(file => ({ directory: process.cwd(), file, arguments: ["cc", "-c", file] })); fs.writeFileSync("compile_commands.json", JSON.stringify(rows), {flag:"wx"})'
+```
+
+3. **找不到 clangd**：按第 5.1 节第 2 步设置错误路径。红色状态应显示“C Insight 不可用”，悬停说明为“未找到可用的 clangd”，启动通知保留错误路径。按第 4 步修正路径后应恢复正常。
+4. **Microsoft C/C++**：在没有安装微软扩展的测试宿主中，启动通知和悬停都应说明“当前扩展宿主未安装 Microsoft C/C++。”，不显示内部错误类名。已安装时可仅在测试工程中将 `C_Cpp.intelliSenseEngine` 设为 `disabled` 后重新加载，检查禁用原因。
+5. **内置索引**：在新建的测试工程中，先不要点“建立索引”。在工程根目录的集成终端执行 `mkdir .c-insight && touch .c-insight/index`，用普通文件模拟不能创建缓存目录。建立索引后，检查悬停和菜单“查看缓存位置及原因”都说明索引仅保存在内存中。索引进度显示时保留 `Indexing`，小工程可能很快完成。
+
 ## 6. 第四轮：同一用户打开另一个工程
 
 本轮会写入用户设置，只在独立的测试配置文件里操作。若该设置与日常环境共享，跳过本轮。
@@ -208,7 +223,7 @@ fi
 1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 预览包的完整路径，第二行打开一个未加载开发版的新窗口。
 
 ```bash
-realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-indexing-yellow-preview/c-insight-0.25.3-linux-x64-indexing-yellow-preview.vsix"
+realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-zh-status-preview/c-insight-0.25.3-linux-x64-zh-status-preview.vsix"
 "$HOME/projects/c-insight-onboarding-test/retest.sh" --bare
 ```
 

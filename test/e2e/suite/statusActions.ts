@@ -67,17 +67,24 @@ export async function run(): Promise<void> {
     assert.equal(item.backgroundColor?.id, "statusBarItem.errorBackground");
     await click();
     if (analysis.analysisEngine === "microsoft") {
+      assert.match(errors[0], /Microsoft C\/C\+\+ is not installed in this extension host/);
+      assert.doesNotMatch(errors[0], /MicrosoftProviderConfigurationError/);
+      assert.match((item.tooltip as vscode.MarkdownString).value, /Microsoft C\/C\+\+ is not installed/);
       assert(labels.includes("Open Microsoft C/C++ Extension"));
       assert(!labels.some(s => /clangd|compile_commands/.test(s)));
       console.log("STATUS ACTIONS: missing Microsoft extension passed");
       return;
     }
     assert.equal(manager.failureReason, "location");
+    assert.match(errors[0], /Cannot run clangd at .*missing-clangd/);
     assert.match((item.tooltip as vscode.MarkdownString).value, /No usable clangd executable/);
     assert(labels.includes("No usable clangd executable found"));
     assert(labels.indexOf("No compile_commands.json found.") > labels.indexOf("No usable clangd executable found"));
     const startPath = "Set clangd Executable Path…";
     await click(startPath);
+    input = path.join(root.fsPath, "second-missing-clangd");
+    await click(startPath);
+    assert.match(validation, /File or directory not found: .*second-missing-clangd \(ENOENT\)/);
     assert.equal(settings().get("clangd.path"), path.join(root.fsPath, "missing-clangd"));
     const editor = await vscode.window.showTextDocument(vscode.Uri.joinPath(root, "main.c"));
     let starts = 0;
@@ -99,6 +106,9 @@ export async function run(): Promise<void> {
     input = directory;
     await click(databasePath);
     assert.match(validation, /array of compile commands/);
+    await writeFile(file, "{");
+    await click(databasePath);
+    assert.match(validation, /Invalid JSON in compile_commands.json/);
     assert.equal(settings().inspect("compileCommandsDir")?.workspaceValue, undefined);
     const entry = { directory: root.fsPath, file: "main.c", arguments: ["cc", "-c", "main.c"] };
     await writeFile(file, JSON.stringify([entry]));

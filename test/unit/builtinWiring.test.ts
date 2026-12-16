@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { english } from "./analysisMessages";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { analysisEngineDisplayName, compilationDatabaseChangePresentation } from "../../src/analysis/enginePresentation";
@@ -11,16 +12,16 @@ import { sessionForAnalysisEngine } from "../../src/session/workspaceSessionMode
 describe("standalone source-index integration contracts", () => {
   it("uses an independent engine identity without external-provider configuration actions", () => {
     assert.equal(analysisEngineDisplayName("builtin"), "Built-in Index");
-    assert.doesNotMatch(compilationDatabaseChangePresentation("builtin", "changed").message, /restart clangd/i);
+    assert.doesNotMatch(compilationDatabaseChangePresentation(english, "builtin", "changed").message, /restart clangd/i);
     assert.deepEqual(activeProviderConflicts({ engine: "builtin", llvmClangdActive: true, llvmClangdEnabled: true,
       microsoftCppActive: true, microsoftIntelliSenseEngine: "default" }), []);
   });
   it("reports syntax scope instead of a missing compile database and shows its own indexing activity", () => {
-    const reliability = evaluateReliability({ clangdState: "indexing", engineLabel: "Built-in Index", indexStatus: "indexing",
+    const reliability = evaluateReliability(english, { clangdState: "indexing", engineLabel: "Built-in Index", indexStatus: "indexing",
       hasCompilationDatabase: false, hasCompileCommand: false, currentSourceFile: true, missingIncludes: 0, syntaxOnly: true, sourceIndexSkipped: 2 });
     assert.equal(reliability.level, "limited");
     assert.deepEqual(reliability.issues.map(issue => issue.code), ["syntax-index", "source-index-partial", "indexing"]);
-    assert.match(reliabilityStatusPresentation(reliability, initialIndexProgress(false)).text, /Indexing/);
+    assert.match(reliabilityStatusPresentation(english, reliability, initialIndexProgress(false)).text, /Indexing/);
   });
   it("isolates restored backend results and keeps clangd as the default", () => {
     const manifest = JSON.parse(readFileSync("package.json", "utf8"));
@@ -31,10 +32,10 @@ describe("standalone source-index integration contracts", () => {
     assert.equal(result.snapshot.engine, "builtin"); assert.equal(result.snapshot.references, undefined);
   });
   it("surfaces project-cache failures in the shared reliability status", () => {
-    const result = evaluateReliability({ clangdState: "ready", indexStatus: "idle", hasCompilationDatabase: false,
+    const result = evaluateReliability(english, { clangdState: "ready", indexStatus: "idle", hasCompilationDatabase: false,
       hasCompileCommand: false, currentSourceFile: true, missingIncludes: 0, syntaxOnly: true, sourceIndexCacheWarning: "Memory only" });
     assert.deepEqual(result.issues.map(issue => issue.code), ["syntax-index", "source-index-cache"]);
-    assert.match(reliabilityStatusPresentation(result, initialIndexProgress(false)).tooltip, /Memory only/);
+    assert.match(reliabilityStatusPresentation(english, result, initialIndexProgress(false)).tooltip, /Memory only/);
   });
   it("guards external semantic-token requests and packages only required WASM assets", () => {
     assert.match(readFileSync("src/views/codePreviewProvider.ts", "utf8"), /analysisEngine === "builtin"\) return undefined/);

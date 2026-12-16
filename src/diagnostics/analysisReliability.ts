@@ -1,4 +1,8 @@
+import type { l10n } from "vscode";
 import type { BuiltinIndexStats } from "../builtin/model";
+import { CACHE_WARNINGS } from "../builtin/cachePolicy";
+
+type Messages = Pick<typeof l10n, "t">;
 
 export type ReliabilityLevel = "reliable" | "limited" | "unavailable";
 
@@ -58,12 +62,21 @@ export interface ReliabilityInputs {
   macroEncodingIssue?: string;
 }
 
-export function builtinReliability(source: BuiltinIndexStats, engineLabel: string): AnalysisReliability {
-  return evaluateReliability({
-    clangdState: source.state, engineLabel, syntaxOnly: true,
+export function cacheWarningMessage(l10n: Messages, warning: string): string {
+  switch (warning) {
+    case CACHE_WARNINGS.noFolder: return l10n.t("No writable local project folder is available; the source index is kept in memory only.");
+    case CACHE_WARNINGS.inaccessible: return l10n.t("Project cache directory is not accessible; the source index is kept in memory only.");
+    case CACHE_WARNINGS.saveFailed: return l10n.t("Project cache could not be saved; the source index is kept in memory only.");
+    default: return warning;
+  }
+}
+
+export function builtinReliability(l10n: Messages, source: BuiltinIndexStats): AnalysisReliability {
+  return evaluateReliability(l10n, {
+    clangdState: source.state, engineLabel: l10n.t("Built-in Index"), syntaxOnly: true,
     indexStatus: source.state === "indexing" ? "indexing" : "idle",
     sourceIndexSkipped: source.skipped,
-    sourceIndexCacheWarning: source.cacheWarning,
+    sourceIndexCacheWarning: source.cacheWarning && cacheWarningMessage(l10n, source.cacheWarning),
     sourceIndexUpdating: Boolean(source.available && source.updating && !source.updateError),
     sourceIndexUpdateError: Boolean(source.updateError),
     hasCompilationDatabase: false, currentSourceFile: false, hasCompileCommand: false, missingIncludes: 0,
@@ -71,54 +84,55 @@ export function builtinReliability(source: BuiltinIndexStats, engineLabel: strin
 }
 
 export function evaluateReliability(
+  l10n: Messages,
   inputs: ReliabilityInputs,
 ): AnalysisReliability {
   const issues: ReliabilityIssue[] = [];
   if (inputs.macroEncodingIssue) issues.push({ code: "macro-encoding", message: inputs.macroEncodingIssue });
   if (inputs.syntaxOnly) {
-    issues.push({ code: "syntax-index", message: "Built-in Index source relationships are syntax-derived, may be ambiguous, and include inactive preprocessor branches. Macro expansion and semantic Type Hierarchy are not available." });
-    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: `${inputs.sourceIndexSkipped} files were skipped by the source index; check skip reasons, size budgets and source encoding settings.` });
+    issues.push({ code: "syntax-index", message: l10n.t("Syntax-based results may include inactive branches. Macro expansion and semantic Type Hierarchy are not available.") });
+    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: l10n.t("{count} files were skipped; see Project Diagnostics.", { count: inputs.sourceIndexSkipped }) });
     if (inputs.sourceIndexCacheWarning) issues.push({ code: "source-index-cache", message: inputs.sourceIndexCacheWarning });
-    if (inputs.sourceIndexUpdating) issues.push({ code: "source-index-updating", message: "The source index is updating in the background. Queries may use the last committed index." });
-    if (inputs.sourceIndexUpdateError) issues.push({ code: "source-index-update-failed", message: "The source index update failed. The last committed index remains available; use Refresh to retry." });
+    if (inputs.sourceIndexUpdating) issues.push({ code: "source-index-updating", message: l10n.t("The source index is updating in the background. Queries may use the last committed index.") });
+    if (inputs.sourceIndexUpdateError) issues.push({ code: "source-index-update-failed", message: l10n.t("Index update failed. The previous index remains available. Refresh to retry.") });
   }
   const unavailable = ["stopped", "locating", "starting", "restarting", "failed"]
     .includes(inputs.clangdState);
   if (unavailable) {
+    const engine = inputs.engineLabel ?? "clangd";
     issues.push({
       code: "clangd-not-ready",
-      message: `${inputs.engineLabel ?? "clangd"} is ${inputs.clangdState}; navigation results may be unavailable`,
+      message: inputs.clangdState === "failed" ? l10n.t("{engine} failed to start.", { engine })
+        : inputs.clangdState === "restarting" ? l10n.t("Restarting {engine}…", { engine })
+        : l10n.t("Starting {engine}…", { engine }),
     });
   }
   if (inputs.indexStatus === "indexing") {
     issues.push({
       code: "indexing",
-      message: `Background indexing is in progress${
-        inputs.indexPercentage === undefined
-          ? ""
-          : ` (${Math.round(inputs.indexPercentage)}%)`
-      }; workspace results may be incomplete`,
+      message: inputs.indexPercentage === undefined
+        ? l10n.t("Background indexing is in progress; workspace results may be incomplete.")
+        : l10n.t("Background indexing is in progress ({percent}%); workspace results may be incomplete.", { percent: Math.round(inputs.indexPercentage) }),
     });
   }
   if (!inputs.syntaxOnly && !inputs.hasCompilationDatabase) {
     issues.push({
       code: "no-compilation-database",
       message:
-        "No compilation database; fallback flags may reduce result accuracy",
+        l10n.t("No compilation database; fallback flags may reduce result accuracy"),
     });
   } else if (!inputs.syntaxOnly && inputs.currentSourceFile && !inputs.hasCompileCommand) {
     issues.push({
       code: "no-compile-command",
       message:
-        "The current source file has no compile command; results may ignore project flags",
+        l10n.t("The current source file has no compile command; results may ignore project flags"),
     });
   }
   if (inputs.missingIncludes > 0) {
     issues.push({
       code: "missing-includes",
-      message: `${inputs.missingIncludes} missing include diagnostic${
-        inputs.missingIncludes === 1 ? "" : "s"
-      } may affect analysis`,
+      message: inputs.missingIncludes === 1 ? l10n.t("1 missing include diagnostic may affect analysis")
+        : l10n.t("{count} missing include diagnostics may affect analysis", { count: inputs.missingIncludes }),
     });
   }
   return {

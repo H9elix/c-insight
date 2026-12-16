@@ -56,6 +56,16 @@ export class ClangdManager implements vscode.Disposable {
 
   get failureReason() { return this.failure; }
 
+  startupFailureMessage(error: unknown): string {
+    if (this.failure === "location") {
+      const configured = readConfiguration().clangdPath;
+      return configured ? vscode.l10n.t("Cannot run clangd at {path}. Check the path and executable permissions.", { path: configured })
+        : vscode.l10n.t("No usable clangd executable found");
+    }
+    if (this.failure === "trust") return vscode.l10n.t("Requires workspace trust");
+    return error instanceof Error ? error.message : String(error);
+  }
+
   get languageClient(): LanguageClient | undefined {
     return this.client;
   }

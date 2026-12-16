@@ -6,7 +6,7 @@ import type { ClangdManager } from "../clangd/clangdManager";
 import { enableMacroFallback, MACRO_ENCODING_SETTING } from "../clangd/macroEncodingNotice";
 import { setAnalysisPath } from "./analysisPaths";
 import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
-import { builtinReliability } from "../diagnostics/analysisReliability";
+import { builtinReliability, cacheWarningMessage } from "../diagnostics/analysisReliability";
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
 
@@ -96,7 +96,7 @@ function databaseActions(diagnostics: ProjectDiagnostics, group: Group, missingE
       if (found?.path && !found.error) {
         await vscode.commands.executeCommand(COMMANDS.RESTART_CLANGD);
       } else {
-        void vscode.window.showWarningMessage(found?.error ?? vscode.l10n.t("No compile_commands.json found."));
+        void vscode.window.showWarningMessage(found?.error ? vscode.l10n.t("Cannot read compile_commands.json") : vscode.l10n.t("No compile_commands.json found."));
       }
     }));
   }
@@ -142,7 +142,7 @@ function setupRows(context: SetupContext): Action[] {
     group(vscode.l10n.t("Built-in Index"),
       command("database", vscode.l10n.t("Build Index"), COMMANDS.BUILTIN_UPDATE_INDEX));
   } else if (!analysis.awaitingEngine) {
-    const health = source ? builtinReliability(source, "Built-in Index") : diagnostics.currentReliability;
+    const health = source ? builtinReliability(vscode.l10n, source) : diagnostics.currentReliability;
     const problems = statusProblems(health);
     if (!problems.length && (health.level !== "unavailable" || health.activity)) return [];
     const log = action("output", vscode.l10n.t("Show C Insight Log"), () => output.show(true));
@@ -159,7 +159,7 @@ function setupRows(context: SetupContext): Action[] {
       if (source.cacheWarning) {
         group(vscode.l10n.t("Index cache unavailable"),
           action("info", vscode.l10n.t("Show Cache Details"), () => vscode.window.showInformationMessage(
-            source.cacheWarning!, { modal: true, detail: source.cacheFile })), ...(source.workerFailed ? [] : [update]), log);
+            cacheWarningMessage(vscode.l10n, source.cacheWarning!), { modal: true, detail: source.cacheFile })), ...(source.workerFailed ? [] : [update]), log);
       }
     } else {
       for (const { code } of problems) {

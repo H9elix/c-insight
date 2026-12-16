@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { english } from "./analysisMessages";
 import { describe, it } from "node:test";
 import {
   analysisReliabilityEqual,
@@ -7,20 +8,20 @@ import {
 
 describe("analysis reliability", () => {
   it("reports macro encoding compatibility problems in the centralized reliability state", () => {
-    const result = evaluateReliability({ clangdState: "ready", indexStatus: "idle", hasCompilationDatabase: true,
+    const result = evaluateReliability(english, { clangdState: "ready", indexStatus: "idle", hasCompilationDatabase: true,
       currentSourceFile: false, hasCompileCommand: true, missingIncludes: 0, macroEncodingIssue: "Macro identity could not be verified" });
     assert.equal(result.level, "limited");
     assert.deepEqual(result.issues, [{ code: "macro-encoding", message: "Macro identity could not be verified" }]);
   });
   it("keeps the committed source index available while updating or after a build failure", () => {
     const state = { clangdState: "ready", indexStatus: "idle" as const, hasCompilationDatabase: false, currentSourceFile: true, hasCompileCommand: false, missingIncludes: 0, syntaxOnly: true };
-    assert.equal(evaluateReliability({ ...state, sourceIndexUpdating: true }).level, "limited");
-    assert(evaluateReliability({ ...state, sourceIndexUpdating: true }).issues.some(issue => issue.code === "source-index-updating"));
-    assert(evaluateReliability({ ...state, sourceIndexUpdateError: true }).issues.some(issue => issue.code === "source-index-update-failed"));
+    assert.equal(evaluateReliability(english, { ...state, sourceIndexUpdating: true }).level, "limited");
+    assert(evaluateReliability(english, { ...state, sourceIndexUpdating: true }).issues.some(issue => issue.code === "source-index-updating"));
+    assert(evaluateReliability(english, { ...state, sourceIndexUpdateError: true }).issues.some(issue => issue.code === "source-index-update-failed"));
   });
   it("reports reliable results when the project is ready and configured", () => {
     assert.deepEqual(
-      evaluateReliability({
+      evaluateReliability(english, {
         clangdState: "ready",
         indexStatus: "idle",
         hasCompilationDatabase: true,
@@ -33,7 +34,7 @@ describe("analysis reliability", () => {
   });
 
   it("combines incomplete-index and project-configuration warnings", () => {
-    const result = evaluateReliability({
+    const result = evaluateReliability(english, {
       clangdState: "indexing",
       indexStatus: "indexing",
       indexPercentage: 42,
@@ -52,7 +53,7 @@ describe("analysis reliability", () => {
 
   it("treats a stopped or failed clangd as unavailable", () => {
     for (const clangdState of ["stopped", "starting", "restarting", "failed"]) {
-      const result = evaluateReliability({
+      const result = evaluateReliability(english, {
         clangdState,
         indexStatus: "idle",
         hasCompilationDatabase: true,
@@ -66,7 +67,7 @@ describe("analysis reliability", () => {
   });
 
   it("distinguishes a missing current-file command from a missing database", () => {
-    const result = evaluateReliability({
+    const result = evaluateReliability(english, {
       clangdState: "ready",
       indexStatus: "idle",
       hasCompilationDatabase: true,

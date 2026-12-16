@@ -567,6 +567,8 @@ Cross-compiled bare-metal and embedded Linux projects should generate that datab
 
 Starting and restarting use the default background unless a problem needs attention. Visible `Indexing` progress uses a yellow background while building, rebuilding or updating the index. Progress does not count as an issue. Click a normal status item or a progress-only item to open Project Diagnostics.
 
+Status text, tooltips and diagnostic actions follow the VS Code display language. The progress label stays `Indexing`. When the active `compile_commands.json` inside the workspace changes, choose **Restart clangd** to reload the commands or **Later** to keep browsing. Microsoft C/C++ reloads its own configuration; choose **Reload Window** if results remain stale. The Built-in Index does not use this database.
+
 If there is a warning or error, even during indexing, click the status item to see actions grouped by problem, with engine failures first. Press `Esc` to leave the sidebar and settings unchanged. **Common Actions** always offers **Switch Analysis Engine…** (or **Select Analysis Engine…**), **Open Project Diagnostics** and **Getting Started**.
 
 - **clangd:** A missing executable keeps the startup error notification and a red status. Set the executable path, restore automatic detection or retry. A missing or invalid compilation database, an unmatched source file, missing headers and macro encoding mismatches each have their own actions.

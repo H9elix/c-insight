@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { english } from "./analysisMessages";
 import { describe, it } from "node:test";
 import {
   analysisEngineDisplayName,
@@ -15,15 +16,15 @@ describe("analysis engine presentation", () => {
   });
 
   it("does not offer a clangd restart in Microsoft mode", () => {
-    const microsoft = compilationDatabaseChangePresentation(
+    const microsoft = compilationDatabaseChangePresentation(english,
       "microsoft",
       "changed",
     );
-    assert.equal(microsoft.primaryAction, "Reload Window");
+    assert.equal(microsoft.primaryAction.title, "Reload Window");
     assert.doesNotMatch(microsoft.message, /clangd/i);
 
-    const clangd = compilationDatabaseChangePresentation("clangd", "changed");
-    assert.equal(clangd.primaryAction, "Restart clangd");
+    const clangd = compilationDatabaseChangePresentation(english, "clangd", "changed");
+    assert.equal(clangd.primaryAction.title, "Restart clangd");
     assert.match(clangd.message, /Restart clangd/);
   });
 });

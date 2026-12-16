@@ -417,17 +417,18 @@ export async function activate(
         if (!wasActive && !isActive) {
           return;
         }
-        views.markResultsStale("the compilation database changed");
+        views.markResultsStale(vscode.l10n.t("the compilation database changed"));
         const presentation = compilationDatabaseChangePresentation(
+          vscode.l10n,
           engine,
           change,
         );
-        const action = await vscode.window.showInformationMessage(
+        const action = await vscode.window.showInformationMessage<vscode.MessageItem & { action: "restart" | "reload" | "later" }>(
           presentation.message,
           presentation.primaryAction,
-          "Later",
+          presentation.later,
         );
-        if (action === "Restart clangd") {
+        if (action?.action === "restart") {
           await vscode.window.withProgress(
             {
               location: vscode.ProgressLocation.Notification,
@@ -437,7 +438,7 @@ export async function activate(
           );
           controller.refresh();
           await projectDiagnostics.refresh();
-        } else if (action === "Reload Window") {
+        } else if (action?.action === "reload") {
           await vscode.commands.executeCommand("workbench.action.reloadWindow");
         }
       })().catch((error: unknown) => {
@@ -764,7 +765,7 @@ export async function activate(
       void projectDiagnostics.refresh();
       if (state === "restarting" || state === "starting") {
         views.preview.invalidateCandidates();
-        views.markResultsStale("clangd restarted");
+        views.markResultsStale(vscode.l10n.t("clangd restarted"));
         views.invalidateCallHierarchy();
         typeHierarchy.invalidate();
         includeHierarchy.invalidate();
@@ -775,7 +776,7 @@ export async function activate(
       const indexCompleted =
         indexWasRunning && progress.status === "idle";
       if (progress.status === "indexing" && !indexWasRunning) {
-        views.markResultsStale("background indexing restarted");
+        views.markResultsStale(vscode.l10n.t("background indexing restarted"));
       }
       indexWasRunning = progress.status === "indexing";
       if (indexCompleted) {
@@ -949,7 +950,7 @@ export async function activate(
           try { configuredAnalysisEngine(); }
           catch (error) { output.appendLine(String(error)); showInvalidAnalysisEngine(error, engine); return; }
         }
-        views.markResultsStale("the analysis configuration changed");
+        views.markResultsStale(vscode.l10n.t("the analysis configuration changed"));
         projectDiagnostics.invalidateCompilationDatabase();
         includeHierarchy.invalidate();
         if (event.affectsConfiguration("cInsight.engine")) {
@@ -1136,8 +1137,11 @@ async function showAnalysisEngineStartupFailure(
 ): Promise<void> {
   const openSettings = vscode.l10n.t("Open Settings");
   const change = vscode.l10n.t("Switch Analysis Engine…");
+  const label = engine === "builtin" ? vscode.l10n.t("Built-in Index") : engine === "microsoft" ? "Microsoft C/C++" : "clangd";
+  const detail = engine === "clangd" && manager ? manager.startupFailureMessage(error)
+    : error instanceof Error ? error.message : String(error);
   const action = await vscode.window.showErrorMessage(
-    vscode.l10n.t("C Insight could not start the {engine} analysis engine. {error}", { engine, error: String(error) }),
+    vscode.l10n.t("C Insight could not start the {engine} analysis engine. {error}", { engine: label, error: detail }),
     openSettings,
     change,
   );

@@ -6,6 +6,18 @@ import { COMMANDS } from "../ids";
 
 type PathSetting = "clangd.path" | "compileCommandsDir";
 
+function validationMessage(error: unknown): string {
+  const { code, path: file } = (error ?? {}) as NodeJS.ErrnoException;
+  if (file && (code === "ENOENT" || code === "ENOTDIR")) {
+    return vscode.l10n.t("File or directory not found: {path} ({code})", { path: file, code });
+  }
+  if (file && (code === "EACCES" || code === "EPERM")) {
+    return vscode.l10n.t("Permission denied. Check access and executable permissions: {path} ({code})", { path: file, code });
+  }
+  if (error instanceof SyntaxError) return vscode.l10n.t("Invalid JSON in compile_commands.json. Check the file and try again.");
+  return error instanceof Error ? error.message : String(error);
+}
+
 async function checkedPath(setting: PathSetting, input: string, root: string): Promise<string> {
   const raw = input.trim().replace(/^"(.*)"$/, "$1");
   if (!raw) throw new Error(vscode.l10n.t("Enter a path or browse for a file."));
@@ -15,8 +27,8 @@ async function checkedPath(setting: PathSetting, input: string, root: string): P
     if (!info.isFile()) throw new Error(vscode.l10n.t("Select the clangd executable, not a directory."));
     await access(file, constants.X_OK);
     if (!vscode.workspace.isTrusted) throw new Error(vscode.l10n.t("Requires workspace trust"));
-    const installation = await locateClangd(file);
-    if (!/\bclangd\b/i.test(installation.version)) throw new Error(vscode.l10n.t("The selected executable did not report a clangd version."));
+    const installation = await locateClangd(file).catch(() => undefined);
+    if (!installation || !/\bclangd\b/i.test(installation.version)) throw new Error(vscode.l10n.t("The selected executable did not report a clangd version."));
     return file;
   }
   const database = info.isDirectory() ? path.join(file, "compile_commands.json") : file;
@@ -63,7 +75,7 @@ function requestPath(setting: PathSetting, root: vscode.Uri, value: string): Pro
         });
         if (selection?.[0]) box.value = selection[0].fsPath;
       } catch (error) {
-        box.validationMessage = String(error);
+        box.validationMessage = validationMessage(error);
       } finally {
         browsing = false;
         box.show();
@@ -77,7 +89,7 @@ function requestPath(setting: PathSetting, root: vscode.Uri, value: string): Pro
         finish(await checkedPath(setting, box.value, root.fsPath));
       } catch (error) {
         if (done) return;
-        box.validationMessage = error instanceof Error ? error.message : String(error);
+        box.validationMessage = validationMessage(error);
         box.enabled = true;
         box.busy = false;
       }
