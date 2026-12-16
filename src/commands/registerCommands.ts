@@ -66,9 +66,13 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
     const items = [
       ...setup.actions,
       { label: vscode.l10n.t("Open Project Diagnostics"), command: COMMANDS.OPEN_PROJECT_DIAGNOSTICS },
+      { label: vscode.l10n.t("Getting Started"), command: COMMANDS.GETTING_STARTED },
     ];
     const pick = await vscode.window.showQuickPick(items, { title: setup.message });
-    if (pick?.command === COMMANDS.OPEN_PROJECT_DIAGNOSTICS) { await vscode.commands.executeCommand(pick.command); return; }
+    if (pick && (pick.command === COMMANDS.OPEN_PROJECT_DIAGNOSTICS || pick.command === COMMANDS.GETTING_STARTED)) {
+      await vscode.commands.executeCommand(pick.command);
+      return;
+    }
     if (pick) await d.analysis.runSetupAction(pick.command);
   });
   registerViewCommands(register, d.viewDiscovery);

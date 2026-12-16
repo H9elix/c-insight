@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 250" width="600" height="250">
+  <rect x="0" y="0" width="600" height="250" rx="15" fill="#112033"/>
+  <rect x="26" y="91" width="135" height="66" rx="8" fill="#21344b"/>
+  <text x="46" y="131" fill="#5ae3ce" font-family="monospace" font-size="22">main.c</text>
+  <path d="M161 124 H226 M226 56 V194 M226 56 H280 M226 125 H280 M226 194 H280" fill="none" stroke="#5ae3ce" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="280" y="30" width="296" height="52" rx="8" fill="#21344b"/>
+  <text x="302" y="63" fill="#87caff" font-family="monospace" font-size="22">clangd</text>
+  <rect x="280" y="99" width="296" height="52" rx="8" fill="#21344b"/>
+  <text x="302" y="132" fill="#5ae3ce" font-family="monospace" font-size="22">builtin</text>
+  <rect x="280" y="168" width="296" height="52" rx="8" fill="#21344b"/>
+  <text x="302" y="201" fill="#e5efff" font-family="monospace" font-size="22">Microsoft C/C++</text>
+</svg>

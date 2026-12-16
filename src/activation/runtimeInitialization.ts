@@ -9,6 +9,7 @@ import { CONTEXT_KEYS } from "../ids";
 export async function initializeContextKeys(engine: AnalysisEngine, pending = false): Promise<void> {
   await Promise.all([
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.ACTIVE, true),
+    vscode.commands.executeCommand("setContext", CONTEXT_KEYS.ENGINE_SELECTED, !pending),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CLANGD_ENGINE, !pending && engine === "clangd"),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.BUILTIN_ENGINE, engine === "builtin"),
     vscode.commands.executeCommand("setContext", CONTEXT_KEYS.CONTEXT_PINNED, false),

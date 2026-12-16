@@ -6,6 +6,18 @@ import { COMMANDS } from "../ids";
 import { ViewRegistry } from "../views/viewRegistry";
 import { RegisterCommand } from "./commandRegistrar";
 
+export function registerGettingStarted(context: vscode.ExtensionContext): void {
+  context.subscriptions.push(
+    vscode.commands.registerCommand(COMMANDS.GETTING_STARTED, () =>
+      vscode.commands.executeCommand("workbench.action.openWalkthrough", context.extension.id + "#gettingStarted")),
+    vscode.commands.registerCommand(COMMANDS.OPEN_USER_GUIDE, () => {
+      const guide = vscode.Uri.joinPath(context.extensionUri,
+        vscode.env.language.toLowerCase().startsWith("zh") ? "docs/user/user-guide.zh-CN.md" : "docs/user/user-guide.en.md");
+      return vscode.commands.executeCommand("markdown.showPreview", guide);
+    }),
+  );
+}
+
 export function registerExtensionControlCommands(
   register: RegisterCommand,
   context: vscode.ExtensionContext,
@@ -33,15 +45,13 @@ export function registerExtensionControlCommands(
     ].join("\n");
     const copy = vscode.l10n.t("Copy Information");
     const guideAction = vscode.l10n.t("Open User Guide");
+    const walkthrough = vscode.l10n.t("Getting Started");
     const action = await vscode.window.showInformationMessage(
-      manifest.displayName ?? manifest.name ?? "C Insight", { modal: true, detail: details }, copy, guideAction,
+      manifest.displayName ?? manifest.name ?? "C Insight", { modal: true, detail: details }, walkthrough, guideAction, copy,
     );
     if (action === copy) await vscode.env.clipboard.writeText(`${manifest.displayName ?? "C Insight"}\n${details}\n`);
-    if (action === guideAction) {
-      const guide = vscode.Uri.joinPath(context.extensionUri,
-        vscode.env.language.toLowerCase().startsWith("zh") ? "docs/user/user-guide.zh-CN.md" : "docs/user/user-guide.en.md");
-      await vscode.commands.executeCommand("markdown.showPreview", guide);
-    }
+    if (action === guideAction) await vscode.commands.executeCommand(COMMANDS.OPEN_USER_GUIDE);
+    if (action === walkthrough) await vscode.commands.executeCommand(COMMANDS.GETTING_STARTED);
   });
   register(COMMANDS.PIN_CONTEXT, () => controller.pin());
   register(COMMANDS.UNPIN_CONTEXT, () => controller.unpin());

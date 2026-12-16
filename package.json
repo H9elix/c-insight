@@ -56,6 +56,7 @@
     "l10n/**/*",
     "media/c-insight.svg",
     "media/c-insight.png",
+    "media/onboarding/*.svg",
     "README.md",
     "README.zh-CN.md",
     "CHANGELOG.md",
@@ -177,6 +178,87 @@
     }
   },
   "contributes": {
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "steps": [
+          {
+            "id": "overview",
+            "title": "%walkthrough.overview.title%",
+            "description": "%walkthrough.overview.description%",
+            "media": {
+              "image": "media/onboarding/overview.svg",
+              "altText": "%walkthrough.overview.alt%"
+            },
+            "completionEvents": [
+              "onStepSelected"
+            ]
+          },
+          {
+            "id": "folder",
+            "title": "%walkthrough.folder.title%",
+            "description": "%walkthrough.folder.description%",
+            "media": {
+              "image": "media/onboarding/folder.svg",
+              "altText": "%walkthrough.folder.alt%"
+            },
+            "completionEvents": [
+              "onContext:workspaceFolderCount > 0"
+            ]
+          },
+          {
+            "id": "engine",
+            "title": "%walkthrough.engine.title%",
+            "description": "%walkthrough.engine.description%",
+            "media": {
+              "image": "media/onboarding/engine.svg",
+              "altText": "%walkthrough.engine.alt%"
+            },
+            "completionEvents": [
+              "onContext:cInsight.engineSelected"
+            ]
+          },
+          {
+            "id": "setup",
+            "title": "%walkthrough.setup.title%",
+            "description": "%walkthrough.setup.description%",
+            "media": {
+              "image": "media/onboarding/setup.svg",
+              "altText": "%walkthrough.setup.alt%"
+            },
+            "completionEvents": [
+              "onView:cInsight.status"
+            ]
+          },
+          {
+            "id": "browse",
+            "title": "%walkthrough.browse.title%",
+            "description": "%walkthrough.browse.description%",
+            "media": {
+              "image": "media/onboarding/browse.svg",
+              "altText": "%walkthrough.browse.alt%"
+            },
+            "completionEvents": [
+              "onView:cInsight.preview"
+            ]
+          },
+          {
+            "id": "layout",
+            "title": "%walkthrough.layout.title%",
+            "description": "%walkthrough.layout.description%",
+            "media": {
+              "image": "media/onboarding/layout.svg",
+              "altText": "%walkthrough.layout.alt%"
+            },
+            "completionEvents": [
+              "onCommand:cInsight.combinedViews.create"
+            ]
+          }
+        ]
+      }
+    ],
     "submenus": [
       {
         "id": "cInsight.symbolNavigation",
@@ -184,6 +266,8 @@
       }
     ],
     "commands": [
+      { "command": "cInsight.gettingStarted", "title": "%command.cInsight.gettingStarted.title%" },
+      { "command": "cInsight.openUserGuide", "title": "%command.cInsight.openUserGuide.title%" },
       { "command": "cInsight.selectEngine", "title": "%command.cInsight.selectEngine.title%" },
       { "command": "cInsight.setup", "title": "%command.cInsight.setup.title%" },
       {

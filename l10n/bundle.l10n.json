@@ -472,6 +472,7 @@
   "C Insight: No saved workspace session is available.": "C Insight: No saved workspace session is available.",
   "C Insight: Saved workspace session cleared. Autosave is paused until this window closes.": "C Insight: Saved workspace session cleared. Autosave is paused until this window closes.",
   "Open Project Diagnostics": "Open Project Diagnostics",
+  "Getting Started": "Getting Started",
   "C Insight: No definition found.": "C Insight: No definition found.",
   "Version: {version}": "Version: {version}",
   "Developer: {developer}": "Developer: {developer}",

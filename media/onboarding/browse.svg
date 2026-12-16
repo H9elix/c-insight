@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 250" width="600" height="250">
+  <rect x="0" y="0" width="600" height="250" rx="15" fill="#112033"/>
+  <rect x="20" y="39" width="200" height="172" rx="8" fill="#21344b"/>
+  <text x="45" y="80" fill="#87caff" font-family="monospace" font-size="22">main()</text>
+  <rect x="30" y="96" width="178" height="45" rx="8" fill="#2f5376"/>
+  <text x="58" y="126" fill="#5ae3ce" font-family="monospace" font-size="22">save(1);</text>
+  <text x="45" y="180" fill="#87caff" font-family="monospace" font-size="22">flush()</text>
+  <path d="M229 119 H275 M264 108 L275 119 L264 130" fill="none" stroke="#5ae3ce" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="289" y="39" width="290" height="172" rx="8" fill="#21344b"/>
+  <text x="308" y="78" fill="#87caff" font-family="monospace" font-size="22">int main() {</text>
+  <text x="338" y="126" fill="#5ae3ce" font-family="monospace" font-size="22">save(1);</text>
+  <text x="308" y="179" fill="#e5efff" font-family="monospace" font-size="22">}</text>
+</svg>

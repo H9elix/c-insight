@@ -48,6 +48,7 @@ export const CONTEXT_KEYS = {
   COMBINED_3_ENABLED: "cInsight.combined3Enabled",
   COMBINED_4_ENABLED: "cInsight.combined4Enabled",
   ACTIVE: "cInsight.active",
+  ENGINE_SELECTED: "cInsight.engineSelected",
   CLANGD_ENGINE: "cInsight.clangdEngine",
   BUILTIN_ENGINE: "cInsight.builtinEngine",
   CONTEXT_PINNED: "cInsight.pinned",

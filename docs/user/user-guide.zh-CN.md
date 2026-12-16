@@ -136,10 +136,12 @@ C Insight 的 clangd 模式核心定义（Definition）、引用（References）
 
 ### 2.1 首次使用流程
 
-1. 打开工程目录。
-2. 为工程生成 `compile_commands.json`。
-3. 打开任意 `.c`、`.cc`、`.cpp` 或 `.cxx` 文件。
-4. 查看底部 C Insight 状态栏是否为准备就绪（Ready）或正在索引（Indexing）。
+在命令面板执行 **C Insight：入门指南（Getting Started）** 或从“关于”中打开 VS Code 原生的六步引导。执行 **C Insight：打开用户手册（Open User Guide）** 可随时查看完整说明。
+
+1. 打开工程目录。使用 WSL、SSH 或容器时，先连接到源码所在的环境。
+2. 打开任意 `.c`、`.cc`、`.cpp` 或 `.cxx` 文件。首次使用时按提示选择分析引擎、保存范围并重新加载窗口。
+3. 使用 clangd 时建议生成 `compile_commands.json`；使用内置索引时选择“建立索引”；使用 Microsoft C/C++ 时启用 IntelliSense。
+4. 在状态栏查看进度，或执行 **C Insight：检查工程配置（Check Project Setup）** 查看下一步操作或进入工程诊断。
 5. 在命令面板或 C/C++ 编辑器右键菜单执行 **C Insight：打开视图…（Open View…）**，选择需要的栏目，再将光标放在函数、变量或类型名称上。
 6. 使用上下文（Context）、代码预览（Code Preview）、引用（References）、调用者（Callers）和被调用者（Callees）浏览关系。
 7. 如果结果异常，单击底部状态栏进入工程诊断（Project Diagnostics）。
@@ -1921,6 +1923,8 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 
 | 命令 | Command ID | 入口 |
 | --- | --- | --- |
+| 入门指南 | `cInsight.gettingStarted` | 命令面板 |
+| 打开用户手册 | `cInsight.openUserGuide` | 命令面板 |
 | 选择分析引擎… | `cInsight.selectEngine` | 命令面板 |
 | 检查工程配置 | `cInsight.setup` | 命令面板 |
 | 打开视图… | `cInsight.openView` | 命令面板；编辑器右键菜单 |

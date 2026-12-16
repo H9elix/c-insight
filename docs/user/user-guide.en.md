@@ -60,7 +60,9 @@ C Insight follows the VS Code display language: Simplified Chinese for zh-cn and
 
 ### 2.1 Start browsing
 
-Open a C/C++ folder or multi-root workspace, provide a `compile_commands.json` when possible, and select **C Insight** in the Activity Bar. The default `cInsight.engine` is `clangd`; set it to `microsoft` and reload the window to use the Microsoft C/C++ language service (cpptools).
+Open **C Insight: Getting Started** from the Command Palette or **C Insight: About** to revisit the six-step VS Code walkthrough. **C Insight: Open User Guide** opens the full manual in your display language.
+
+Open a C/C++ folder or multi-root workspace and choose an engine. Reload when prompted. For clangd, provide a `compile_commands.json` when possible. For Built-in Index, select **Build Index** when ready. For Microsoft C/C++, enable IntelliSense in the extension host. Run **C Insight: Check Project Setup** to see the next action or open Project Diagnostics.
 
 Put the editor cursor on a symbol, open the required views, single-click a result to preview it and double-click to open its exact location.
 
@@ -589,6 +591,8 @@ This section is generated from `package.json`. The table lists Command Palette, 
 
 | Command | Command ID | Entry points |
 | --- | --- | --- |
+| Getting Started | `cInsight.gettingStarted` | Command Palette |
+| Open User Guide | `cInsight.openUserGuide` | Command Palette |
 | Select Analysis Engine… | `cInsight.selectEngine` | Command Palette |
 | Check Project Setup | `cInsight.setup` | Command Palette |
 | Open View… | `cInsight.openView` | Command Palette; Editor context menu |

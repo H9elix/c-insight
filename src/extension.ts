@@ -47,6 +47,7 @@ import { ViewDiscovery } from "./views/viewDiscovery";
 import { EngineSelection } from "./activation/engineSelection";
 import { VIEWS, CONTEXT_KEYS, type ViewId } from "./ids";
 import { initializeContextKeys, startAnalysisEngine } from "./activation/runtimeInitialization";
+import { registerGettingStarted } from "./commands/extensionControlCommands";
 
 let manager: ClangdManager | undefined;
 let workspaceSession: WorkspaceSessionManager | undefined;
@@ -61,6 +62,7 @@ export async function activate(
   });
   context.subscriptions.push(output, clangdOutput);
   const selection = new EngineSelection(context, output);
+  registerGettingStarted(context);
   let engine: AnalysisEngine;
   try { engine = configuredAnalysisEngine(); }
   catch (error) {
