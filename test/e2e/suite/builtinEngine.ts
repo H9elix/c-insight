@@ -33,9 +33,12 @@ export async function run(): Promise<void> {
   const runtime = await vscode.commands.executeCommand<{ analysis: AnalysisService; builtin: BuiltinService; manager: ClangdManager; views: ViewRegistry; callRepository: CallHierarchyRepository; reliabilityStatusBar: { item: vscode.StatusBarItem } }>("cInsight.test.builtinRuntime"); assert(runtime);
   const { analysis, builtin, manager, views, callRepository } = runtime;
   const status = runtime.reliabilityStatusBar.item;
-  const startup: Array<{ phase: string; text: string; tooltip: string; color?: string }> = [];
+  const startup: Array<{ phase: string; text: string; tooltip: string; color?: string; command: vscode.StatusBarItem["command"] }> = [];
   const progress = builtin.onDidChangeProgress(({ progress }) => {
-    if (progress) startup.push({ phase: progress.phase, text: status.text, tooltip: (status.tooltip as vscode.MarkdownString).value, color: status.backgroundColor?.id });
+    if (progress) startup.push({
+      phase: progress.phase, text: status.text, tooltip: (status.tooltip as vscode.MarkdownString).value,
+      color: status.backgroundColor?.id, command: status.command,
+    });
   });
   assert.equal(analysis.analysisEngine, "builtin"); assert.equal(manager.currentState, "stopped");
   assert.equal(builtin.status.state, "idle", "Activation alone must not scan a project");
@@ -70,7 +73,9 @@ export async function run(): Promise<void> {
   assert.match(checking.text, /^\$\(sync~spin\) C Insight: Indexing \d+%$/);
   assert.match(checking.tooltip, /Building index \d+% · \d+:\d\d/);
   for (const event of startup) {
-    assert.equal(event.color, undefined);
+    assert.equal(event.color, "statusBarItem.warningBackground");
+    assert.equal(event.command, "cInsight.openProjectDiagnostics");
+    assert.match(event.tooltip, /Click to open Project Diagnostics/);
     assert(event.text.startsWith("$(sync~spin) C Insight: Indexing "));
     assert.doesNotMatch(event.text, /\d+:\d\d/);
   }

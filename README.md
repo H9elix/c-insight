@@ -155,9 +155,9 @@ Hierarchy expansion is lazy and bounded. Each direction keeps its own configured
 
 ## Project status and reliability
 
-When the C Insight status item turns yellow or red, click it to resolve the reported issues. You can set the clangd path, select a compilation database or build the built-in index, depending on the problem. The same menu lets you switch engines, open Project Diagnostics or visit Getting Started.
+The C Insight status item uses yellow for `Indexing` progress and warnings, and red when the engine is unavailable. If a warning or error needs attention, even during indexing, clicking opens a menu with actions such as setting the clangd path, selecting a compilation database or building the built-in index. The same menu lets you switch engines, open Project Diagnostics or visit Getting Started.
 
-When the status is normal, click it to open Project Diagnostics and inspect the selected engine, compilation database, active file's compile command, include paths, definitions, diagnostics, indexing state and performance counters.
+When the status is normal or only shows indexing progress, click it to open Project Diagnostics and inspect the selected engine, compilation database, active file's compile command, include paths, definitions, diagnostics, indexing state and performance counters.
 
 When the managed clangd process exits unexpectedly, C Insight performs bounded automatic recovery and stops a repeated crash loop before it can restart indefinitely. Existing results are retained and marked stale after relevant edits, engine restarts, configuration changes, or a new indexing pass.
 

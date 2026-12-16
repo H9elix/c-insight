@@ -7,6 +7,8 @@ export interface ReliabilityStatusPresentation {
   text: string;
   tooltip: string;
   severity: StatusSeverity;
+  /** Visible index work uses a yellow background without adding a repair action. */
+  indexing?: boolean;
 }
 
 function defaultTooltip(problems: ReliabilityIssue[], notes: ReliabilityIssue[]): string {
@@ -23,7 +25,7 @@ function defaultTooltip(problems: ReliabilityIssue[], notes: ReliabilityIssue[])
   return tooltipLines.join("\n");
 }
 
-/** The menu, status color and count must describe the same actionable issues. */
+/** Only actionable issues affect the menu and problem count. */
 export function statusProblems({ issues, activity }: AnalysisReliability): ReliabilityIssue[] {
   const problems = issues.filter(issue => {
     switch (issue.code) {
@@ -69,10 +71,11 @@ export function reliabilityStatusPresentation(
       }`,
       tooltip,
       severity,
+      indexing: true,
     };
   }
   if (reliability.issues.some(issue => issue.code === "source-index-updating")) {
-    return { text: "$(sync~spin) C Insight: Updating index", tooltip, severity };
+    return { text: "$(sync~spin) C Insight: Updating index", tooltip, severity, indexing: true };
   }
   if (reliability.level === "limited" && problems.length > 0) {
     return {

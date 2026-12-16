@@ -75,6 +75,7 @@ export function builtinStatusPresentation(source: BuiltinIndexStats) {
   });
   if (active) {
     presentation.text = `$(sync~spin) C Insight: ${active.status}`;
+    presentation.indexing = true;
   }
   return presentation;
 }

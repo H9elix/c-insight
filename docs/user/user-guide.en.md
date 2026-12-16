@@ -565,7 +565,9 @@ Cross-compiled bare-metal and embedded Linux projects should generate that datab
 
 ### 8.1 Reliability and diagnostics
 
-Click a yellow or red C Insight status item to see actions grouped by problem, with engine failures first. Press `Esc` to leave the sidebar and settings unchanged. **Common Actions** always offers **Switch Analysis Engine…** (or **Select Analysis Engine…**), **Open Project Diagnostics** and **Getting Started**. A normal status item opens Project Diagnostics directly. Starting, restarting and indexing show progress without a warning color unless another issue needs attention.
+Starting and restarting use the default background unless a problem needs attention. Visible `Indexing` progress uses a yellow background while building, rebuilding or updating the index. Progress does not count as an issue. Click a normal status item or a progress-only item to open Project Diagnostics.
+
+If there is a warning or error, even during indexing, click the status item to see actions grouped by problem, with engine failures first. Press `Esc` to leave the sidebar and settings unchanged. **Common Actions** always offers **Switch Analysis Engine…** (or **Select Analysis Engine…**), **Open Project Diagnostics** and **Getting Started**.
 
 - **clangd:** A missing executable keeps the startup error notification and a red status. Set the executable path, restore automatic detection or retry. A missing or invalid compilation database, an unmatched source file, missing headers and macro encoding mismatches each have their own actions.
 - **Built-in Index:** Build the first index, retry an update, rebuild, inspect cache details or reload an unavailable worker as appropriate.

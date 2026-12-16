@@ -208,7 +208,7 @@ fi
 1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 预览包的完整路径，第二行打开一个未加载开发版的新窗口。
 
 ```bash
-realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-status-actions-preview/c-insight-0.25.3-linux-x64-status-actions-preview.vsix"
+realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-indexing-yellow-preview/c-insight-0.25.3-linux-x64-indexing-yellow-preview.vsix"
 "$HOME/projects/c-insight-onboarding-test/retest.sh" --bare
 ```
 

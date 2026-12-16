@@ -109,10 +109,24 @@ export async function run(): Promise<void> {
     assert.equal(settings().inspect("compileCommandsDir")?.workspaceValue, directory);
     assert.equal(settings().inspect("compileCommandsDir")?.globalValue, undefined);
     assert.equal(item.command, "cInsight.openProjectDiagnostics");
+    // Feed a controlled progress event to the running client; the tiny fixture
+    // cannot reliably keep clangd indexing while we check the status item.
+    manager["handleIndexProgress"]({ kind: "begin", title: "indexing", percentage: 42 });
+    assert.match(item.text, /Indexing 42%/);
+    assert.equal(item.backgroundColor?.id, "statusBarItem.warningBackground");
+    assert.equal(item.command, "cInsight.openProjectDiagnostics");
+    assert.match((item.tooltip as vscode.MarkdownString).value, /Click to open Project Diagnostics/);
+    manager["handleIndexProgress"]({ kind: "end" });
+    await until(() => item.text === "$(check) C Insight", "Index progress remained after completion");
     assert.equal(item.backgroundColor, undefined);
     await writeFile(file, "[]");
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
+    manager["handleIndexProgress"]({ kind: "begin", title: "indexing", percentage: 15 });
+    assert.match(item.text, /Indexing 15%/);
+    assert.match((item.tooltip as vscode.MarkdownString).value, /Click to see how to resolve these issues/);
     await click();
+    manager["handleIndexProgress"]({ kind: "end" });
+    await until(() => item.text.includes("1 issue"), "The warning should outlast indexing");
     assert(labels.includes("No compile command for this source file"));
     assert(labels.includes("Open compile_commands.json"));
     assert.equal(starts, 2);

@@ -341,7 +341,7 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | --- | --- |
 | `analysisReliability.ts` | 根据引擎、索引、编译数据库和文件编译命令形成可靠性等级与问题。 |
 | `reliabilityStatusPresentation.ts` | `statusProblems()` 从完整可靠性信息中筛出需要处理的问题，供状态栏计数、颜色和操作菜单共用。启动、重启和索引活动单独显示。 |
-| `reliabilityStatusBar.ts` | 管理状态栏和悬停信息。黄、红状态指向 `cInsight.setup`，正常状态指向工程诊断。 |
+| `reliabilityStatusBar.ts` | 管理状态栏和悬停信息。`indexing` 标记让可见进度使用黄色背景，`severity` 决定点击和悬停提示：警告或错误指向 `cInsight.setup`，正常或仅索引时指向工程诊断。错误背景优先。 |
 | `projectDiagnosticsModel.ts` | 编译命令拆解、缺头文件识别、结构化报告、脱敏和文本输出。 |
 | `projectDiagnostics.ts` | 工程诊断（Project Diagnostics）树、VS Code diagnostics 收集、引擎状态、提供程序（Provider）证据及报告导出。 |
 | `runtimeDiagnostics.ts` | 进程内计数器和 gauges，包括调度、缓存、查询和图渲染指标；不上传遥测。 |

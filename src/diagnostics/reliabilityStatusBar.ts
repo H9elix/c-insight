@@ -54,7 +54,7 @@ export class ReliabilityStatusBar implements vscode.Disposable {
     this.item.backgroundColor =
       presentation.severity === "error"
         ? new vscode.ThemeColor("statusBarItem.errorBackground")
-        : presentation.severity === "warning"
+        : presentation.severity === "warning" || presentation.indexing
           ? new vscode.ThemeColor("statusBarItem.warningBackground")
           : undefined;
   }

@@ -51,9 +51,13 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     const lastBuild = builtin.status.timings?.build;
     assert.equal(builtin.status.progress?.operation, "incremental");
     assert.doesNotMatch(status.text, /sync~spin/, "Short saves should stay quiet");
+    const background = () => status.backgroundColor?.id;
+    assert.equal(background(), undefined);
     const deadline = Date.now() + 3500;
     while (!status.text.includes("sync~spin") && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
     assert.equal(status.text, "$(sync~spin) C Insight: Indexing · Scanning files");
+    assert.equal(background(), "statusBarItem.warningBackground");
+    assert.equal(status.command, "cInsight.openProjectDiagnostics");
     assert.match((status.tooltip as vscode.MarkdownString).value, /Scanning files · 0:0[1-3]/);
     assert.match((status.tooltip as vscode.MarkdownString).value, /previous index/);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
@@ -65,6 +69,7 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     const eventsBeforeCommit = callEvents, queries = analysis.requestTimingStats().measured;
     release(); await builtin.whenIdle();
     assert.doesNotMatch(status.text, /sync~spin/);
+    assert.equal(background(), undefined);
     assert.equal(builtin.status.timings?.build, lastBuild);
     assert.match((status.tooltip as vscode.MarkdownString).value, /Last incremental update:/);
     assert.equal(analysis.requestTimingStats().measured, queries, "Commit must not issue automatic analysis queries");
@@ -94,7 +99,7 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     assert.equal(builtin.status.progress, undefined);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
     assert.equal(status.text, "$(warning) C Insight: 1 issue");
-    assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
+    assert.equal(background(), "statusBarItem.warningBackground");
     assert.equal(status.command, "cInsight.setup");
     assert.match((status.tooltip as vscode.MarkdownString).value, /Index update failed/);
     assert.equal(builtin.status.timings?.build, lastBuild);
@@ -103,7 +108,7 @@ export async function verifyNonblocking(builtin: BuiltinService, analysis: Analy
     assert.equal(attempts, 1, "Ordinary browsing must not repeatedly retry the failed build");
     internals.send = normalSend; await builtin.refresh(); assert.equal(builtin.status.updateError, undefined);
     assert.equal(status.text, "$(check) C Insight");
-    assert.equal(status.backgroundColor, undefined);
+    assert.equal(background(), undefined);
     assert.equal(status.command, "cInsight.openProjectDiagnostics");
     for (const name of ["background_second", "background_third"]) {
       await vscode.workspace.fs.writeFile(uri, Buffer.from(`void ${name}(void) { background_anchor(); }\n`));

@@ -33,14 +33,16 @@ describe("reliability status bar presentation", () => {
   it("shows background source updates without marking the index unavailable", () => {
     const result = reliabilityStatusPresentation({ level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));
     assert.match(result.text, /Updating index/); assert.match(result.tooltip, /last committed/); assert.equal(result.severity, "normal");
+    assert.equal(result.indexing, true);
   });
-  it("keeps activity neutral without hiding a separate configuration warning", () => {
+  it("marks only indexing for yellow progress, separately from actionable warnings", () => {
     for (const clangdState of ["locating", "starting", "restarting", "indexing"]) {
       for (const hasCompilationDatabase of [true, false]) {
         const health = evaluateReliability({ clangdState, hasCompilationDatabase,
           indexStatus: clangdState === "indexing" ? "indexing" : "idle",
           currentSourceFile: false, hasCompileCommand: false, missingIncludes: 0 });
         const status = reliabilityStatusPresentation(health, undefined);
+        assert.equal(Boolean(status.indexing), clangdState === "indexing");
         assert.equal(status.severity, hasCompilationDatabase ? "normal" : "warning");
         assert.match(status.text, /sync~spin/);
       }
@@ -73,6 +75,7 @@ describe("reliability status bar presentation", () => {
       },
     );
     assert.equal(result.text, "$(error) C Insight unavailable");
+    assert(!result.indexing);
     assert.equal(result.severity, "error");
   });
 
@@ -98,6 +101,7 @@ describe("reliability status bar presentation", () => {
       },
     );
     assert.equal(result.text, "$(sync~spin) C Insight: Indexing 42%");
+    assert.equal(result.indexing, true);
     assert.equal(result.severity, "warning");
     assert.match(result.tooltip, /No compilation database/);
   });
