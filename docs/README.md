@@ -25,6 +25,7 @@
 ## 测试验收 `validation/`
 
 - [历史问题驱动测试指南](validation/regression-testing-guide.zh-CN.md)：按修改范围选择测试、自动与人工边界、高频冒烟清单，以及以后收到问题时的持续登记流程。
+- [首次使用与内置索引引导验收](validation/onboarding-smoke.zh-CN.md)：在 WSL 中隔离测试配置，验证引擎选择、建索引提示、跨窗口记忆和跨文件查询。
 - [内置索引验证](validation/builtin-index.zh-CN.md)：独立后端、缓存、真实宿主、FFmpeg 规模测量及人工验收。
 - [clangd 宏编码身份诊断](validation/clangd-macro-encoding.zh-CN.md)：GB 系编码宏定义与使用处的裸协议对照、USR／SymbolID 失配及引用数量边界。
 - [历史问题与回归案例库](validation/historical-issues.zh-CN.md)：62 条稳定编号场景，包含历史现象、已确认与未确认的原因、复现预期及测试入口，新反馈在此增补。
