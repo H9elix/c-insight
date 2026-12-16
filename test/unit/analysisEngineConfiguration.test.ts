@@ -80,7 +80,7 @@ describe("explicit analysis engine configuration", () => {
       window: { showErrorMessage: async (message: string, action: string) => { messages.push(message); return action; } },
       commands: { executeCommand: async (...args: unknown[]) => { commands.push(args); } },
     };
-    const loaded = load("src/analysis/analysisEngine.ts", { vscode, "./analysisEngineModel": engineModel });
+    const loaded = load("src/analysis/analysisEngine.ts", { vscode, "./analysisEngineModel": engineModel, "../ids": ids });
     assert.equal(loaded.configuredAnalysisEngine(), "clangd");
     state.value = "tree-sitter";
     assert.throws(() => loaded.configuredAnalysisEngine(), engineModel.InvalidAnalysisEngineError);

@@ -42,14 +42,16 @@ export interface CommandDependencies {
 const queries = new Set<CommandId>([COMMANDS.GO_TO_DEFINITION, COMMANDS.FIND_REFERENCES,
   COMMANDS.SHOW_INCOMING_CALLS, COMMANDS.SHOW_OUTGOING_CALLS, COMMANDS.SEARCH_SYMBOLS,
   COMMANDS.SYMBOL_SEARCH_REFRESH, COMMANDS.RELATIONSHIP_GRAPH_SHOW, COMMANDS.REFRESH]);
+const requireEngine = new Set<CommandId>([COMMANDS.RESTART_CLANGD, COMMANDS.SESSION_RESTORE,
+  COMMANDS.DIAGNOSTICS_COPY_REPORT, COMMANDS.DIAGNOSTICS_EXPORT_TEXT, COMMANDS.DIAGNOSTICS_EXPORT_JSON]);
 
 export function registerCommands(context: vscode.ExtensionContext, dependencies: CommandDependencies): void {
   const register = (id: CommandId, callback: (...args: unknown[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(id, async (...args: unknown[]) => {
-      if (dependencies.analysis.needsSetup && (queries.has(id) ||
-          (dependencies.analysis.awaitingEngine && (id === COMMANDS.RESTART_CLANGD || id === COMMANDS.SESSION_RESTORE)))) {
-        dependencies.analysis.suggestSetup();
-        return;
+      const analysis = dependencies.analysis;
+      if (analysis.needsSetup && (queries.has(id) || (analysis.awaitingEngine && requireEngine.has(id)))) {
+        await analysis.checkExistingIndex();
+        if (analysis.needsSetup) { analysis.suggestSetup(); return; }
       }
       try { return await callback(...args); }
       finally { dependencies.combinedViews.refreshActions(); }
@@ -60,27 +62,12 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
     return editor ? { uri: editor.document.uri, position: editor.selection.active } : undefined;
   };
   const d = dependencies;
-  register(COMMANDS.SETUP, async () => {
-    const setup = d.analysis.setup;
-    if (!setup) { await vscode.commands.executeCommand(COMMANDS.OPEN_PROJECT_DIAGNOSTICS); return; }
-    const items = [
-      ...setup.actions,
-      { label: vscode.l10n.t("Open Project Diagnostics"), command: COMMANDS.OPEN_PROJECT_DIAGNOSTICS },
-      { label: vscode.l10n.t("Getting Started"), command: COMMANDS.GETTING_STARTED },
-    ];
-    const pick = await vscode.window.showQuickPick(items, { title: setup.message });
-    if (pick && (pick.command === COMMANDS.OPEN_PROJECT_DIAGNOSTICS || pick.command === COMMANDS.GETTING_STARTED)) {
-      await vscode.commands.executeCommand(pick.command);
-      return;
-    }
-    if (pick) await d.analysis.runSetupAction(pick.command);
-  });
   registerViewCommands(register, d.viewDiscovery);
   registerCombinedCommands(register, d.combinedViews);
   registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => {
     d.analysis.invalidateMacroEncoding();
     return d.analysis.refreshSourceIndex();
-  });
+  }, d.analysis.awaitingEngine);
   registerBuiltinIndexCommands(register, d.analysis);
   registerNavigationCommands(
     register,

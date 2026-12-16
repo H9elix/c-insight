@@ -112,7 +112,7 @@ export class ViewRegistry implements vscode.Disposable {
 
   presentationFlags(): Readonly<Record<string, boolean>> {
     return {
-      [CONTEXT_KEYS.CLANGD_ENGINE]: this.analysis.analysisEngine === "clangd",
+      [CONTEXT_KEYS.CLANGD_ENGINE]: !this.analysis.awaitingEngine && this.analysis.analysisEngine === "clangd",
       [CONTEXT_KEYS.BUILTIN_ENGINE]: this.analysis.analysisEngine === "builtin",
       [CONTEXT_KEYS.DOCUMENT_SYMBOLS_LOCKED]: this.isDocumentSymbolsLocked,
       [CONTEXT_KEYS.REFERENCES_PINNED]: this.referenceExplorer.isPinned,
@@ -988,7 +988,7 @@ export class ViewRegistry implements vscode.Disposable {
 
   updateSetup(): void {
     for (const tree of [this.context, this.callers, this.callees, this.references, this.symbols, this.status]) {
-      const setup = tree === this.symbols && !this.analysis.awaitingEngine ? undefined : this.analysis.setup;
+      const setup = (tree === this.symbols || tree === this.status) && !this.analysis.awaitingEngine ? undefined : this.analysis.setup;
       tree.setSetupRows(setup && [
         viewStatusNode(setup.message, "idle"),
         ...setup.actions.map(({ label, command }) =>

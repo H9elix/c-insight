@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { SymbolKind, TypeHierarchyItem } from "vscode-languageclient/node";
 import { AnalysisService } from "../analysis/analysisService";
+import { COMMANDS } from "../ids";
 import {
   TypeHierarchyDirection,
   TypeHierarchyRepository,
@@ -67,6 +68,11 @@ export class TypeHierarchyExplorer implements vscode.Disposable {
     position: vscode.Position,
   ): Promise<void> {
     this.stopExpansion();
+    if (this.requiresEngineChange) {
+      if (this.analysis.awaitingEngine) this.analysis.suggestSetup();
+      await this.views.get(direction)?.focus?.();
+      return;
+    }
     this.provider(direction).setRoots([
       viewStatusNode(vscode.l10n.t("Querying type hierarchy…"), "loading"),
     ]);
@@ -496,8 +502,20 @@ export class TypeHierarchyExplorer implements vscode.Disposable {
     }
   }
 
+  private get requiresEngineChange(): boolean {
+    return this.analysis.awaitingEngine || this.analysis.analysisEngine !== "clangd";
+  }
+
   private publishEmpty(): void {
     for (const direction of ["supertypes", "subtypes"] as const) {
+      if (this.requiresEngineChange) {
+        const label = vscode.l10n.t("Select Analysis Engine…");
+        this.provider(direction).setRoots([
+          viewStatusNode(vscode.l10n.t("Select clangd to browse type hierarchies."), "idle"),
+          viewStatusNode(label, "idle", { command: { command: COMMANDS.SELECT_ENGINE, title: label } }),
+        ]);
+        continue;
+      }
       this.provider(direction).setRoots([
         viewStatusNode(
           vscode.l10n.t("Place the cursor on a C++ type and show {direction}", { direction: localizedLabel(direction) }),

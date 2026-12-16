@@ -304,11 +304,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   private async synchronize(batch: SourceChangeBatch, progressId: number): Promise<void> {
-    const { config, exclude, location, key } = this.indexScope();
+    const { roots, config, exclude, location, key } = this.indexScope();
     this.stats = { ...this.stats, state: this.status.available ? "ready" : "indexing", updating: true, updateError: undefined }; this.emitter.fire(this.status);
     let files: vscode.Uri[];
     const deleted: string[] = [];
-    if (batch.full) { this.fullScans++; files = await vscode.workspace.findFiles(BUILTIN_GLOB); }
+    if (!roots.length) files = [];
+    else if (batch.full) { this.fullScans++; files = await vscode.workspace.findFiles(BUILTIN_GLOB); }
     else {
       files = [];
       for (const change of batch.changes) {

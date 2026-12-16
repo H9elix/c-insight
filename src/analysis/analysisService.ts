@@ -156,6 +156,7 @@ export class AnalysisService {
     else this.backend?.consent?.suggest();
   }
   allowIndex(): void { this.backend?.consent?.allow(); }
+  async checkExistingIndex(): Promise<void> { await this.backend?.consent?.check(); }
   get setup() {
     if (!this.needsSetup) return undefined;
     const choose = { label: vscode.l10n.t("Switch Analysis Engine…"), command: COMMANDS.SELECT_ENGINE };

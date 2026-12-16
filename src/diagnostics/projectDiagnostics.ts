@@ -74,7 +74,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     editor: vscode.TextEditor | undefined = vscode.window.activeTextEditor,
   ): Promise<void> {
     const generation = ++this.generation;
-    if (this.analysis.needsSetup) return;
+    if (this.analysis.awaitingEngine) return;
     const result = await this.build(editor);
     if (generation === this.generation) {
       this.reliability = result.reliability;
@@ -240,7 +240,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
         ),
       ], vscode.TreeItemCollapsibleState.Collapsed),
       group(
-        `${engineLabel}: ${state}`,
+        `${engineLabel}: ${sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : state}`,
         state === "ready"
           ? "pass-filled"
           : state === "failed"
@@ -249,6 +249,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
         this.engine === "builtin"
           ? [
               detail("Analysis", "Bundled C/C++ syntax index; no external language service", "database"),
+              ...(this.analysis.setup?.actions.map(action =>
+                actionDetail(action.label, "", "arrow-right", action.command)) ?? []),
               ...(builtinProgress ? [detail(vscode.l10n.t("Index progress"),
                 [builtinProgress.title, ...builtinProgress.details].join(" · "), "sync")] : []),
               ...timingLines(sourceIndex?.timings).map(line => detail(vscode.l10n.t("Index timing"), line, "watch")),
@@ -270,7 +272,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...(sourceIndex?.cacheFile ? [detail("Cache file", sourceIndex.cacheFile, "file")] : []),
               ...(sourceIndex?.cacheWarning ? [detail("Cache warning", sourceIndex.cacheWarning, "warning")] : []),
               ...(sourceIndex?.detail ? [detail("Details", sourceIndex.detail, "info")] : []),
-              actionDetail(vscode.l10n.t("Update Built-in Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex"),
+              ...sourceIndex?.needsConsent ? [] : [actionDetail(vscode.l10n.t("Update Built-in Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex")],
               actionDetail(vscode.l10n.t("Force Rebuild Built-in Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
             ]
           : this.engine === "microsoft"

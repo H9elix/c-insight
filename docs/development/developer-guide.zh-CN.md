@@ -38,7 +38,7 @@ AnalysisService（调度、计时、统一结果）
 ## 2. 从激活到一次查询
 
 1. `activate()` 创建输出通道、分析服务、仓库（Repository）、浏览器（Explorer）、视图（View）和诊断组件。
-2. `runtimeInitialization.ts` 发布初始上下文键（Context Keys），并启动选定引擎。
+2. `engineSelection.ts` 检查显式设置和既往使用记录。`runtimeInitialization.ts` 发布初始上下文键（Context Keys）。首次选择前不启动 clangd，不保存空会话；用户选择引擎并重新加载窗口后启动对应引擎。
 3. `ViewLifecycle` 注册共享结果树和代码预览（Code Preview） Webview，记录实时可见性；接入、布局边界与回归范围见[自绘结果树交互与维护](custom-result-trees.zh-CN.md)。
 4. `ContextController` 监听活动编辑器和光标，经过防抖后根据可见窗口生成查询需求。
 5. `AnalysisService` 将请求交给 `RequestScheduler`，然后路由至 clangd、Microsoft 提供程序（Provider）或内置索引，并统一转换位置、符号和调用节点。
@@ -83,6 +83,7 @@ AnalysisService（调度、计时、统一结果）
 | --- | --- |
 | `src/extension.ts` | 扩展组合根；构造服务、连接事件、恢复工作区会话（Workspace Session）、注册命令与配置监听，并实现 `activate/deactivate`。这里不应继续堆积具体业务规则。 |
 | `src/activation/runtimeInitialization.ts` | 初始上下文键（Context Keys）、分析引擎启动以及首次提供程序（Provider）状态处理。 |
+| `src/activation/engineSelection.ts` | 首次引擎选择、可用性探测、工作区或用户设置写入、重新加载提示去重。 |
 | `src/configuration/configuration.ts` | 读取 C Insight 配置、默认值转换和 C/C++ 文档判断。新增配置需先更新 manifest，再在这里提供类型化读取。 |
 | `src/models/types.ts` | 跨模块共享的基础类型：引擎状态、位置、符号上下文、调用节点和视图更新意图。 |
 | `src/ids.ts` | 从 `package.json` 生成的命令、视图、内部命令和上下文 Key 常量。必须运行生成脚本，不应手工编辑。 |
@@ -103,6 +104,8 @@ AnalysisService（调度、计时、统一结果）
 新增一种引擎时，优先扩展 `AnalysisService` 的稳定接口，而不是在每个 Explorer 中添加引擎分支。引擎不支持的能力应显式抛出 `UnsupportedEngineFeatureError`，不能返回伪造的空结果。
 
 ### 4.2.1 内置源码索引 `src/builtin`
+
+`indexConsent.ts` 按有序根目录 URI 的散列值在 `workspaceState` 保存建立许可或静默选择。首次打开源码或请求分析时检查兼容快照。等待许可期间，`builtinService.ts` 只允许通过 `documentOutline` 提取当前文档符号，普通刷新和恢复会话不能触发工程索引。显式更新或确认强制重建后解除限制，首次建立完成后恢复可见视图的按需查询。已有索引的后台更新保持浏览结果不变。
 
 `model.ts` 定义可序列化模型，`parser.ts` 提取语法和位置，`codec.ts` 使用文件级字符串表及数值数组压缩模型。`index.ts` 按名称、文件维护符号及出现点分桶，更新时只替换该文件贡献，聚合统计增减维护；跨文件绑定结果缓存随模型替换失效。`builtinService.ts` 负责 VS Code 文件发现、缓冲区、取消和线程生命周期；`changeJournal.ts` 合并文件通知、隔离已取批次和后来事件，配置/根变化用代次取消旧发现结果。首次、显式刷新和必要回退完整核对，普通保存限定到变化路径并保留 VS Code 排除规则，通知积压超过 10,000 路径时回退完整核对。
 
@@ -358,7 +361,7 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | `hierarchyCommands.ts` | 类型/包含层次（Type/Include Hierarchy）的显示、刷新、展开、搜索、过滤和导出。 |
 | `workspaceToolCommands.ts` | History、书签（Bookmarks）、符号搜索（Symbol Search）和工作区会话（Workspace Session）命令。 |
 | `diagnosticCommands.ts` | 工程诊断（Project Diagnostics）、编译数据库选择、复制/导出报告和索引操作。 |
-| `extensionControlCommands.ts` | About、引擎控制、提供程序（Provider）冲突处理和扩展级刷新。 |
+| `extensionControlCommands.ts` | 原生入门指南、用户手册、关于、引擎控制和扩展级刷新。六步引导由 `package.json` 的 `walkthroughs`、两份 `package.nls` 语言资源及 `media/onboarding/` 插图组成。 |
 
 新增命令的顺序是：修改 `package.json` contribution → 更新 NLS → 运行 `npm run ids:generate` → 在唯一一个命令组注册 → 更新中英文用户手册。自动测试会要求每个 manifest 命令恰好有一个注册位置。
 

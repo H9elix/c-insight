@@ -43,6 +43,7 @@
 | --- | --- | --- |
 | 激活、栏目首屏与会话恢复性能 | 037、041、059、062 | 分开记录窗口可交互、栏目界面出现与首批结果；现有 `workspaceSession`／`navigationDemand` 只覆盖状态与需求，不能代替首屏计时。对照总恢复开关、独立／组合、浅／深调用树及冷暖索引；优化后补受控延迟引擎／恢复的真实宿主门控、取消与用户新操作优先断言 |
 | 内置索引编码和缓存策略 | 058–060 | `builtinEncoding`、`builtinWorker` 检查混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
+| 新用户引导和工程索引确认 | 006、041、059 | `gettingStarted`、`analysisEngineConfiguration`、`indexConsent` 及[引导宿主测试](../../test/e2e/suite/onboarding.ts)检查取消、保存范围、静默、首次建立与兼容快照；多根变化及普通刷新由内置索引宿主测试覆盖 |
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038 | `builtinProgress` 检查进度节流与耗时，`builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
@@ -98,6 +99,7 @@ node --test dist/test/unit/codePreview.test.js dist/test/unit/previewOwnership.t
 
 ```bash
 npm run test:e2e:xvfb
+npm run test:e2e:onboarding
 npm run test:e2e:microsoft
 npm run benchmark
 ```
@@ -120,6 +122,8 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 编译参数注入宏的独立场景见[验证说明](command-line-macros.zh-CN.md)。`npm run probe:command-line-macros` 构建并直接查询 clangd，`npm run test:e2e:command-line-macros` 在独立 VS Code 中查询 C Insight；均需要已有 `cc`。宏专项单独运行，覆盖显式查询和受控可见性的自动路径；原生输入/布局按人工清单检查。宏定义、调用者及预览位置分别断言。
 
 ## 6. 高频问题人工冒烟清单
+
+首次使用：在干净的 VS Code 配置文件里打开入门指南，核对中英文步骤和按钮。在 WSL／SSH 中确认默认只写当前工作区。选择内置索引后，在新工程点“此工程不再提示”，重启窗口检查黄色状态仍在且不再弹窗，再从状态栏手动建立。测试宿主的工作区存储只在进程内有效，自动化通过同一存储重新创建确认逻辑，真实重启后的静默需人工确认。
 
 修改公共交互时按以下条件检查相关项，正式发布时追加相邻场景。
 

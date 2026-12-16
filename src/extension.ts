@@ -45,7 +45,7 @@ import { RelationshipGraphPanel } from "./relationshipGraph/relationshipGraphPan
 import { ViewRegistry } from "./views/viewRegistry";
 import { ViewDiscovery } from "./views/viewDiscovery";
 import { EngineSelection } from "./activation/engineSelection";
-import { VIEWS, CONTEXT_KEYS, type ViewId } from "./ids";
+import { COMMANDS, VIEWS, CONTEXT_KEYS, type ViewId } from "./ids";
 import { initializeContextKeys, startAnalysisEngine } from "./activation/runtimeInitialization";
 import { registerGettingStarted } from "./commands/extensionControlCommands";
 
@@ -62,18 +62,15 @@ export async function activate(
   });
   context.subscriptions.push(output, clangdOutput);
   const selection = new EngineSelection(context, output);
-  registerGettingStarted(context);
   let engine: AnalysisEngine;
   try { engine = configuredAnalysisEngine(); }
   catch (error) {
+    registerGettingStarted(context);
     output.appendLine(String(error));
     showInvalidAnalysisEngine(error);
     return;
   }
   if (!selection.pending) selection.remember();
-  const viewDiscovery = new ViewDiscovery(context, output, () => selection.pending || !!builtin?.consent.required);
-  context.subscriptions.push(viewDiscovery);
-
   manager = new ClangdManager(
     output,
     new ClangdLogOutputChannel(clangdOutput),
@@ -83,7 +80,11 @@ export async function activate(
   builtinService = builtin;
   if (builtin) context.subscriptions.push(builtin);
   const analysis = new AnalysisService(manager, output, engine, builtin, context, selection);
+  registerGettingStarted(context, analysis);
   context.subscriptions.push(analysis);
+  const viewDiscovery = new ViewDiscovery(context, output, () => analysis.needsSetup ||
+    (engine === "microsoft" && !context.globalState.get("microsoftEngineSemanticProviderNoticeShown")));
+  context.subscriptions.push(viewDiscovery);
   const callRepository = new CallHierarchyRepository(analysis);
   const navigationHistory = new NavigationHistoryExplorer();
   const bookmarks = new BookmarkExplorer(context);
@@ -489,7 +490,9 @@ export async function activate(
   );
   viewDiscovery.ready();
   if (context.extensionMode === vscode.ExtensionMode.Test) {
-    context.subscriptions.push(vscode.commands.registerCommand("cInsight.test.builtinRuntime", () => ({ analysis, builtin, manager, views, callRepository, reliabilityStatusBar })));
+    context.subscriptions.push(vscode.commands.registerCommand("cInsight.test.builtinRuntime", () => ({
+      analysis, builtin, manager, views, callRepository, reliabilityStatusBar, workspaceState: context.workspaceState,
+    })));
     context.subscriptions.push(
       vscode.commands.registerCommand("cInsight.test.textSearchState", () => textSearch.stateForTest()),
       vscode.commands.registerCommand("cInsight.test.textSearchMessage", (message: unknown) => textSearch.receive(message)),
@@ -1069,6 +1072,7 @@ async function handleMicrosoftStartupFailure(
     const status = microsoftProviderStatus(resource);
     if (status.conflicts.includes(LLVM_CLANGD_EXTENSION_ID)) {
       const disableLlvm = vscode.l10n.t("Disable LLVM clangd for This Workspace");
+      const change = vscode.l10n.t("Switch Analysis Engine…");
       const openWorkspaceSettings = vscode.l10n.t("Open Workspace Settings");
       const action = await vscode.window.showErrorMessage(
         vscode.l10n.t("C Insight could not start the Microsoft analysis engine because the LLVM clangd extension is also enabled. {target}", {
@@ -1078,8 +1082,11 @@ async function handleMicrosoftStartupFailure(
           ? [disableLlvm]
           : []),
         openWorkspaceSettings,
+        change,
       );
-      if (action === disableLlvm) {
+      if (action === change) {
+        await vscode.commands.executeCommand(COMMANDS.SELECT_ENGINE);
+      } else if (action === disableLlvm) {
         try {
           await disableConflictingProviders(context, [
             LLVM_CLANGD_EXTENSION_ID,
@@ -1111,11 +1118,15 @@ async function showAnalysisEngineStartupFailure(
   error: unknown,
 ): Promise<void> {
   const openSettings = vscode.l10n.t("Open Settings");
+  const change = vscode.l10n.t("Switch Analysis Engine…");
   const action = await vscode.window.showErrorMessage(
     vscode.l10n.t("C Insight could not start the {engine} analysis engine. {error}", { engine, error: String(error) }),
     openSettings,
+    change,
   );
-  if (action === openSettings) {
+  if (action === change) {
+    await vscode.commands.executeCommand(COMMANDS.SELECT_ENGINE);
+  } else if (action === openSettings) {
     await vscode.commands.executeCommand(
       "workbench.action.openSettings",
       engine === "builtin" ? "cInsight.builtin" : engine === "clangd"

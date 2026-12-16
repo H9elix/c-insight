@@ -106,13 +106,17 @@ Download the VSIX matching your extension host's OS and architecture, together w
 
 ### 2. Choose an analysis engine
 
+Run **C Insight: Getting Started** for a guided tour. The first time you open C/C++ code without an engine preference, choose an engine for this workspace or set a user default. Use **C Insight: Select Analysis Engine…** to change it later.
+
 | Engine | Role | Recommendation |
 | --- | --- | --- |
 | managed clangd | Default engine with the complete C Insight protocol path | Recommended; use clangd 20 or newer for full Call Hierarchy support |
 | Microsoft C/C++ language service (cpptools) | Explicit opt-in through `cInsight.engine` | Useful when the project already relies on cpptools; performance and available evidence may differ |
 | Built-in Index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `builtin`; project-local caches; VS Code encoding settings support mixed UTF-8, GBK and other source | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
 
-Built-in Index queries can use the last committed index during background updates. Update the index or force a complete reparse and rebuild while retaining the current browsing results. New data is used on the next deliberate query; C Insight Refresh waits for fresh data and re-queries the current results.
+With Built-in Index, choose **Build Index** to start scanning a new project. If you defer, use the yellow **C Insight: No index built** status item to start later. You can browse files, inspect the current document's symbols and search text in the meantime.
+
+During background updates the last committed index stays available. Updating or rebuilding retains your browsing results until the next query. **C Insight: Refresh** waits for fresh data and re-queries the current results.
 
 The C Insight status bar shows indexing progress. Hover for elapsed time and file counts during a build or to check the last successful build time afterward.
 

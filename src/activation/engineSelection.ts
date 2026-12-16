@@ -38,6 +38,7 @@ export class EngineSelection implements vscode.Disposable {
   private disposed = false;
   private task?: Promise<void>;
   private reloadPending = false;
+  private lastNotifiedEngine?: string;
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     this.pending = needsEngineSelection(context);
     context.subscriptions.push(this, vscode.commands.registerCommand(COMMANDS.SELECT_ENGINE, () => this.select()));
@@ -62,8 +63,13 @@ export class EngineSelection implements vscode.Disposable {
   }
 
   changed(): void {
-    if (this.reloadPending || this.disposed) return;
+    if (this.disposed) return;
+    // A settings write and its change event can complete in either order, even after dismissal.
+    const engine = vscode.workspace.getConfiguration("cInsight").get<string>("engine", "clangd");
+    if (engine === this.lastNotifiedEngine) return;
+    this.lastNotifiedEngine = engine;
     this.remember();
+    if (this.reloadPending) return;
     this.reloadPending = true;
     const reload = vscode.l10n.t("Reload Window");
     void vscode.window.showInformationMessage(
@@ -105,6 +111,7 @@ export class EngineSelection implements vscode.Disposable {
     if (!scope || this.disposed) return;
     const config = vscode.workspace.getConfiguration("cInsight");
     const before = config.get<string>("engine");
+    this.lastNotifiedEngine = undefined;
     await config.update("engine", selected.engine, scope.target);
     if (this.disposed) return;
     this.remember();

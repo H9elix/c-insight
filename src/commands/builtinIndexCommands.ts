@@ -20,7 +20,9 @@ export function registerBuiltinIndexCommands(register: RegisterCommand, analysis
       return false;
     }
     if (!vscode.workspace.workspaceFolders?.length) {
-      void vscode.window.showInformationMessage(vscode.l10n.t("Open a folder or workspace before updating the Built-in Index."));
+      const open = vscode.l10n.t("Open Folder…");
+      void vscode.window.showInformationMessage(vscode.l10n.t("Open a folder or workspace before updating the Built-in Index."), open)
+        .then(choice => { if (choice === open) void vscode.commands.executeCommand("workbench.action.files.openFolder"); });
       return false;
     }
     if (rebuild) {
