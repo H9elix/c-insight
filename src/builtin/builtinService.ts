@@ -2,18 +2,18 @@ import * as path from "node:path";
 import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
 import { minimatch } from "minimatch";
-import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats, type BuiltinSkippedFile, type SkipPage } from "./model";
+import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats, type BuiltinSkippedFile, type IgnoreRule, type SkipPage } from "./model";
 import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
 import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
 import { BuiltinProgressTracker, type FileProgress } from "./indexProgress";
-import { queryHeapLimitMiB } from "./resourceLimits";
+import { fileLimit, queryHeapLimitMiB } from "./resourceLimits";
 import { IndexConsent, indexScopeId } from "./indexConsent";
-import type { IgnoreRule } from "./model";
 import { SnapshotCache } from "./snapshotCache";
 
 export interface AnalysisBackend {
-  readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog" | "ignored" | "setIgnored">;
+  readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog" | "ignored" | "setIgnored" |
+    "fileLimits" | "setFileLimit" | "whenIdle">;
   readonly consent?: IndexConsent;
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
@@ -109,6 +109,20 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   rebuild(): Promise<void> { return this.maintain(true); }
 
   get indexDiagnostics() { return this; }
+  get fileLimits(): Map<string, number> {
+    return new Map(this.context.workspaceState.get<[string, number][]>("builtinLimits." + indexScopeId(), []));
+  }
+  async setFileLimit(uri: string, cap?: number): Promise<void> {
+    const scope = indexScopeId();
+    if (!scope || !this.status.available) return;
+    const limits = this.fileLimits;
+    if (cap === undefined) limits.delete(uri);
+    else limits.set(uri, cap);
+    await this.context.workspaceState.update("builtinLimits." + scope, limits.size ? [...limits] : undefined);
+    if (scope !== indexScopeId()) return;
+    this.invalidate(true);
+    await this.whenIdle();
+  }
   get ignored(): IgnoreRule[] {
     return this.context.workspaceState.get<IgnoreRule[]>("builtinIgnored." + indexScopeId(), []);
   }
@@ -166,7 +180,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri);
         if (!document || document.uri.scheme !== "file" || isBuiltinCachePath(document.uri.path)) return [];
         const text = document.getText();
-        if (Buffer.byteLength(text) > this.maximumFileSize()) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
+        if (Buffer.byteLength(text) > fileLimit(this.maximumFileSize(), this.fileLimits.get(uri))) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
         await this.observe(this.ensureInitialized(true), token);
         return this.observe(this.send("documentOutline", { uri, text }), token);
       }
@@ -187,10 +201,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const requested = params.textDocument?.uri ?? params.item?.uri;
     const documents = vscode.workspace.textDocuments.filter(document => document.uri.scheme === "file" && BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path));
     const changed = documents.filter(document => (document.isDirty || document.uri.toString() === requested) && this.documentVersions.get(document.uri.toString()) !== document.version);
+    const limits = changed.length ? this.fileLimits : undefined;
     for (const document of changed) this.documentVersions.set(document.uri.toString(), document.version);
     try {
       const result = await this.send("query", { method, params, maximumFileSize: this.maximumFileSize(), openUris: documents.map(document => document.uri.toString()),
-        documents: changed.map(document => ({ uri: document.uri.toString(), text: document.getText(), dirty: document.isDirty })) });
+        documents: changed.map(document => ({ uri: document.uri.toString(), text: document.getText(),
+          approvedBytes: limits?.get(document.uri.toString()), dirty: document.isDirty })) });
       if (epoch !== this.journal.currentEpoch) throw new vscode.CancellationError();
       return result;
     } catch (error) { this.documentVersions.clear(); throw error; }
@@ -332,14 +348,16 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const config = vscode.workspace.getConfiguration("cInsight.builtin");
     const exclude = config.get<string[]>("exclude", ["**/.git/**", "**/node_modules/**"]);
     const location = builtinCacheLocation(roots.map(folder => ({ uri: folder.uri.toString(), fsPath: folder.uri.scheme === "file" ? folder.uri.fsPath : undefined })));
+    const limits = this.fileLimits;
     const key = JSON.stringify({ roots: roots.map(folder => folder.uri.toString()), exclude,
+      fileLimits: limits.size ? [...limits].sort() : undefined,
       sourcePolicies: roots.map(folder => ({ encoding: this.sourceEncodingPolicy(folder.uri), exclude: vscode.workspace.getConfiguration("files", folder.uri).get("exclude") })),
       filesExclude: vscode.workspace.getConfiguration("files").get("exclude"), maximumFileSize: this.maximumFileSize(), maximumIndexSize: config.get<number>("maximumIndexSize", 256) });
-    return { roots, config, exclude, location, key };
+    return { roots, config, exclude, location, key, limits };
   }
 
   private async synchronize(batch: SourceChangeBatch, progressId: number): Promise<void> {
-    const { roots, config, exclude, location, key } = this.indexScope();
+    const { roots, config, exclude, location, key, limits } = this.indexScope();
     this.stats = { ...this.stats, state: this.status.available ? "ready" : "indexing", updating: true, updateError: undefined }; this.emitter.fire(this.status);
     let files: vscode.Uri[];
     const deleted: string[] = [];
@@ -363,7 +381,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       const folder = vscode.workspace.getWorkspaceFolder(uri);
       const relative = folder ? path.relative(folder.uri.fsPath, uri.fsPath).replaceAll("\\", "/") : uri.path;
       return !exclude.some(pattern => minimatch(relative, pattern, { dot: true }));
-    }).map(uri => ({ uri: uri.toString(), path: uri.fsPath, encodingPolicy: this.sourceEncodingPolicy(uri) }));
+    }).map(uri => ({ uri: uri.toString(), path: uri.fsPath, encodingPolicy: this.sourceEncodingPolicy(uri), approvedBytes: limits.get(uri.toString()) }));
     if (batch.epoch !== this.journal.currentEpoch) return;
     try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key, progressId,
       maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),

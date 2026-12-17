@@ -4,16 +4,15 @@ import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex, documentOutline } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
-import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type SkipPage } from "./model";
+import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type IgnoreRule, type SkipGroup, type SkipPage } from "./model";
 import { fileURLToPath } from "node:url";
 import { basename } from "node:path";
-import type { IgnoreRule, SkipGroup } from "./model";
 import { SourceBuilder, installSourceBuilder, isSourceBuilder, type SourceFile, type SourceMetadata } from "./sourceBuilder";
 import { SnapshotCache } from "./snapshotCache";
 import { SnapshotScheduler } from "./snapshotScheduler";
 import type { BuiltinCacheLocation } from "./cachePolicy";
 import { tagSourceResult } from "./sourceProvenance";
-import { assertRebuildHeadroom } from "./resourceLimits";
+import { assertRebuildHeadroom, fileLimit } from "./resourceLimits";
 import { FileProgressReporter, type FileOutcome } from "./indexProgress";
 
 interface DiskEntry extends SourceMetadata { model: IndexedFile }
@@ -94,7 +93,7 @@ async function handle(method: string, params: any): Promise<unknown> {
   if (method === "query") {
     if (!available) throw new Error("Source index is not ready for this workspace");
     for (const document of params.documents ?? []) {
-      if (Buffer.byteLength(document.text) > params.maximumFileSize) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
+      if (Buffer.byteLength(document.text) > fileLimit(params.maximumFileSize, document.approvedBytes)) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
       if (index.files.get(document.uri)?.hash !== createHash("sha256").update(document.text).digest("hex")) {
         const packed = packFile(parser.parse(document.uri, document.text)), size = Buffer.byteLength(JSON.stringify(packed));
         const bytes = overlayBytes - (overlaySizes.get(document.uri) ?? 0) + size;
@@ -150,7 +149,7 @@ async function synchronize(params: any): Promise<unknown> {
     const previous = disk.get(file.uri);
     const metadata = !rebuild && previous ? { mtime: previous.mtime, ctime: previous.ctime, size: previous.size, modelBytes: previous.modelBytes, encodingPolicy: previous.encodingPolicy,
       encoding: previous.encoding, origin: previous.origin, fallback: previous.fallback, hash: previous.model.hash } : undefined;
-    const result = await builder!.prepare(file, metadata, params.maximumFileSize, notified);
+    const result = await builder!.prepare(file, metadata, fileLimit(params.maximumFileSize, file.approvedBytes), notified);
     current();
     if (result.kind === "skip") {
       nextSkipped.set(file.uri, { uri: file.uri, reason: result.reason, size: result.size, warning: result.warning });
@@ -203,6 +202,8 @@ async function synchronize(params: any): Promise<unknown> {
   current();
   checkMemory();
   const changed = rebuild || key !== params.key || changes.size > 0 || !available;
+  // Revalidate editor overlays against updated limits on the next query.
+  if (key !== params.key) for (const uri of overlays.keys()) restoreOverlay(uri);
   for (const [uri, entry] of changes) {
     const previous = disk.get(uri); if (previous) countEncoding(previous, -1);
     if (entry) { disk.set(uri, entry); countEncoding(entry, 1); } else disk.delete(uri);

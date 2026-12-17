@@ -7,7 +7,7 @@ import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEnco
 import type { BuiltinSkipReason } from "./model";
 import { builderHeapLimitMiB } from "./resourceLimits";
 
-export interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy }
+export interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy; approvedBytes?: number }
 export interface SourceMetadata { mtime: number; ctime: number; size: number; modelBytes: number; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
 export type PreparedSource = { kind: "reuse" } | { kind: "entry"; metadata: SourceMetadata; model?: PackedFile } | { kind: "skip"; reason: BuiltinSkipReason; size?: number; warning?: string };
 interface PreviousSource extends SourceMetadata { hash: string }

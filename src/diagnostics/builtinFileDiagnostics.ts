@@ -1,10 +1,11 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
 import type { AnalysisBackend } from "../builtin/builtinService";
-import { actionableSkips, SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type BuiltinSkipReason, type SkipPage } from "../builtin/model";
+import { actionableSkips, activeCount, ignoredCount, SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type BuiltinSkipReason, type SkipGroup, type SkipPage } from "../builtin/model";
 import { INTERNAL_COMMANDS } from "../ids";
-import { activeCount, ignoredCount, type SkipGroup } from "../builtin/model";
 import { indexScopeId } from "../builtin/indexConsent";
+import { budgetAdvice, fileException, increaseLimit, revokeException, type FileOption } from "./builtinLimitActions";
+import { fileLimit, MiB, workspaceMaxMiB } from "../builtin/resourceLimits";
 import type { TreeNode } from "../views/treeNode";
 
 type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
@@ -55,7 +56,7 @@ export function modelUsage(stats: BuiltinIndexStats): string | undefined {
   });
 }
 
-function fileNode(file: BuiltinSkippedFile, page: SkipPage): TreeNode {
+function fileNode(file: BuiltinSkippedFile, page: SkipPage, cap: number): TreeNode {
   const uri = vscode.Uri.parse(file.uri);
   const sizes = [file.size !== undefined ? byteSize(file.size) : "",
     file.modelBytes !== undefined ? vscode.l10n.t("Model: {size}", { size: byteSize(file.modelBytes) }) : ""].filter(Boolean);
@@ -63,7 +64,8 @@ function fileNode(file: BuiltinSkippedFile, page: SkipPage): TreeNode {
   return {
     id: SKIPS_ID + ":" + file.uri, label, icon: new vscode.ThemeIcon("file-code"),
     description: [...page.reason === "ignored" ? [reasonLabel(file.reason)] : [], ...sizes, vscode.workspace.asRelativePath(uri)].join(" · "),
-    tooltip: [uri.fsPath, reasonLabel(file.reason), ...sizes, file.warning, advice(file.reason)].filter(Boolean).join("\n"),
+    tooltip: [uri.fsPath, reasonLabel(file.reason), ...sizes, file.reason === "size" && vscode.l10n.t("Current limit: {size}", { size: byteSize(cap) }),
+      file.warning, advice(file.reason)].filter(Boolean).join("\n"),
     command: { command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, title: label, arguments: [{ ...page, uri: file.uri }] },
   };
 }
@@ -72,7 +74,8 @@ function category(service: Service, revision: number, reason: SkipGroup, count: 
   const id = SKIPS_ID + ":" + reason;
   const load = (offset: number) => async () => {
     const page = { revision, reason, offset };
-    return (await service.skipPage(page)).map(file => fileNode(file, page));
+    const limits = service.fileLimits, limit = service.status.maximumFileSize ?? 0;
+    return (await service.skipPage(page)).map(file => fileNode(file, page, fileLimit(limit, limits.get(file.uri))));
   };
   return {
     id, label: reason === "ignored" ? vscode.l10n.t("Ignored warnings") : reasonLabel(reason),
@@ -91,8 +94,26 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
   if (!stats || stats.needsConsent) return [];
   const usage = modelUsage(stats);
   const nodes: TreeNode[] = [];
+  const budget = budgetAdvice(stats);
   if (usage) nodes.push({ id: "builtin-budget", label: vscode.l10n.t("Index model budget"), description: usage,
-    icon: new vscode.ThemeIcon("database"), tooltip: usage });
+    icon: new vscode.ThemeIcon("database"), tooltip: [usage, budget].filter(Boolean).join("\n") });
+  if (service && stats.available) {
+    const add = (label: string, arg: string, description: string) => nodes.push({
+      id: SKIPS_ID + ":fix:" + (arg === "exclude" ? "budget" : arg), label, description, tooltip: description, icon: new vscode.ThemeIcon("settings-gear"),
+      command: { title: label, command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, arguments: [arg] },
+    });
+    if (stats.budgetSkippedBytes) {
+      const option = increaseLimit(service, "maximumIndexSize");
+      add(option?.label ?? vscode.l10n.t("Check Index Exclusions"), option ? "budget" : "exclude", budget);
+    }
+    if (stats.skipReasons?.size) {
+      const option = increaseLimit(service, "maximumFileSize");
+      const limit = byteSize(stats.maximumFileSize!);
+      if (option) add(option.label, "size", limit);
+      else nodes.push({ label: vscode.l10n.t("Workspace File Size Limit"), description: limit });
+    }
+    if (service.fileLimits.size) add(vscode.l10n.t("Manage File Size Exceptions…"), "limits", String(service.fileLimits.size));
+  }
   const groups = service && stats.available ? reasons.flatMap(reason => {
     const count = activeCount(stats, reason);
     return count ? [category(service, stats.skipRevision!, reason, count)] : [];
@@ -108,10 +129,16 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
   return nodes;
 }
 
-interface FileOption extends vscode.QuickPickItem { run(): unknown }
-
 export async function runBuiltinFileAction(service: Service, arg: unknown): Promise<void> {
   const scope = indexScopeId();
+  if (arg === "limits") return revokeException(service);
+  if (arg === "exclude") { await vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude"); return; }
+  if (arg === "budget" || arg === "size") {
+    if (service.status.available && service.status.skipReasons?.[arg]) {
+      await increaseLimit(service, arg === "budget" ? "maximumIndexSize" : "maximumFileSize")?.run();
+    }
+    return;
+  }
   if (arg === "ignored") {
     const rows = service.ignored.map(rule => ({
       label: vscode.workspace.asRelativePath(vscode.Uri.parse(rule.uri)), description: reasonLabel(rule.reason), rule,
@@ -128,8 +155,18 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
   const options: FileOption[] = [];
   const setting = (label: string, name: string) => options.push({ label, run: () => vscode.commands.executeCommand("workbench.action.openSettings", name) });
   if (file.reason === "encoding") setting(vscode.l10n.t("Check File Encoding"), "files.encoding");
-  if (file.reason === "size") setting(vscode.l10n.t("Check File Size Limit"), "cInsight.builtin.maximumFileSize");
-  if (file.reason === "budget") setting(vscode.l10n.t("Check Index Budget"), "cInsight.builtin.maximumIndexSize");
+  if (file.reason === "size" && file.size) {
+    const limit = Math.ceil(file.size / MiB);
+    options.push(fileException(service, file));
+    const option = increaseLimit(service, "maximumFileSize", limit);
+    if (option && limit <= workspaceMaxMiB.maximumFileSize) options.push(option);
+  }
+  if (file.reason === "budget") {
+    const option = increaseLimit(service, "maximumIndexSize");
+    if (option) options.push(option);
+    else options.push({ label: vscode.l10n.t("Check Index Exclusions"), detail: budgetAdvice(service.status),
+      run: () => vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude") });
+  }
   options.push({ label: vscode.l10n.t("Retry This File"), run: () => service.retryFile(uri) });
   if (file.reason !== "binary") {
     const restore = action.reason === "ignored";
@@ -139,7 +176,7 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
   }
   if (file.reason !== "binary") options.push({ label: vscode.l10n.t("Open File"), run: () => vscode.window.showTextDocument(uri) });
   options.push({ label: vscode.l10n.t("Copy File Path"), run: () => vscode.env.clipboard.writeText(uri.fsPath) });
-  setting(vscode.l10n.t("Check Index Exclusions"), "cInsight.builtin.exclude");
+  if (!options.some(o => o.label === vscode.l10n.t("Check Index Exclusions"))) setting(vscode.l10n.t("Check Index Exclusions"), "cInsight.builtin.exclude");
   options.push({ label: vscode.l10n.t("Show C Insight Log"), run: () => service.showLog() });
   const choice = await vscode.window.showQuickPick(options, {
     title: reasonLabel(file.reason) + " · " + vscode.workspace.asRelativePath(uri), placeHolder: advice(file.reason),

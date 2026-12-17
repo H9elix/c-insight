@@ -54,6 +54,13 @@ describe("explicit source-index maintenance", () => {
     assert.throws(() => resources.assertRebuildHeadroom({ total_available_size: 1, heap_size_limit: 256 * 1024 * 1024 }), /previous index was retained/);
     resources.assertRebuildHeadroom({ total_available_size: 256 * 1024 * 1024, heap_size_limit: 2048 * 1024 * 1024 });
   });
+  it("estimates budget only from measured omissions, rounding up with headroom", () => {
+    const { MiB, suggestedBudgetMiB } = resources;
+    assert.equal(suggestedBudgetMiB(256 * MiB, 0), undefined);
+    assert.equal(suggestedBudgetMiB(250 * MiB, 10 * MiB), 336);
+    assert.equal(suggestedBudgetMiB(250 * MiB, 6 * MiB), 320);
+    assert.equal(suggestedBudgetMiB(1024 * MiB, 1), 1296);
+  });
   it("coalesces updates, queues one rebuild after the active batch and preserves later saves", async () => {
     const f = fixture(), updateGate = deferred(), rebuildGate = deferred();
     f.syncWith(async batch => { if (f.batches.length === 1) await updateGate.promise; else if (batch.rebuild) await rebuildGate.promise; });

@@ -484,6 +484,28 @@ describe("bundled Built-in Index worker and persistent index", () => {
     } finally { connection.releaseSnapshot(); await connection.stop(); }
   });
 
+  it("bounds a file exception on disk and in overlays without bypassing the model budget", async () => {
+    const source = path.join(temporary, "approved.c"), uri = pathToFileURL(source).href, connection = client();
+    const text = "int approved_name;", file = { uri, path: source, approvedBytes: text.length };
+    await writeFile(source, text);
+    const sync = { maximumFileSize: 5, maximumBytes: 1024 * 1024, files: [file], key: "allowed" };
+    try {
+      await connection.send("initialize", { assets, ...sync });
+      const limited = await connection.send("sync", { ...sync, maximumBytes: 3, key: "low" });
+      assert.equal(limited.stats.skipReasons?.budget, 1);
+      assert.equal((await connection.send("sync", sync)).stats.files, 1);
+      const query = (text: string) => connection.send("query", { maximumFileSize: 5, documents: [{ ...file, text }],
+        method: "workspace/symbol", params: { query: "edited" }, openUris: [uri] });
+      assert.equal((await query("int edited;")).result.length, 1);
+      await assert.rejects(query(text + " "), /maximumFileSize/);
+      await writeFile(source, text + " ");
+      const grown = await connection.send("sync", { ...sync, mode: "incremental" });
+      assert.equal(grown.stats.skipReasons?.size, 1);
+      const revoked = await connection.send("sync", { ...sync, key: "revoked", files: [{ uri, path: source }] });
+      assert.equal(revoked.stats.files, 0);
+    } finally { await connection.stop(); }
+  });
+
   it("pages committed skips separately from query stats even when only skipped files change", async () => {
     const source = path.join(temporary, "large.c"), connection = client();
     await writeFile(source, "int large;");

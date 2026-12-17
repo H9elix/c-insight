@@ -42,6 +42,7 @@ export function analysisReliabilityEqual(
     left.issues.every(
       (issue, index) =>
         issue.code === right.issues[index].code &&
+        issue.actionable === right.issues[index].actionable &&
         issue.message === right.issues[index].message,
     );
 }

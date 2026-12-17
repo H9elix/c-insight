@@ -67,11 +67,14 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
       await act("ignored", "encoding-caller.c", "Restore This Warning");
       assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
       await act("ignored", "encoding-guard.h", "Restore This Warning");
-      // Drain creation notifications for both fixtures before measuring a single retry.
-      await builtin.whenIdle();
-      await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
-      await act("encoding", "encoding-guard.h", "Retry This File");
-      assert.equal(builtin.status.checked, 1);
+      // File watchers can deliver both creations during retry. Observe the requested
+      // URI separately from the number of coalesced filesystem notifications.
+      const retry = builtin.retryFile, retried: string[] = [];
+      builtin.retryFile = uri => { retried.push(uri.toString()); return retry.call(builtin, uri); };
+      try { await act("encoding", "encoding-guard.h", "Retry This File"); }
+      finally { builtin.retryFile = retry; }
+      assert.deepEqual(retried, [header.toString()]);
+      assert.equal(builtin.status.updateMode, "incremental");
       assert.equal(builtin.status.fullScans, scans);
     } finally { api.showQuickPick = original; }
     await set("encoding", "gbk");

@@ -16,6 +16,7 @@ import iconv from "iconv-lite";
 import { tmpdir } from "node:os";
 import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
+import { verifyLimits } from "./builtinLimits";
 import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
@@ -174,6 +175,7 @@ export async function run(): Promise<void> {
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root, status, views);
+  await verifyLimits(builtin, views, root);
   await verifyNonblocking(builtin, analysis, views, root, status);
   await verifyIndexMaintenance(builtin, analysis, views);
   assertLastBuild("rebuild");
