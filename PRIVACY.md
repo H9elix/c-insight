@@ -14,6 +14,8 @@ Workspace Session Restore stores bounded browsing state in VS Code workspace sto
 
 C Insight records completion of engine selection in VS Code extension state. Confirmed engine choices are saved in the selected workspace or user settings. Built-in Index approval and muted prompts use VS Code workspace storage, keyed by a hash of the ordered folder URIs. Deferring a build creates no project index files.
 
+Ignored Built-in Index warnings store the file URI and skip reason in the same workspace storage. File size exceptions store the URI and approved byte limit there and in the project snapshot's compatibility key. Manage or remove either rule in Project Diagnostics. Diagnostic exports include aggregate skip counts and model sizes rather than the list of skipped files. Confirmed workspace limit increases update workspace settings.
+
 VS Code, Remote extensions, clangd, the operating system, and any separately installed extensions have their own data-handling behavior and are outside the C Insight privacy boundary.
 
 Search & Replace scans text in the extension environment. Queries, results, checkboxes, result-window snapshots and replacement diffs stay in memory for the extension session and are not sent to an analysis engine or stored in settings. Old result windows retain their original query until closed. Confirmed replacements use VS Code document edits and do not automatically save files.
