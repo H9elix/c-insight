@@ -7,6 +7,7 @@ import { packFile, unpackFile, type PackedFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type SkipPage } from "./model";
 import { fileURLToPath } from "node:url";
 import { basename } from "node:path";
+import type { IgnoreRule, SkipGroup } from "./model";
 import { SourceBuilder, installSourceBuilder, isSourceBuilder, type SourceFile, type SourceMetadata } from "./sourceBuilder";
 import { SnapshotCache } from "./snapshotCache";
 import { SnapshotScheduler } from "./snapshotScheduler";
@@ -23,6 +24,8 @@ let index = new BuiltinIndex(), disk = new Map<string, DiskEntry>(), candidates 
 let skipped = new Map<string, BuiltinSkippedFile>();
 let skipRevision = 0;
 const sortedSkips = new Map<string, BuiltinSkippedFile[]>();
+const ignoreKey = ({ uri, reason }: IgnoreRule) => reason + ":" + uri;
+let ignored = new Set<string>();
 let encodings: Record<string, number> = {}, encodingFallbacks = 0, guessedFiles = 0;
 let diskBytes = 0, revision = 0, persistedRevision = -1, foreground = 0, epoch = 0, generation = 0;
 let stats = emptyBuiltinStats(), available = false;
@@ -54,7 +57,7 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     } finally { if (busy) foreground--; }
   };
   // A build awaits a different CPU thread. Queries and invalidation never queue behind it.
-  if (["query", "stats", "invalidate", "skipPage"].includes(message.method)) void run();
+  if (["query", "stats", "invalidate", "skipPage", "setIgnored"].includes(message.method)) void run();
   else pending = pending.then(run);
 });
 
@@ -82,6 +85,11 @@ async function handle(method: string, params: any): Promise<unknown> {
   }
   if (method === "sync") return synchronize(params);
   if (method === "skipPage") return skipPage(params);
+  if (method === "setIgnored") {
+    ignored = new Set((params.rules as IgnoreRule[]).map(ignoreKey));
+    summarizeSkips();
+    return true;
+  }
   if (method === "flush") { await writer.flush(); publishPersistence(); return stats; }
   if (method === "query") {
     if (!available) throw new Error("Source index is not ready for this workspace");
@@ -108,6 +116,7 @@ async function handle(method: string, params: any): Promise<unknown> {
 }
 
 async function synchronize(params: any): Promise<unknown> {
+  if (params.ignored) ignored = new Set((params.ignored as IgnoreRule[]).map(ignoreKey));
   maximumBytes = params.maximumBytes;
   if ("cacheFile" in params) await configureCache(params);
   const transaction = epoch;
@@ -223,11 +232,20 @@ async function synchronize(params: any): Promise<unknown> {
 
 // A skip-only change need not invalidate symbol queries or rewrite a snapshot.
 function summarizeDisk(): void {
+  stats.modelBytes = diskBytes; stats.maximumBytes = maximumBytes;
+  summarizeSkips();
+}
+function skipGroup(file: BuiltinSkippedFile): SkipGroup {
+  return file.reason !== "binary" && ignored.has(ignoreKey(file)) ? "ignored" : file.reason;
+}
+function summarizeSkips(): void {
   sortedSkips.clear();
   stats.skipRevision = ++skipRevision;
-  stats.modelBytes = diskBytes; stats.maximumBytes = maximumBytes;
   stats.skipped = skipped.size; stats.skipReasons = {}; stats.budgetSkippedBytes = 0;
-  for (const { reason, modelBytes } of skipped.values()) {
+  stats.ignoredReasons = {};
+  for (const file of skipped.values()) {
+    const { reason, modelBytes } = file;
+    if (skipGroup(file) === "ignored") stats.ignoredReasons[reason] = (stats.ignoredReasons[reason] ?? 0) + 1;
     stats.skipReasons[reason] = (stats.skipReasons[reason] ?? 0) + 1;
     if (reason === "budget") stats.budgetSkippedBytes += modelBytes ?? 0;
   }
@@ -238,7 +256,7 @@ function skipPage({ revision, reason, offset }: SkipPage): BuiltinSkippedFile[] 
   if (revision !== skipRevision) return [];
   let files = sortedSkips.get(reason);
   if (!files) {
-    files = [...skipped.values()].filter(file => file.reason === reason)
+    files = [...skipped.values()].filter(file => skipGroup(file) === reason)
       .map(file => ({ file, name: basename(fileURLToPath(file.uri)) }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.file.uri.localeCompare(b.file.uri))
       .map(item => item.file);

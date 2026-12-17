@@ -8,11 +8,12 @@ import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
 import { BuiltinProgressTracker, type FileProgress } from "./indexProgress";
 import { queryHeapLimitMiB } from "./resourceLimits";
-import { IndexConsent } from "./indexConsent";
+import { IndexConsent, indexScopeId } from "./indexConsent";
+import type { IgnoreRule } from "./model";
 import { SnapshotCache } from "./snapshotCache";
 
 export interface AnalysisBackend {
-  readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog">;
+  readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog" | "ignored" | "setIgnored">;
   readonly consent?: IndexConsent;
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
@@ -108,6 +109,17 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   rebuild(): Promise<void> { return this.maintain(true); }
 
   get indexDiagnostics() { return this; }
+  get ignored(): IgnoreRule[] {
+    return this.context.workspaceState.get<IgnoreRule[]>("builtinIgnored." + indexScopeId(), []);
+  }
+  async setIgnored({ uri, reason }: IgnoreRule, ignore: boolean): Promise<void> {
+    const scope = indexScopeId();
+    if (!scope || reason === "binary") return;
+    const rules = this.ignored.filter(rule => rule.uri !== uri || rule.reason !== reason);
+    if (ignore) rules.push({ uri, reason });
+    await this.context.workspaceState.update("builtinIgnored." + scope, rules.length ? rules : undefined);
+    if (scope === indexScopeId() && this.worker) await this.send("setIgnored", { rules });
+  }
   showLog(): void { this.output.show(true); }
   async skipPage(page: SkipPage): Promise<BuiltinSkippedFile[]> {
     if (!this.status.available || page.revision !== this.stats.skipRevision) return [];
@@ -355,7 +367,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     if (batch.epoch !== this.journal.currentEpoch) return;
     try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key, progressId,
       maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),
-      mode: batch.full ? "full" : "incremental", rebuild: Boolean(batch.rebuild), files: sourceFiles, deleted }); }
+      mode: batch.full ? "full" : "incremental", rebuild: Boolean(batch.rebuild), files: sourceFiles, deleted, ignored: this.ignored }); }
     catch (error) {
       this.documentVersions.clear();
       if (String(error).includes("Full synchronization is required")) { this.invalidate(); return; }

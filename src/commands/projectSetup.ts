@@ -9,7 +9,7 @@ import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { builtinReliability, cacheWarningMessage } from "../diagnostics/analysisReliability";
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
-import { actionableSkips } from "../builtin/model";
+import { actionableSkips, activeCount } from "../builtin/model";
 import { SKIPS_ID } from "../diagnostics/builtinFileDiagnostics";
 
 export interface SetupContext {
@@ -162,8 +162,8 @@ function setupRows(context: SetupContext): Action[] {
       if (source.available && count) {
         group(vscode.l10n.t("Skipped files"),
           command("list-tree", vscode.l10n.t("Review Skipped Files ({count})", { count }), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID),
-          ...(source.skipReasons?.budget ? [command("database", vscode.l10n.t("Review Index Budget"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":budget")] : []),
-          ...(source.skipReasons?.size ? [command("file", vscode.l10n.t("Review File Size Limit"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":size")] : []));
+          ...(activeCount(source, "budget") ? [command("database", vscode.l10n.t("Review Index Budget"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":budget")] : []),
+          ...(activeCount(source, "size") ? [command("file", vscode.l10n.t("Review File Size Limit"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":size")] : []));
       }
       if (source.cacheWarning) {
         group(vscode.l10n.t("Index cache unavailable"),

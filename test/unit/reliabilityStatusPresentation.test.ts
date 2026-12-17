@@ -37,6 +37,8 @@ describe("reliability status bar presentation", () => {
     const source = { ...ready, maximumBytes: 100, modelBytes: 40, skipped: 3, skipReasons: { binary: 1, budget: 1, parse: 1 } };
     assert.equal(present(source).text, "$(warning) C Insight: 1 issue");
     assert.equal(present({ ...source, cacheWarning: "failed" }).text, "$(warning) C Insight: 2 issues");
+    assert.equal(present({ ...source, ignoredReasons: { budget: 1 } }).severity, "warning");
+    assert.equal(present({ ...source, ignoredReasons: { budget: 1, parse: 1 } }).severity, "normal");
   });
   it("shows background source updates without marking the index unavailable", () => {
     const result = reliabilityStatusPresentation(english, { level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));

@@ -3,8 +3,9 @@ import * as vscode from "vscode";
 import iconv from "iconv-lite";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import type { BuiltinService } from "../../../src/builtin/builtinService";
+import type { ViewRegistry } from "../../../src/views/viewRegistry";
 
-export async function verifyEncoding(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri, status: vscode.StatusBarItem): Promise<void> {
+export async function verifyEncoding(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri, status: vscode.StatusBarItem, views: ViewRegistry): Promise<void> {
   const config = vscode.workspace.getConfiguration("files", root);
   const keys = ["encoding", "autoGuessEncoding", "candidateGuessEncodings"];
   const originals = keys.map(key => config.inspect(key)?.workspaceValue);
@@ -37,6 +38,42 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     const tooltip = (status.tooltip as vscode.MarkdownString).value;
     assert.match(tooltip, /Notes:.*Macro expansion/s);
     assert(tooltip.includes(`${builtin.status.skipped} files were skipped`));
+    const api = vscode.window as any, original = api.showQuickPick;
+    let pick = "Review Skipped Files";
+    api.showQuickPick = async (items: vscode.QuickPickItem[]) => {
+      const item = items.find(row => row.label.includes(pick));
+      assert(item, `Missing option: ${pick}`);
+      return item;
+    };
+    const act = async (group: string, name: string, option: string) => {
+      const node = views.status.getRoots().flatMap(root => root.children ?? [])
+        .find(node => node.id === "builtin-skips")?.children?.find(node => node.id === "builtin-skips:" + group);
+      assert(node, group);
+      const command = (await views.status.getChildren(node)).find(item => item.label === name)?.command;
+      assert(command, name);
+      pick = option;
+      await vscode.commands.executeCommand(command.command, ...command.arguments!);
+    };
+    try {
+      await vscode.commands.executeCommand("cInsight.setup");
+      const scans = builtin.status.fullScans, generation = builtin.status.generation;
+      await act("encoding", "encoding-guard.h", "Ignore This Warning");
+      assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
+      await act("encoding", "encoding-caller.c", "Ignore This Warning");
+      assert.equal(builtin.status.ignoredReasons?.encoding, 2);
+      assert.equal(status.backgroundColor?.id, undefined);
+      assert.equal(builtin.status.generation, generation);
+      assert.equal(builtin.status.fullScans, scans);
+      await act("ignored", "encoding-caller.c", "Restore This Warning");
+      assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
+      await act("ignored", "encoding-guard.h", "Restore This Warning");
+      // Drain creation notifications for both fixtures before measuring a single retry.
+      await builtin.whenIdle();
+      await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
+      await act("encoding", "encoding-guard.h", "Retry This File");
+      assert.equal(builtin.status.checked, 1);
+      assert.equal(builtin.status.fullScans, scans);
+    } finally { api.showQuickPick = original; }
     await set("encoding", "gbk");
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 1, "Encoding change must invalidate unchanged disk files");
     await set("encoding", "utf8"); await set("autoGuessEncoding", true); await set("candidateGuessEncodings", ["utf8", "gb2312"]);

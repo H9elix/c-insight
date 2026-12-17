@@ -173,7 +173,7 @@ export async function run(): Promise<void> {
   await views.preview.showLocation(shadowDefinitions[0], "definition", "TRACE");
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
-  await verifyEncoding(builtin, analysis, root, status);
+  await verifyEncoding(builtin, analysis, root, status, views);
   await verifyNonblocking(builtin, analysis, views, root, status);
   await verifyIndexMaintenance(builtin, analysis, views);
   assertLastBuild("rebuild");

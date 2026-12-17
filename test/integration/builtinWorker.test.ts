@@ -525,6 +525,12 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(limited.stats.budgetSkippedBytes, saved.files[1][1].modelBytes);
       const page = await connection.send("skipPage", { revision: limited.stats.skipRevision, reason: "budget", offset: 0 });
       assert.equal(page.result[0].modelBytes, limited.stats.budgetSkippedBytes);
+      const muted = await connection.send("setIgnored", { rules: [{ uri: source[1].uri, reason: "budget" }] });
+      assert.deepEqual(muted.stats.ignoredReasons, { budget: 1 });
+      assert.equal(muted.stats.generation, limited.stats.generation);
+      assert.equal(muted.stats.budgetSkippedBytes, limited.stats.budgetSkippedBytes);
+      const ignored = await connection.send("skipPage", { revision: muted.stats.skipRevision, reason: "ignored", offset: 0 });
+      assert.equal(ignored.result[0].uri, source[1].uri);
       assert.deepEqual(connection.progress.at(-1), { progressId: 5, files: {
         phase: "organizing", total: 2, completed: 2, parsed: 0, reused: 1, skipped: 1,
       } });
@@ -534,6 +540,10 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(connection.progress.at(-1)?.files.completed, 1);
       assert.equal(freed.stats.files, 1); assert.equal(freed.stats.skipped, 0); assert.equal(freed.stats.checked, 1);
       assert.equal(freed.stats.budgetSkippedBytes, 0);
+      assert.deepEqual(freed.stats.ignoredReasons, {});
+      const resized = await connection.send("sync", { ...sync, maximumFileSize: 1, files: [source[1]] });
+      assert.deepEqual(resized.stats.skipReasons, { size: 1 });
+      assert.deepEqual(resized.stats.ignoredReasons, {});
     } finally { await connection.stop(); }
   });
 });

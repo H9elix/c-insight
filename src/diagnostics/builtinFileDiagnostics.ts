@@ -3,6 +3,8 @@ import * as vscode from "vscode";
 import type { AnalysisBackend } from "../builtin/builtinService";
 import { actionableSkips, SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type BuiltinSkipReason, type SkipPage } from "../builtin/model";
 import { INTERNAL_COMMANDS } from "../ids";
+import { activeCount, ignoredCount, type SkipGroup } from "../builtin/model";
+import { indexScopeId } from "../builtin/indexConsent";
 import type { TreeNode } from "../views/treeNode";
 
 type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
@@ -11,8 +13,10 @@ const reasons: BuiltinSkipReason[] = ["budget", "size", "encoding", "read", "par
 export const SKIPS_ID = "builtin-skips";
 
 export function skipSummary(stats: BuiltinIndexStats): string {
-  return reasons.filter(reason => stats.skipReasons?.[reason])
-    .map(reason => reasonLabel(reason) + ": " + stats.skipReasons![reason]).join(" · ");
+  const parts = reasons.filter(reason => activeCount(stats, reason))
+    .map(reason => reasonLabel(reason) + ": " + activeCount(stats, reason));
+  if (ignoredCount(stats)) parts.push(vscode.l10n.t("Ignored warnings") + ": " + ignoredCount(stats));
+  return parts.join(" · ");
 }
 
 function reasonLabel(reason: BuiltinSkipReason): string {
@@ -58,21 +62,22 @@ function fileNode(file: BuiltinSkippedFile, page: SkipPage): TreeNode {
   const label = basename(uri.fsPath);
   return {
     id: SKIPS_ID + ":" + file.uri, label, icon: new vscode.ThemeIcon("file-code"),
-    description: [...sizes, vscode.workspace.asRelativePath(uri)].join(" · "),
+    description: [...page.reason === "ignored" ? [reasonLabel(file.reason)] : [], ...sizes, vscode.workspace.asRelativePath(uri)].join(" · "),
     tooltip: [uri.fsPath, reasonLabel(file.reason), ...sizes, file.warning, advice(file.reason)].filter(Boolean).join("\n"),
     command: { command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, title: label, arguments: [{ ...page, uri: file.uri }] },
   };
 }
 
-function category(service: Service, revision: number, reason: BuiltinSkipReason, count: number): TreeNode {
+function category(service: Service, revision: number, reason: SkipGroup, count: number): TreeNode {
   const id = SKIPS_ID + ":" + reason;
   const load = (offset: number) => async () => {
     const page = { revision, reason, offset };
     return (await service.skipPage(page)).map(file => fileNode(file, page));
   };
   return {
-    id, label: reasonLabel(reason), description: String(count), tooltip: advice(reason),
-    icon: new vscode.ThemeIcon(reason === "binary" ? "info" : "warning"),
+    id, label: reason === "ignored" ? vscode.l10n.t("Ignored warnings") : reasonLabel(reason),
+    description: String(count), tooltip: reason === "ignored" ? undefined : advice(reason),
+    icon: new vscode.ThemeIcon(reason === "binary" || reason === "ignored" ? "info" : "warning"),
     ...count <= SKIP_PAGE_SIZE ? { loadChildren: load(0) } : {
       children: Array.from({ length: Math.ceil(count / SKIP_PAGE_SIZE) }, (_, i) => {
         const offset = i * SKIP_PAGE_SIZE;
@@ -89,19 +94,34 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
   if (usage) nodes.push({ id: "builtin-budget", label: vscode.l10n.t("Index model budget"), description: usage,
     icon: new vscode.ThemeIcon("database"), tooltip: usage });
   const groups = service && stats.available ? reasons.flatMap(reason => {
-    const count = stats.skipReasons?.[reason] ?? 0;
+    const count = activeCount(stats, reason);
     return count ? [category(service, stats.skipRevision!, reason, count)] : [];
   }) : [];
+  if (service && stats.available && ignoredCount(stats)) groups.push(category(service, stats.skipRevision!, "ignored", ignoredCount(stats)));
   nodes.push({ id: SKIPS_ID, label: vscode.l10n.t("Skipped files"), description: String(stats.skipped),
     icon: new vscode.ThemeIcon(actionableSkips(stats) ? "warning" : stats.skipped ? "info" : "pass"), children: groups.length ? groups : undefined });
+  if (service?.ignored.length) {
+    const label = vscode.l10n.t("Manage Ignored Warnings…");
+    nodes.push({ label, description: String(service.ignored.length), icon: new vscode.ThemeIcon("bell-slash"),
+      command: { title: label, command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, arguments: ["ignored"] } });
+  }
   return nodes;
 }
 
 interface FileOption extends vscode.QuickPickItem { run(): unknown }
 
 export async function runBuiltinFileAction(service: Service, arg: unknown): Promise<void> {
+  const scope = indexScopeId();
+  if (arg === "ignored") {
+    const rows = service.ignored.map(rule => ({
+      label: vscode.workspace.asRelativePath(vscode.Uri.parse(rule.uri)), description: reasonLabel(rule.reason), rule,
+    }));
+    const choice = await vscode.window.showQuickPick(rows, { title: vscode.l10n.t("Select a file and reason to restore its warning") });
+    if (choice && scope === indexScopeId()) await service.setIgnored(choice.rule, false);
+    return;
+  }
   const action = arg as FileAction;
-  if (!action || !reasons.includes(action.reason) || !Number.isSafeInteger(action.offset) || action.offset < 0) return;
+  if (!action || (action.reason !== "ignored" && !reasons.includes(action.reason)) || !Number.isSafeInteger(action.offset) || action.offset < 0) return;
   const file = (await service.skipPage(action)).find(item => item.uri === action.uri);
   if (!file) return;
   const uri = vscode.Uri.parse(file.uri);
@@ -111,6 +131,12 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
   if (file.reason === "size") setting(vscode.l10n.t("Check File Size Limit"), "cInsight.builtin.maximumFileSize");
   if (file.reason === "budget") setting(vscode.l10n.t("Check Index Budget"), "cInsight.builtin.maximumIndexSize");
   options.push({ label: vscode.l10n.t("Retry This File"), run: () => service.retryFile(uri) });
+  if (file.reason !== "binary") {
+    const restore = action.reason === "ignored";
+    options.push({ label: restore ? vscode.l10n.t("Restore This Warning") : vscode.l10n.t("Ignore This Warning"),
+      detail: vscode.l10n.t("Only for this file and reason in this workspace. Indexing will still retry it."),
+      run: () => service.setIgnored(file, !restore) });
+  }
   if (file.reason !== "binary") options.push({ label: vscode.l10n.t("Open File"), run: () => vscode.window.showTextDocument(uri) });
   options.push({ label: vscode.l10n.t("Copy File Path"), run: () => vscode.env.clipboard.writeText(uri.fsPath) });
   setting(vscode.l10n.t("Check Index Exclusions"), "cInsight.builtin.exclude");
@@ -118,5 +144,5 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
   const choice = await vscode.window.showQuickPick(options, {
     title: reasonLabel(file.reason) + " · " + vscode.workspace.asRelativePath(uri), placeHolder: advice(file.reason),
   });
-  if (choice && service.status.available && service.status.skipRevision === action.revision) await choice.run();
+  if (choice && scope === indexScopeId() && service.status.available && service.status.skipRevision === action.revision) await choice.run();
 }
