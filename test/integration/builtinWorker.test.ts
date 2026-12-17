@@ -484,6 +484,30 @@ describe("bundled Built-in Index worker and persistent index", () => {
     } finally { connection.releaseSnapshot(); await connection.stop(); }
   });
 
+  it("pages committed skips separately from query stats even when only skipped files change", async () => {
+    const source = path.join(temporary, "large.c"), connection = client();
+    await writeFile(source, "int large;");
+    const files = Array.from({ length: 1001 }, (_, i) => ({ path: source, uri: pathToFileURL(path.join(temporary, String(1000 - i).padStart(4, "0") + ".c")).href }));
+    const sync = { key: "page", maximumBytes: 1024, maximumFileSize: 2 };
+    try {
+      await connection.send("initialize", { assets, ...sync });
+      const { stats } = await connection.send("sync", { ...sync, files });
+      assert.equal(stats.skipped, files.length);
+      assert.ok(!JSON.stringify(stats).includes(files[0].uri));
+      const page = { revision: stats.skipRevision, reason: "size", offset: 0 };
+      const first = await connection.send("skipPage", page);
+      assert.equal(first.stats, undefined);
+      assert.equal(first.result.length, 100);
+      assert.equal(first.result[0].uri, files[1000].uri);
+      assert.equal(first.result[0].size, 10);
+      assert.equal((await connection.send("skipPage", { ...page, offset: 1000 })).result.length, 1);
+      const next = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [files[0].uri] });
+      assert.equal(next.stats.generation, stats.generation);
+      assert.equal(next.stats.skipped, 1000);
+      assert.deepEqual((await connection.send("skipPage", page)).result, []);
+    } finally { await connection.stop(); }
+  });
+
   it("retries budget-omitted files after an indexed file is deleted", async () => {
     const source = ["budget-a", "budget-b"].map(name => ({ path: path.join(temporary, `${name}.c`), uri: pathToFileURL(path.join(temporary, `${name}.c`)).href }));
     for (let i = 0; i < source.length; i++) await writeFile(source[i].path, `int budget_${i};\n`);
@@ -496,6 +520,11 @@ describe("bundled Built-in Index worker and persistent index", () => {
       const maximumBytes = Math.max(...saved.files.map(([, entry]: [string, { modelBytes: number }]) => entry.modelBytes));
       const sync = { key: "limited", maximumBytes, maximumFileSize: 1024 };
       const limited = await connection.send("sync", { ...sync, files: source, progressId: 5 }); assert.equal(limited.stats.files, 1); assert.equal(limited.stats.skipped, 1);
+      assert.equal(limited.stats.maximumBytes, maximumBytes);
+      assert.equal(limited.stats.modelBytes, saved.files[0][1].modelBytes);
+      assert.equal(limited.stats.budgetSkippedBytes, saved.files[1][1].modelBytes);
+      const page = await connection.send("skipPage", { revision: limited.stats.skipRevision, reason: "budget", offset: 0 });
+      assert.equal(page.result[0].modelBytes, limited.stats.budgetSkippedBytes);
       assert.deepEqual(connection.progress.at(-1), { progressId: 5, files: {
         phase: "organizing", total: 2, completed: 2, parsed: 0, reused: 1, skipped: 1,
       } });
@@ -504,6 +533,7 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(connection.progress.at(-1)?.files.total, undefined);
       assert.equal(connection.progress.at(-1)?.files.completed, 1);
       assert.equal(freed.stats.files, 1); assert.equal(freed.stats.skipped, 0); assert.equal(freed.stats.checked, 1);
+      assert.equal(freed.stats.budgetSkippedBytes, 0);
     } finally { await connection.stop(); }
   });
 });

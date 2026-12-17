@@ -9,7 +9,7 @@ import { builderHeapLimitMiB } from "./resourceLimits";
 
 export interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy }
 export interface SourceMetadata { mtime: number; ctime: number; size: number; modelBytes: number; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
-export type PreparedSource = { kind: "reuse" } | { kind: "entry"; metadata: SourceMetadata; model?: PackedFile } | { kind: "skip"; reason: BuiltinSkipReason; warning?: string };
+export type PreparedSource = { kind: "reuse" } | { kind: "entry"; metadata: SourceMetadata; model?: PackedFile } | { kind: "skip"; reason: BuiltinSkipReason; size?: number; warning?: string };
 interface PreviousSource extends SourceMetadata { hash: string }
 
 /** One outstanding file at a time bounds transport; this worker never owns a query index. */
@@ -59,9 +59,12 @@ export function installSourceBuilder(): void {
 async function prepareFile(parser: BuiltinParser, params: { file: SourceFile; previous?: PreviousSource; maximumFileSize: number; notified: boolean }): Promise<PreparedSource> {
   const { file, previous } = params;
   let reason: BuiltinSkipReason = "read";
+  let size: number | undefined;
   try {
     const info = await stat(file.path);
-    if (!info.isFile() || info.size > params.maximumFileSize) return { kind: "skip", reason: info.isFile() ? "size" : "read" };
+    if (!info.isFile()) return { kind: "skip", reason: "read" };
+    size = info.size;
+    if (size > params.maximumFileSize) return { kind: "skip", reason: "size", size };
     const policy = encodingFingerprint(file.encodingPolicy);
     const sameMetadata = previous && previous.mtime === info.mtimeMs && previous.ctime === info.ctimeMs && previous.size === info.size;
     if (sameMetadata && previous.encodingPolicy === policy && !params.notified) return { kind: "reuse" };
@@ -74,7 +77,7 @@ async function prepareFile(parser: BuiltinParser, params: { file: SourceFile; pr
     return { kind: "entry", model, metadata: { mtime: info.mtimeMs, ctime: info.ctimeMs, size: info.size,
       modelBytes: model ? Buffer.byteLength(JSON.stringify(model)) : previous!.modelBytes, encodingPolicy: policy,
       encoding: decoded.encoding, origin: decoded.origin, fallback: decoded.fallback } };
-  } catch (error) { return { kind: "skip", reason: error instanceof SourceDecodingError ? error.reason : reason, warning: String(error) }; }
+  } catch (error) { return { kind: "skip", reason: error instanceof SourceDecodingError ? error.reason : reason, size, warning: String(error).slice(0, 512) }; }
 }
 
 export const isSourceBuilder = workerData?.cInsightSourceBuilder === true;

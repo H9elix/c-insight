@@ -4,7 +4,9 @@ import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex, documentOutline } from "./index";
 import { packFile, unpackFile, type PackedFile } from "./codec";
-import { BUILTIN_SCHEMA, emptyBuiltinStats, type IndexedFile, type BuiltinSkipReason } from "./model";
+import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type SkipPage } from "./model";
+import { fileURLToPath } from "node:url";
+import { basename } from "node:path";
 import { SourceBuilder, installSourceBuilder, isSourceBuilder, type SourceFile, type SourceMetadata } from "./sourceBuilder";
 import { SnapshotCache } from "./snapshotCache";
 import { SnapshotScheduler } from "./snapshotScheduler";
@@ -18,7 +20,9 @@ interface WorkerMessage { id: number; method: string; params: any }
 interface SnapshotJob { cache: SnapshotCache; key: string; revision: number; changed: boolean }
 const parser = new BuiltinParser();
 let index = new BuiltinIndex(), disk = new Map<string, DiskEntry>(), candidates = new Map<string, SourceFile>();
-let skipped = new Map<string, BuiltinSkipReason>();
+let skipped = new Map<string, BuiltinSkippedFile>();
+let skipRevision = 0;
+const sortedSkips = new Map<string, BuiltinSkippedFile[]>();
 let encodings: Record<string, number> = {}, encodingFallbacks = 0, guessedFiles = 0;
 let diskBytes = 0, revision = 0, persistedRevision = -1, foreground = 0, epoch = 0, generation = 0;
 let stats = emptyBuiltinStats(), available = false;
@@ -37,7 +41,10 @@ else parentPort?.on("message", (message: WorkerMessage) => {
   const run = async () => {
     const busy = message.method === "query";
     if (busy) foreground++;
-    try { parentPort?.postMessage({ id: message.id, result: await handle(message.method, message.params), stats, generation }); }
+    try {
+      const result = await handle(message.method, message.params);
+      parentPort?.postMessage({ id: message.id, result, stats: message.method === "skipPage" ? undefined : stats, generation });
+    }
     catch (error) {
       if ((message.method === "sync" || message.method === "initialize") && !String(error).includes("superseded")) {
         stats.state = available ? "ready" : "failed"; stats.updating = false; stats.updateError = String(error);
@@ -47,7 +54,7 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     } finally { if (busy) foreground--; }
   };
   // A build awaits a different CPU thread. Queries and invalidation never queue behind it.
-  if (["query", "stats", "invalidate"].includes(message.method)) void run();
+  if (["query", "stats", "invalidate", "skipPage"].includes(message.method)) void run();
   else pending = pending.then(run);
 });
 
@@ -74,6 +81,7 @@ async function handle(method: string, params: any): Promise<unknown> {
     stats.updating = false; refreshStats(); return true;
   }
   if (method === "sync") return synchronize(params);
+  if (method === "skipPage") return skipPage(params);
   if (method === "flush") { await writer.flush(); publishPersistence(); return stats; }
   if (method === "query") {
     if (!available) throw new Error("Source index is not ready for this workspace");
@@ -113,7 +121,7 @@ async function synchronize(params: any): Promise<unknown> {
   checkMemory();
   publishPersistence();
   const changes = new Map<string, DiskEntry | undefined>();
-  const nextSkipped = full ? new Map<string, BuiltinSkipReason>() : new Map(skipped);
+  const nextSkipped = full ? new Map<string, BuiltinSkippedFile>() : new Map(skipped);
   const nextCandidates = full ? new Map<string, SourceFile>((params.files as SourceFile[]).map(file => [file.uri, file])) : candidates;
   let bytes = full ? 0 : diskBytes;
   const fullEntries = new Map<string, DiskEntry>();
@@ -136,7 +144,8 @@ async function synchronize(params: any): Promise<unknown> {
     const result = await builder!.prepare(file, metadata, params.maximumFileSize, notified);
     current();
     if (result.kind === "skip") {
-      nextSkipped.set(file.uri, result.reason); change(file.uri, undefined);
+      nextSkipped.set(file.uri, { uri: file.uri, reason: result.reason, size: result.size, warning: result.warning });
+      change(file.uri, undefined);
       if (result.warning && nextSkipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${result.warning}` });
       return "skipped";
     }
@@ -144,7 +153,8 @@ async function synchronize(params: any): Promise<unknown> {
     const entry = result.kind === "reuse" ? previous! : { ...result.metadata, model: result.model ? unpackFile(result.model) : previous!.model };
     const allocated = full ? fullEntries.get(file.uri) : changes.has(file.uri) ? changes.get(file.uri) : previous;
     if (bytes - (allocated?.modelBytes ?? 0) + entry.modelBytes > maximumBytes) {
-      nextSkipped.set(file.uri, "budget"); change(file.uri, undefined); return "skipped";
+      nextSkipped.set(file.uri, { uri: file.uri, reason: "budget", size: entry.size, modelBytes: entry.modelBytes });
+      change(file.uri, undefined); return "skipped";
     }
     nextSkipped.delete(file.uri); change(file.uri, entry);
     return entry.model === previous?.model ? "reused" : "parsed";
@@ -160,7 +170,7 @@ async function synchronize(params: any): Promise<unknown> {
   for (const file of files) record(await prepare(file, !full));
   if (!full && bytes < diskBytes) {
     const checked = new Set(files.map(file => file.uri)), deleted = new Set<string>(params.deleted ?? []);
-    for (const [uri, reason] of nextSkipped) if (reason === "budget" && !checked.has(uri) && !deleted.has(uri) && candidates.has(uri)) {
+    for (const [uri, file] of nextSkipped) if (file.reason === "budget" && !checked.has(uri) && !deleted.has(uri) && candidates.has(uri)) {
       progress.phase("retrying");
       record(await prepare(candidates.get(uri)!, false));
     }
@@ -200,15 +210,41 @@ async function synchronize(params: any): Promise<unknown> {
   if (full) candidates = nextCandidates;
   else { for (const uri of params.deleted ?? []) candidates.delete(uri); for (const file of files) candidates.set(file.uri, file); }
   key = params.key; available = true;
-  stats.updating = false; stats.reused = Math.max(0, disk.size - stats.parsed); stats.skipped = skipped.size; stats.skipReasons = {};
-  for (const reason of skipped.values()) stats.skipReasons[reason] = (stats.skipReasons[reason] ?? 0) + 1;
-  stats.detail = skipped.size ? "Some source files were skipped; check skip reasons, source encoding and size budgets." : undefined;
+  stats.updating = false; stats.reused = Math.max(0, disk.size - stats.parsed);
+  stats.maximumFileSize = params.maximumFileSize;
+  summarizeDisk();
   if (changed) { revision++; generation++; }
   refreshStats();
   if (cache.location.cacheFile && (changed || !cache.status.cacheSaved)) writer.schedule({ cache, key, revision, changed: revision !== persistedRevision });
   publishPersistence();
   if (changed) parentPort?.postMessage({ committed: generation, stats });
   return stats;
+}
+
+// A skip-only change need not invalidate symbol queries or rewrite a snapshot.
+function summarizeDisk(): void {
+  sortedSkips.clear();
+  stats.skipRevision = ++skipRevision;
+  stats.modelBytes = diskBytes; stats.maximumBytes = maximumBytes;
+  stats.skipped = skipped.size; stats.skipReasons = {}; stats.budgetSkippedBytes = 0;
+  for (const { reason, modelBytes } of skipped.values()) {
+    stats.skipReasons[reason] = (stats.skipReasons[reason] ?? 0) + 1;
+    if (reason === "budget") stats.budgetSkippedBytes += modelBytes ?? 0;
+  }
+  stats.detail = skipped.size ? "Some source files were skipped; check skip reasons, source encoding and size budgets." : undefined;
+}
+
+function skipPage({ revision, reason, offset }: SkipPage): BuiltinSkippedFile[] {
+  if (revision !== skipRevision) return [];
+  let files = sortedSkips.get(reason);
+  if (!files) {
+    files = [...skipped.values()].filter(file => file.reason === reason)
+      .map(file => ({ file, name: basename(fileURLToPath(file.uri)) }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.file.uri.localeCompare(b.file.uri))
+      .map(item => item.file);
+    sortedSkips.set(reason, files);
+  }
+  return files.slice(offset, offset + SKIP_PAGE_SIZE);
 }
 
 function countEncoding(entry: DiskEntry, delta: number): void {
@@ -261,7 +297,8 @@ async function configureCache(params: BuiltinCacheLocation & { key?: string }): 
   if (identity === cacheIdentity) return;
   writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params);
   available = false; disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayDirty.clear(); overlayBytes = 0; diskBytes = 0;
-  resetEncodingStats(); key = ""; stats.cacheLoaded = false; index.replace([]); revision++; persistedRevision = -1;
+  resetEncodingStats(); key = ""; stats = emptyBuiltinStats(); index.replace([]); revision++; persistedRevision = -1;
+  summarizeDisk();
   const saved = await cache.load(maximumBytes, params.key);
   if (saved) {
     try {
@@ -275,6 +312,7 @@ async function configureCache(params: BuiltinCacheLocation & { key?: string }): 
       if (cache.status.cacheSaved) persistedRevision = revision;
     } catch { disk.clear(); diskBytes = 0; resetEncodingStats(); }
   }
+  summarizeDisk();
   Object.assign(stats, cache.status);
 }
 function turn(): Promise<void> { return new Promise(resolve => setImmediate(resolve)); }

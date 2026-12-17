@@ -32,9 +32,16 @@ export interface BuiltinIndexStats {
   updateMode?: "full" | "incremental" | "rebuild"; checked?: number; fullScans?: number;
   encodings?: Record<string, number>; encodingFallbacks?: number; guessedFiles?: number;
   skipReasons?: Partial<Record<BuiltinSkipReason, number>>;
+  skipRevision?: number;
+  modelBytes?: number; maximumBytes?: number; maximumFileSize?: number; budgetSkippedBytes?: number;
   available?: boolean; generation?: number; updating?: boolean; updateError?: string; pendingChanges?: boolean;
 }
 export type BuiltinSkipReason = "encoding" | "binary" | "size" | "read" | "budget" | "parse";
+export interface BuiltinSkippedFile {
+  uri: string; reason: BuiltinSkipReason; size?: number; modelBytes?: number; warning?: string;
+}
+export const SKIP_PAGE_SIZE = 100;
+export interface SkipPage { revision: number; reason: BuiltinSkipReason; offset: number }
 export const emptyBuiltinStats = (): BuiltinIndexStats => ({
   state: "idle", files: 0, symbols: 0, occurrences: 0, parsed: 0, reused: 0,
   skipped: 0, parseErrorFiles: 0, cacheLoaded: false, cacheSaved: false,
