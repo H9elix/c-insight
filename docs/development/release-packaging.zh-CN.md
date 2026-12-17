@@ -137,3 +137,11 @@ gh workflow run marketplace-publish.yml --ref main --repo H9elix/c-insight
 [GitHub 发布正文](https://github.com/H9elix/c-insight/releases/tag/v0.25.3)与[双语说明](../releases/v0.25.3.md)一致。7 个平台包、Universal 和统一 `SHA256SUMS` 的公开摘要、文件大小及包内校验均通过，逐项核对版本、发布者、平台、原生程序与权限、WASM 及本地正式构建载荷。Linux x64 包中提取的搜索程序可运行。商城 8 个明确版本端点的下载内容解码 HTTP 压缩后均与 GitHub 附件逐字节一致。
 
 VS Code 1.95.0 和 1.130.0 的隔离宿主验证了[同名候选切换](../validation/code-preview-header.zh-CN.md#候选切换示例)与[内置索引进度](../validation/builtin-index.zh-CN.md#12-索引进度与耗时)。1.130.0 另通过 clangd 组合视图和 Microsoft C/C++ 宿主回归。其他平台的安装和运行、真实远程工程的悬停显示与计时仍需对应环境检查。
+
+## 12. 0.25.4 入门引导与状态栏操作发布记录
+
+`2026-12-17`，发布提交 `e6f63dd` 首轮通过[主干 CI](https://github.com/H9elix/c-insight/actions/runs/49951448587)后，推送指向该提交的注释标签 `v0.25.4`。[Release](https://github.com/H9elix/c-insight/actions/runs/49952492980) 和 [Marketplace 自动发布](https://github.com/H9elix/c-insight/actions/runs/49952679510)均成功。
+
+[GitHub 发布正文](https://github.com/H9elix/c-insight/releases/tag/v0.25.4)与[双语说明](../releases/v0.25.4.md)一致。7 个平台包、Universal 和 `SHA256SUMS` 的下载大小与公开摘要均吻合。8 个包通过版本、发布者、平台、原生程序与权限、WASM 和本地构建内容比对；Linux x64 包中的搜索程序可运行。商城的 8 个安装包与 GitHub 对应附件逐字节一致。
+
+VS Code 1.95.0 和 1.130.0 的隔离宿主均通过入门引导和状态栏操作测试。真实 WSL／SSH 工程中的路径选择、配置作用域和中文通知可按[引导验收清单](../validation/onboarding-smoke.zh-CN.md)复测，中文提示回归见 [CI-REG-044](../validation/historical-issues.zh-CN.md#ci-reg-044)。
