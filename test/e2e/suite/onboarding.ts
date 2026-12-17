@@ -20,7 +20,7 @@ export async function run(): Promise<void> {
   const api = vscode.window as unknown as Record<string, (...args: any[]) => any>;
   const { showQuickPick, showInformationMessage } = api;
   const lists: string[][] = [];
-  let prompts = 0, reloads = 0;
+  let prompts = 0, reloads = 0, upgrades = 0;
   api.showQuickPick = async (items: Promise<vscode.QuickPickItem[]>) => {
     const rows = await items;
     lists.push(rows.map(r => r.label));
@@ -34,6 +34,7 @@ export async function run(): Promise<void> {
     return lists.length === 2 ? rows[1] : rows[0];
   };
   api.showInformationMessage = async (message: string, ...actions: string[]) => {
+    if (message.includes("Built-in Index has been upgraded")) upgrades++;
     if (message.includes("Build the Built-in Index")) { prompts++; return actions[phase === "defer" ? 2 : 1]; }
     if (message.includes("analysis engine changed")) reloads++;
     return undefined;
@@ -72,11 +73,23 @@ export async function run(): Promise<void> {
       assert.equal(reloads, 1);
     } else {
       assert(builtin && !analysis.awaitingEngine);
+      // Simulate the persisted workspace approval in the isolated test host.
+      if (phase === "reindex") builtin.consent.allow();
       const editor = await open();
       assert((await analysis.documentSymbols(editor.document.uri)).length);
-      if (phase === "upgrade") {
+      if (phase === "reindex" || phase === "upgrade") {
         assert(!analysis.needsSetup);
-        assert(builtin.status.cacheLoaded);
+        const uri = vscode.Uri.joinPath(folder, "entry.c");
+        const field = new vscode.Position(1, "void fill(Entry *p, int id) { p[0].".length);
+        const definitions = await analysis.definition(uri, field);
+        assert.deepEqual(definitions.map(d => d.uri.toString()), [vscode.Uri.joinPath(folder, "entry.h").toString()]);
+        assert.equal((await analysis.references(uri, field, false)).length, 1);
+        await builtin.whenIdle();
+        await builtin.flush();
+        assert.equal(builtin.status.cacheLoaded, phase === "upgrade");
+        assert.equal(builtin.status.parsed, phase === "upgrade" ? 0 : 3);
+        await builtin.refresh();
+        await builtin.flush();
         assert.equal(prompts, 0);
       } else {
         assert.equal(item.text, "C Insight: No index built");
@@ -84,7 +97,8 @@ export async function run(): Promise<void> {
         await analysis.runSetupAction("cInsight.selectEngine.invalid");
         await vscode.commands.executeCommand("cInsight.refresh");
         await pause(250);
-        assert(!existsSync(vscode.Uri.joinPath(folder, ".c-insight").fsPath));
+        assert.equal(existsSync(vscode.Uri.joinPath(folder, ".c-insight").fsPath), phase === "old-unapproved");
+        assert.equal(builtin.status.needsConsent, true);
         assert.equal(builtin.status.fullScans, 0);
         assert.equal(prompts, 1);
         if (phase === "defer") {
@@ -108,6 +122,7 @@ export async function run(): Promise<void> {
         }
       }
     }
+    assert.equal(upgrades, phase === "reindex" ? 1 : 0);
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     console.log("ONBOARDING:", phase, "passed");
   } finally {

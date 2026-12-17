@@ -44,6 +44,22 @@ describe("project-local snapshot persistence without legacy compatibility", () =
     assert(!(await readdir(join(location.projectRoot!, ".c-insight/index"))).some(file => file.endsWith(".tmp")));
     await cache.save(true, stream()); assert.equal(cache.status.cacheSaved, true); assert.equal(cache.status.cacheWarning, undefined);
   });
+  it("never serves pre-subscript models and reports an upgrade only after replacing them (CI-REG-063)", async () => {
+    const location = await fixture("subscript-upgrade");
+    await mkdir(join(location.projectRoot!, ".c-insight/index"), { recursive: true });
+    const old = gzipSync(JSON.stringify({ schema: "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4", key: "fixture", files: [] }));
+    await writeFile(location.cacheFile!, old);
+    const cache = new SnapshotCache(location);
+    assert.equal(await cache.load(maximum, "fixture"), undefined);
+    assert.equal(await cache.save(true, async function* () { throw new Error("disk full"); }), undefined);
+    assert.deepEqual(await readFile(location.cacheFile!), old);
+    assert.equal(await cache.save(true, stream()), "upgraded");
+    assert.equal(await cache.save(true, stream()), undefined);
+    const warm = new SnapshotCache(location);
+    assert.equal((await warm.load(maximum, "fixture"))?.schema, BUILTIN_SCHEMA);
+    assert.equal(await warm.save(false, stream()), undefined);
+  });
+
   it("rejects the old schema even if an old snapshot is copied under the new filename", async () => {
     const location = await fixture("old-schema"), oldBytes = gzipSync(JSON.stringify({ schema: "c-insight-tree-sitter-v4-encoding-c0.24.1-cpp0.23.4", key: "fixture", files: [] }));
     await mkdir(join(location.projectRoot!, ".c-insight/index"), { recursive: true }); await writeFile(location.cacheFile!, oldBytes);

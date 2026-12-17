@@ -43,7 +43,7 @@
 | --- | --- | --- |
 | 激活、栏目首屏与会话恢复性能 | 037、041、059、062 | 分开记录窗口可交互、栏目界面出现与首批结果；现有 `workspaceSession`／`navigationDemand` 只覆盖状态与需求，不能代替首屏计时。对照总恢复开关、独立／组合、浅／深调用树及冷暖索引；优化后补受控延迟引擎／恢复的真实宿主门控、取消与用户新操作优先断言 |
 | 内置索引编码和缓存策略 | 058–060 | `builtinEncoding`、`builtinWorker` 检查混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
-| 新用户引导和工程索引确认 | 006、041、059 | `gettingStarted`、`analysisEngineConfiguration`、`indexConsent` 及[引导宿主测试](../../test/e2e/suite/onboarding.ts)检查取消、保存范围、静默、首次建立与兼容快照；多根变化及普通刷新由内置索引宿主测试覆盖 |
+| 新用户引导和工程索引确认 | 006、041、059、063 | `gettingStarted`、`analysisEngineConfiguration`、`indexConsent` 及[引导宿主测试](../../test/e2e/suite/onboarding.ts)检查取消、保存范围、静默、首次建立与兼容快照；多根变化及普通刷新由内置索引宿主测试覆盖 |
 | 状态栏问题处理与引擎恢复 | 001、006、044、059、061 | `reliabilityStatusPresentation` 覆盖进度与故障并存；[中文提示测试](../../test/unit/analysisLocalization.test.ts)使用实际语言包核对悬停、问题数、缓存原因、微软配置及数据库通知操作。`npm run test:e2e:onboarding` 中的[状态栏宿主测试](../../test/e2e/suite/statusActions.ts)覆盖启动失败、修正路径、编译数据库异常、缺失微软扩展、通用入口和取消菜单。按[引导验收第 5 节](onboarding-smoke.zh-CN.md)检查真实文件选择器、中文界面及远程工作区 |
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |

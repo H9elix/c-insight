@@ -832,6 +832,7 @@
   "Don't Ask Again for This Project": "Don't Ask Again for This Project",
   "C Insight: Build the Built-in Index for this project? Definitions, references and calls require an index. Large projects may take time and disk space.": "C Insight: Build the Built-in Index for this project? Definitions, references and calls require an index. Large projects may take time and disk space.",
   "The workspace or index configuration changed. Run the index command again.": "The workspace or index configuration changed. Run the index command again.",
+  "C Insight: The Built-in Index has been upgraded and rebuilt for this project. Field lookups now follow array subscripts.": "C Insight: The Built-in Index has been upgraded and rebuilt for this project. Field lookups now follow array subscripts.",
   "Rename C Insight Bookmark": "Rename C Insight Bookmark",
   "Bookmark name cannot be empty": "Bookmark name cannot be empty",
   "$(add) New Group…": "$(add) New Group…",

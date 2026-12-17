@@ -28,6 +28,9 @@ function typeName(node: Node | null): string | undefined {
   return node.text.replace(/\b(?:const|volatile|struct|class|union|enum|typename)\b/g, "").replace(/[&*]/g, "").trim() || undefined;
 }
 function memberChain(node: Node | null): string[] | undefined {
+  // Both grammars label the indexed expression "argument". The index itself
+  // is visited separately and must not participate in the field's owner chain.
+  while (node?.type === "subscript_expression") node = node.childForFieldName("argument");
   if (!node) return undefined;
   if (node.type === "identifier" || node.type === "this") return [node.text];
   if (node.type === "parenthesized_expression" || node.type === "pointer_expression") return memberChain(node.namedChildren.at(-1) ?? null);

@@ -41,4 +41,4 @@ export const emptyBuiltinStats = (): BuiltinIndexStats => ({
 });
 export const BUILTIN_EXTENSIONS = /\.(?:c|h|cc|cpp|cxx|hpp|hh|hxx|inl|inc)$/i;
 export const BUILTIN_GLOB = "**/*.{c,h,cc,cpp,cxx,hpp,hh,hxx,inl,inc,C,H,CPP,HPP}";
-export const BUILTIN_SCHEMA = "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4";
+export const BUILTIN_SCHEMA = "c-insight-builtin-v5-subscript-c0.24.1-cpp0.23.4";

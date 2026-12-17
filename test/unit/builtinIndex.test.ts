@@ -94,6 +94,58 @@ describe("Built-in Index standalone source index", () => {
     assert.equal(query("textDocument/definition", "members.c", "id", 4)[0].range.start.line, 0);
   });
 
+  for (const language of ["c", "cpp"]) {
+    it(`binds subscripted fields separately from parameters and other owners in ${language} (CI-REG-063)`, () => {
+      const header = `typedef int (*Callback)(void *);
+typedef struct { int id; Callback callback; } Entry;
+typedef struct { Entry entries[4]; } Controller;
+typedef struct { int id; Callback callback; } Other;`;
+      const source = `#include "types.h"
+static Controller ctrl;
+void fill(int i, int id, Callback fn) {
+  Entry *p = ctrl.entries;
+  if (p[i].id < 0) {
+    p[i].callback = fn;
+    p[i].id = id;
+  }
+}
+int lookup(int i) { return ctrl.entries[i].id + (ctrl.entries[i].callback != 0); }
+int other(Other *p, int i) { return p[i].id; }`;
+      const file = "use." + language;
+      const { index, models, query } = fixture({ "types.h": header, [file]: source });
+      const locations = (method: string, target: string, name: string, occurrence: number) =>
+        query("textDocument/" + method, target, name, occurrence).map((loc: { uri: string; range: { start: SourcePosition } }) => [loc.uri, loc.range.start]);
+      const uses = (name: string, ...ordinals: number[]) => ordinals.map(n => [models[file].uri, position(source, name, n)]);
+      for (const [name, ordinals] of [["id", [1, 2, 4]], ["callback", [0, 1]]] as const) {
+        for (const n of ordinals) {
+          assert.deepEqual(locations("definition", file, name, n), [[models["types.h"].uri, position(header, name)]]);
+          assert.deepEqual(locations("references", file, name, n), uses(name, ...ordinals));
+        }
+        assert.deepEqual(locations("references", "types.h", name, 0), uses(name, ...ordinals));
+      }
+      assert.deepEqual(locations("references", file, "id", 0), uses("id", 3));
+      assert.deepEqual(locations("definition", file, "id", 3), uses("id", 0));
+      assert.deepEqual(locations("references", "types.h", "id", 1), uses("id", 5));
+      assert.deepEqual(locations("references", file, "i", 0), uses("i", 1, 2, 3));
+      index.replace(Object.values(models).map(model => unpackFile(packFile(model))));
+      assert.deepEqual(locations("references", file, "id", 4), uses("id", 1, 2, 4));
+    });
+  }
+
+  it("follows the base of nested subscripts, not the index expression", () => {
+    const text = `struct Entry { int id; };
+struct Group { struct Entry items[2][2]; };
+struct Index { int id; };
+int lookup(struct Group *groups, struct Index idx) {
+  return (groups[idx.id].items[0][1]).id + groups->items[1][0].id;
+}`;
+    const { query } = fixture({ "nested.c": text });
+    for (const n of [3, 4]) {
+      assert.deepEqual(query("textDocument/definition", "nested.c", "id", n)[0]?.range.start, position(text, "id", 0));
+    }
+    assert.deepEqual(query("textDocument/definition", "nested.c", "id", 2)[0]?.range.start, position(text, "id", 1));
+  });
+
   it("keeps source macro identity and includes conditional spelling references without expanding calls", () => {
     const text = "void target(void) {}\n#define FLAG 1\n#define ALIAS target\n#define WRAP(x) target()\n#if FLAG\nvoid first(void) { ALIAS(); WRAP(1); }\n#else\nvoid second(void) { ALIAS(); }\n#endif\n";
     const { query, models } = fixture({ "macros.c": text });

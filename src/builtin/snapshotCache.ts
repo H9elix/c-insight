@@ -16,6 +16,7 @@ type CacheStatus = Pick<BuiltinIndexStats, "cacheMode" | "cacheFile" | "cacheWar
 /** Owns only the selected project snapshot and its unique temporary file. */
 export class SnapshotCache {
   private saved = false;
+  private upgradePending = false;
   private warning?: string;
   constructor(readonly location: BuiltinCacheLocation) {
     this.warning = location.memoryReason;
@@ -35,6 +36,7 @@ export class SnapshotCache {
   }
 
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
+    this.upgradePending = false;
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }
     catch { this.warning = CACHE_WARNINGS.inaccessible; return undefined; }
@@ -43,7 +45,7 @@ export class SnapshotCache {
     return undefined;
   }
 
-  async save(changed: boolean, snapshot: () => AsyncIterable<string>, current: () => boolean = () => true): Promise<void> {
+  async save(changed: boolean, snapshot: () => AsyncIterable<string>, current: () => boolean = () => true): Promise<"upgraded" | void> {
     const file = this.location.cacheFile;
     if (!file) return;
     let temporary: string | undefined;
@@ -62,6 +64,10 @@ export class SnapshotCache {
         await rename(temporary, file); temporary = undefined;
       }
       this.saved = true; this.warning = undefined;
+      if (this.upgradePending) {
+        this.upgradePending = false;
+        return "upgraded";
+      }
     } catch {
       this.saved = false; this.warning = CACHE_WARNINGS.saveFailed;
     } finally {
@@ -74,7 +80,10 @@ export class SnapshotCache {
       const info = await lstat(file);
       if (!info.isFile() || info.size > maximumBytes + 1024 * 1024) return undefined;
       const saved = JSON.parse((await decompress(await readFile(file), { maxOutputLength: maximumBytes + 1024 * 1024 })).toString("utf8"));
-      if (saved.schema === BUILTIN_SCHEMA && typeof saved.key === "string" && Array.isArray(saved.files) && (key === undefined || saved.key === key)) return saved;
+      if (typeof saved.key !== "string" || !Array.isArray(saved.files) || (key !== undefined && saved.key !== key)) return undefined;
+      if (saved.schema === BUILTIN_SCHEMA) return saved;
+      // v4 omitted subscript bases. Never load its models, even for unchanged files.
+      this.upgradePending = saved.schema === "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4";
     } catch { /* Missing, incompatible and damaged snapshots are rebuilt from source. */ }
     return undefined;
   }

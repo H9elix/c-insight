@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
@@ -11,9 +12,18 @@ async function main(): Promise<void> {
   try {
     await mkdir(folder);
     await writeFile(path.join(folder, "main.c"), "int main(void) { return 0; }\n");
-    for (const phase of ["select", "defer", "build", "upgrade", "clangd", "microsoft"]) {
+    await writeFile(path.join(folder, "entry.h"), "typedef struct { int id; } Entry;\n");
+    await writeFile(path.join(folder, "entry.c"), '#include "entry.h"\nvoid fill(Entry *p, int id) { p[0].id = id; }\n');
+    for (const phase of ["select", "defer", "build", "old-unapproved", "reindex", "upgrade", "clangd", "microsoft"]) {
       const recovery = phase === "clangd" || phase === "microsoft";
-      const profile = recovery || phase === "upgrade" ? phase : "new";
+      const profile = recovery || phase === "upgrade" || phase === "old-unapproved" ? phase : "new";
+      if (phase === "old-unapproved") {
+        const directory = path.join(folder, ".c-insight/index");
+        const file = path.join(directory, (await readdir(directory)).find(name => name.endsWith(".json.gz"))!);
+        const snapshot = JSON.parse(gunzipSync(await readFile(file)).toString("utf8"));
+        snapshot.schema = "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4";
+        await writeFile(file, gzipSync(JSON.stringify(snapshot)));
+      }
       if (recovery) {
         await writeFile(path.join(folder, ".vscode/settings.json"), JSON.stringify({
           "cInsight.engine": phase, "cInsight.clangd.path": path.join(folder, "missing-clangd"),

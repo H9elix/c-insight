@@ -244,8 +244,14 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       resourceLimits: { maxOldGenerationSizeMb: queryHeapLimitMiB(maximumMiB) },
     });
     this.worker = worker;
-    worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress }) => {
+    worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress; upgradedCache?: string }) => {
       if (this.disposed || this.worker !== worker) return;
+      if (message.upgradedCache) {
+        if (!this.consent.required && message.upgradedCache === this.indexScope().location.cacheFile) {
+          void vscode.window.showInformationMessage(vscode.l10n.t("C Insight: The Built-in Index has been upgraded and rebuilt for this project. Field lookups now follow array subscripts."));
+        }
+        return;
+      }
       if (message.progressId !== undefined && message.files) {
         this.progress.report(message.progressId, message.files);
         return;

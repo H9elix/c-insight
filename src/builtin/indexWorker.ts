@@ -236,7 +236,7 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
   if (!current()) return;
   // Capture committed immutable entries only; builder drafts never enter this map.
   const entries = [...disk.entries()];
-  await job.cache.save(job.changed, async function* () {
+  const outcome = await job.cache.save(job.changed, async function* () {
     yield `{"schema":${JSON.stringify(BUILTIN_SCHEMA)},"key":${JSON.stringify(job.key)},"files":[`;
     let first = true, started = performance.now();
     for (const [uri, entry] of entries) {
@@ -251,7 +251,10 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
     }
     yield "]}";
   }, current);
-  if (current() && job.cache === cache && cache.status.cacheSaved) persistedRevision = job.revision;
+  if (current() && job.cache === cache && cache.status.cacheSaved) {
+    persistedRevision = job.revision;
+    if (outcome === "upgraded") parentPort?.postMessage({ upgradedCache: cache.location.cacheFile });
+  }
 }
 async function configureCache(params: BuiltinCacheLocation & { key?: string }): Promise<void> {
   const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason]);
