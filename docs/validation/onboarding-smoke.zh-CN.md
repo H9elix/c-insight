@@ -220,10 +220,10 @@ fi
 
 前面直接加载解包后的扩展。如果还要验证 VS Code 的安装过程，请在独立的 WSL 测试环境操作，避免替换日常使用的同版本扩展。
 
-1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 预览包的完整路径，第二行打开一个未加载开发版的新窗口。
+1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 正式包的完整路径，第二行打开一个未加载开发版的新窗口。
 
 ```bash
-realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.3-zh-status-preview/c-insight-0.25.3-linux-x64-zh-status-preview.vsix"
+realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.4/c-insight-0.25.4-linux-x64.vsix"
 "$HOME/projects/c-insight-onboarding-test/retest.sh" --bare
 ```
 

@@ -17,7 +17,7 @@ This file is generated from the production dependency tree by `npm run third-par
 | `node-addon-api@8.9.2` | MIT |
 | `node-gyp-build@4.8.4` | MIT |
 | `safer-buffer@2.1.2` | MIT |
-| `semver@7.8.5` | ISC |
+| `semver@7.8.6` | ISC |
 | `tree-sitter-c@0.24.1` | MIT |
 | `tree-sitter-c@0.23.6` | MIT |
 | `tree-sitter-cpp@0.23.4` | MIT |
@@ -795,7 +795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### semver@7.8.5
+### semver@7.8.6
 
 ```text
 The ISC License

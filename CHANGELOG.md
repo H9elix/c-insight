@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.4
+
+- Choose an analysis engine on first use, save it for this workspace or as a user default, and revisit the six-step Getting Started walkthrough at any time.
+- Ask before building the Built-in Index for a new project. Keep browsing files, document symbols and text search while deferring indexing, and start later from the status bar.
+- Click a warning or error for targeted actions, including path selection, retrying startup and switching engines. Progress alone keeps a yellow Indexing indicator and opens Project Diagnostics.
+- Localize status tooltips, diagnostics, startup errors, path validation and compilation database notifications for Simplified Chinese.
+
 ## 0.25.3
 
 - Cycle through definitions in Code Preview or open the searchable list to compare definitions, declarations and other workspace symbols with the same name. Switching candidates keeps the editor cursor, Callers, Callees and References in place.
