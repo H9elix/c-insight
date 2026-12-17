@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Review skipped Built-in Index files by reason in Project Diagnostics. The status bar warns about unaddressed non-binary omissions and links to file actions and model budget recommendations.
+- Retry a file, silence or restore a warning for one file and reason, approve a larger file individually, or raise the workspace limits and update the index.
+
 ## 0.25.5
 
 - Fixed Built-in Index field lookups after array subscripts. When the element type is known, `p[i].id` and `ctrl->items[i].id` resolve to the same field, and `p[i].id = id` keeps the field’s references separate from the parameter’s.

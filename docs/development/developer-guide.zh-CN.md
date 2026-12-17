@@ -346,7 +346,9 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | `projectDiagnostics.ts` | 工程诊断（Project Diagnostics）树、VS Code diagnostics 收集、引擎状态、提供程序（Provider）证据及报告导出。 |
 | `runtimeDiagnostics.ts` | 进程内计数器和 gauges，包括调度、缓存、查询和图渲染指标；不上传遥测。 |
 
-内置索引的状态栏按实时批次判断运行状态，工程诊断和结果视图共用 `builtinReliability()` 的完整可靠性判断。`syntax-index` 和 `source-index-partial` 在状态栏归入提示，不计入警告数量；仅有跳过文件时维护命令使用普通完成通知。引用和调用树继续依据结果覆盖范围判断空结果文案。
+内置索引的状态栏按实时批次判断运行状态，工程诊断和结果视图共用 `builtinReliability()` 的完整可靠性判断。`syntax-index` 仅作提示，`source-index-partial` 在存在未忽略的非二进制跳过项时计为一个警告。维护命令使用普通完成通知，引用和调用树继续按实际覆盖范围判断空结果文案。
+
+`indexWorker.ts` 在批次提交时替换跳过记录并汇总磁盘模型字节数。`skipRevision` 使诊断分页独立于符号索引代次；`skipPage` 按原因、文件名和 URI 每页返回至多 100 项。`builtinFileDiagnostics.ts` 构造诊断树、处理文件菜单和忽略规则，`builtinLimitActions.ts` 负责确认、工作区设置与上限例外。`builtinService.ts` 按有序根目录隔离 `workspaceState` 规则，单文件例外参与缓存兼容性验证；忽略只更新统计。导出报告包含汇总，不附加跳过文件清单。
 
 可靠性、微软提供程序状态和编译数据库通知模型由调用方传入 `vscode.l10n`。按问题代码决定颜色与菜单，按通知项的 `action` 分派操作。缓存工作线程保留原始原因，界面由 `cacheWarningMessage()` 翻译已知原因。新增文案后运行 `npm run l10n:export`，补齐简体中文资源，再用 [analysisLocalization](../../test/unit/analysisLocalization.test.ts) 检查实际生成的状态、原因及按钮。
 

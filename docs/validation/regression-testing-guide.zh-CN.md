@@ -48,7 +48,7 @@
 | clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038、063 | `builtinProgress` 检查进度节流与耗时，`builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
-| 内置索引进度与耗时 | 059、060 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel`、`reliabilityStatusPresentation` 覆盖进度、节流、完成时刻、耗时、报告和警告计数；内置宿主检查跳过文件、更新失败及恢复、短更新静默、重建与重绘隔离。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
+| 内置索引进度与耗时 | 059、060 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel`、`reliabilityStatusPresentation` 覆盖进度、节流、完成时刻、耗时、报告和警告计数；内置宿主通过 `builtinEncoding` 和 `builtinLimits` 检查跳过明细、警告忽略与恢复、单文件重试、大小例外和预算调高；另测更新失败及恢复、短更新静默、重建与重绘隔离。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
 | 内置索引保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、暖缓存先查询、受控暂停构建时查询旧代次、批次统一提交、失败重试、范围隔离及覆盖层；`builtinSnapshotCache` 检查废弃代次不提交。`builtinProvenance` 和内置宿主 `builtinNonblocking` 检查来源、旧位置拒绝、提交零额外查询/重绘与失败锁存；原增删改名、预算、特殊文件名和显式完整刷新继续覆盖。性能入口为 `benchmark:builtin:update`，实际工程 UI 与峰值内存另测 |
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
@@ -183,7 +183,7 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 
 36. 栏目启动加载（CI-REG-062）：同一布局和文件分别计时窗口可交互、栏目界面与首批结果，不把某个引擎的后台索引完成当作整窗启动完成。对照 `cInsight.session.restore=false`，保持源码／缓存／其他设置不变，并恢复原设置；总开关不删除已有快照。独立和组合、冷暖索引、保存的深层调用树及非空符号搜索分别测量。优化后先验证栏目能显示，再核对恢复结果、取消、隐藏窗口与用户新操作不会被迟到恢复覆盖；当前现场耗时和优化均待确认。
 
-37. 内置索引进度与耗时（关联 CI-REG-059、060）：分别用无缓存和有缓存的工程触发查询，状态栏显示黄色背景和 `Indexing` 字样，仅有进度时单击打开工程诊断，叠加警告时单击打开处理菜单，索引完成后按剩余问题恢复颜色，处理文件时显示百分比，未知进度时显示阶段名；悬停查看耗时。手动更新和重建不弹常驻进度通知。短增量更新不闪烁；长更新、强制重建可看到旧索引可用提示。首次建立或重建后，悬停首行应包含引擎名、完成时刻和耗时。全量核对、增量更新及写盘不覆盖该记录，任务失败保留上次成功时间，切换根目录后清空。仅有语法限制和跳过文件时，状态栏显示正常、完成通知不告警；核对悬停数量和工程诊断原因。叠加一次更新失败应只计一个问题，重试成功后恢复正常。
+37. 内置索引进度与耗时（关联 CI-REG-059、060）：分别用无缓存和有缓存的工程触发查询，状态栏显示黄色背景和 `Indexing` 字样，仅有进度时单击打开工程诊断，叠加警告时单击打开处理菜单，索引完成后按剩余问题恢复颜色，处理文件时显示百分比，未知进度时显示阶段名；悬停查看耗时。手动更新和重建不弹常驻进度通知。短增量更新不闪烁；长更新、强制重建可看到旧索引可用提示。首次建立或重建后，悬停首行应包含引擎名、完成时刻和耗时。全量核对、增量更新及写盘不覆盖该记录，任务失败保留上次成功时间，切换根目录后清空。仅有语法限制、二进制或已忽略项时不告警；非二进制跳过项合计为一个警告，更新失败另计。核对悬停数量、工程诊断路径和修复操作，见[跳过文件与预算](builtin-index.zh-CN.md#14-跳过文件与预算)。
 
 38. 下标后的字段（[CI-REG-063](historical-issues.zh-CN.md#ci-reg-063)）：在内置索引下，分别从头文件字段、`p[i].id = id` 的左侧和另一函数的 `ctrl.items[i].id` 查询定义及引用。三处应指向同一字段，等号右侧只指向形参。再查没有同名形参的回调字段，以及其他结构体的同名字段；检查下标变量仍能独立查询。重开工程后复查。
 
