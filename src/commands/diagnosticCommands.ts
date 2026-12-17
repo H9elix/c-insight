@@ -18,6 +18,7 @@ export function registerDiagnosticCommands(
     return diagnostics.refresh();
   });
   register(COMMANDS.OPEN_PROJECT_DIAGNOSTICS, () => focusStatus());
+  if (engine === "builtin") register(INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, arg => diagnostics.builtinFileAction(arg));
   register(COMMANDS.DIAGNOSTICS_SHOW_CLANGD_LOG, () => manager.showLog());
   register(COMMANDS.DIAGNOSTICS_COPY_REPORT, () => diagnostics.copyReport("text"));
   register(COMMANDS.DIAGNOSTICS_EXPORT_TEXT, () => diagnostics.exportReport("text"));

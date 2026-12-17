@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
 import { minimatch } from "minimatch";
-import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats } from "./model";
+import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats, type BuiltinSkippedFile, type SkipPage } from "./model";
 import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
 import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
@@ -12,6 +12,7 @@ import { IndexConsent } from "./indexConsent";
 import { SnapshotCache } from "./snapshotCache";
 
 export interface AnalysisBackend {
+  readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog">;
   readonly consent?: IndexConsent;
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
@@ -105,6 +106,21 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
   refresh(): Promise<void> { return this.maintain(false); }
   rebuild(): Promise<void> { return this.maintain(true); }
+
+  get indexDiagnostics() { return this; }
+  showLog(): void { this.output.show(true); }
+  async skipPage(page: SkipPage): Promise<BuiltinSkippedFile[]> {
+    if (!this.status.available || page.revision !== this.stats.skipRevision) return [];
+    const files = await this.send("skipPage", page) as BuiltinSkippedFile[];
+    return this.status.available && page.revision === this.stats.skipRevision ? files : [];
+  }
+  async retryFile(uri: vscode.Uri): Promise<void> {
+    if (!this.status.available || !vscode.workspace.getWorkspaceFolder(uri)) return;
+    this.changeRevision++; this.buildError = undefined;
+    this.journal.record({ uri: uri.toString(), path: uri.fsPath });
+    this.invalidationEmitter.fire();
+    await this.whenIdle();
+  }
 
   private maintain(rebuild: boolean): Promise<void> {
     if (this.consent.required) return Promise.reject(new vscode.CancellationError());

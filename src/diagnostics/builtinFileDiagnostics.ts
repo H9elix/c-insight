@@ -1,0 +1,117 @@
+import { basename } from "node:path";
+import * as vscode from "vscode";
+import type { AnalysisBackend } from "../builtin/builtinService";
+import { SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type BuiltinSkipReason, type SkipPage } from "../builtin/model";
+import { INTERNAL_COMMANDS } from "../ids";
+import type { TreeNode } from "../views/treeNode";
+
+type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
+type FileAction = SkipPage & { uri: string };
+const reasons: BuiltinSkipReason[] = ["budget", "size", "encoding", "read", "parse", "binary"];
+export const SKIPS_ID = "builtin-skips";
+
+function reasonLabel(reason: BuiltinSkipReason): string {
+  switch (reason) {
+    case "size": return vscode.l10n.t("File exceeds the size limit");
+    case "budget": return vscode.l10n.t("Model does not fit the index budget");
+    case "encoding": return vscode.l10n.t("Cannot decode source text");
+    case "read": return vscode.l10n.t("Cannot read file");
+    case "parse": return vscode.l10n.t("Cannot parse source");
+    case "binary": return vscode.l10n.t("Binary file");
+  }
+}
+
+function advice(reason: BuiltinSkipReason): string {
+  switch (reason) {
+    case "size": return vscode.l10n.t("Raise the file size limit or exclude generated files.");
+    case "budget": return vscode.l10n.t("Increase the index budget or exclude unneeded sources.");
+    case "encoding": return vscode.l10n.t("Check files.encoding and encoding detection for this folder, then retry.");
+    case "read": return vscode.l10n.t("Check that the file exists, is readable and is accessible on the extension host, then retry.");
+    case "parse": return vscode.l10n.t("Check the source format and C Insight log, then retry.");
+    case "binary": return vscode.l10n.t("Check whether this is a text source. Exclude binary data or restore the source and retry.");
+  }
+}
+
+export function byteSize(value: number): string {
+  if (value < 1024) return `${value} B`;
+  return value < 1048576 ? `${(value / 1024).toFixed(2)} KiB` : `${(value / 1048576).toFixed(2)} MiB`;
+}
+
+export function modelUsage(stats: BuiltinIndexStats): string | undefined {
+  if (!stats.maximumBytes) return undefined;
+  const used = stats.modelBytes ?? 0;
+  return vscode.l10n.t("{used} / {total} ({percent}%) · {remaining} remaining", {
+    used: byteSize(used), total: byteSize(stats.maximumBytes), percent: Math.floor(100 * used / stats.maximumBytes),
+    remaining: byteSize(Math.max(0, stats.maximumBytes - used)),
+  });
+}
+
+function fileNode(file: BuiltinSkippedFile, page: SkipPage): TreeNode {
+  const uri = vscode.Uri.parse(file.uri);
+  const sizes = [file.size !== undefined ? byteSize(file.size) : "",
+    file.modelBytes !== undefined ? vscode.l10n.t("Model: {size}", { size: byteSize(file.modelBytes) }) : ""].filter(Boolean);
+  const label = basename(uri.fsPath);
+  return {
+    id: SKIPS_ID + ":" + file.uri, label, icon: new vscode.ThemeIcon("file-code"),
+    description: [...sizes, vscode.workspace.asRelativePath(uri)].join(" · "),
+    tooltip: [uri.fsPath, reasonLabel(file.reason), ...sizes, file.warning, advice(file.reason)].filter(Boolean).join("\n"),
+    command: { command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, title: label, arguments: [{ ...page, uri: file.uri }] },
+  };
+}
+
+function category(service: Service, revision: number, reason: BuiltinSkipReason, count: number): TreeNode {
+  const id = SKIPS_ID + ":" + reason;
+  const load = (offset: number) => async () => {
+    const page = { revision, reason, offset };
+    return (await service.skipPage(page)).map(file => fileNode(file, page));
+  };
+  return {
+    id, label: reasonLabel(reason), description: String(count), tooltip: advice(reason),
+    icon: new vscode.ThemeIcon(reason === "binary" ? "info" : "warning"),
+    ...count <= SKIP_PAGE_SIZE ? { loadChildren: load(0) } : {
+      children: Array.from({ length: Math.ceil(count / SKIP_PAGE_SIZE) }, (_, i) => {
+        const offset = i * SKIP_PAGE_SIZE;
+        return { id: id + ":" + offset, label: `${offset + 1}–${Math.min(offset + SKIP_PAGE_SIZE, count)}`, loadChildren: load(offset) };
+      }),
+    },
+  };
+}
+
+export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): TreeNode[] {
+  if (!stats || stats.needsConsent) return [];
+  const usage = modelUsage(stats);
+  const nodes: TreeNode[] = [];
+  if (usage) nodes.push({ id: "builtin-budget", label: vscode.l10n.t("Index model budget"), description: usage,
+    icon: new vscode.ThemeIcon("database"), tooltip: usage });
+  const groups = service && stats.available ? reasons.flatMap(reason => {
+    const count = stats.skipReasons?.[reason] ?? 0;
+    return count ? [category(service, stats.skipRevision!, reason, count)] : [];
+  }) : [];
+  nodes.push({ id: SKIPS_ID, label: vscode.l10n.t("Skipped files"), description: String(stats.skipped),
+    icon: new vscode.ThemeIcon(stats.skipped ? "info" : "pass"), children: groups.length ? groups : undefined });
+  return nodes;
+}
+
+interface FileOption extends vscode.QuickPickItem { run(): unknown }
+
+export async function runBuiltinFileAction(service: Service, arg: unknown): Promise<void> {
+  const action = arg as FileAction;
+  if (!action || !reasons.includes(action.reason) || !Number.isSafeInteger(action.offset) || action.offset < 0) return;
+  const file = (await service.skipPage(action)).find(item => item.uri === action.uri);
+  if (!file) return;
+  const uri = vscode.Uri.parse(file.uri);
+  const options: FileOption[] = [];
+  const setting = (label: string, name: string) => options.push({ label, run: () => vscode.commands.executeCommand("workbench.action.openSettings", name) });
+  if (file.reason === "encoding") setting(vscode.l10n.t("Check File Encoding"), "files.encoding");
+  if (file.reason === "size") setting(vscode.l10n.t("Check File Size Limit"), "cInsight.builtin.maximumFileSize");
+  if (file.reason === "budget") setting(vscode.l10n.t("Check Index Budget"), "cInsight.builtin.maximumIndexSize");
+  options.push({ label: vscode.l10n.t("Retry This File"), run: () => service.retryFile(uri) });
+  if (file.reason !== "binary") options.push({ label: vscode.l10n.t("Open File"), run: () => vscode.window.showTextDocument(uri) });
+  options.push({ label: vscode.l10n.t("Copy File Path"), run: () => vscode.env.clipboard.writeText(uri.fsPath) });
+  setting(vscode.l10n.t("Check Index Exclusions"), "cInsight.builtin.exclude");
+  options.push({ label: vscode.l10n.t("Show C Insight Log"), run: () => service.showLog() });
+  const choice = await vscode.window.showQuickPick(options, {
+    title: reasonLabel(file.reason) + " · " + vscode.workspace.asRelativePath(uri), placeHolder: advice(file.reason),
+  });
+  if (choice && service.status.available && service.status.skipRevision === action.revision) await choice.run();
+}

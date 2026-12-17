@@ -149,6 +149,7 @@ export class AnalysisService {
   }
 
   get sourceIndexStatus() { return this.backend?.status; }
+  get indexDiagnostics() { return this.backend?.indexDiagnostics; }
   get awaitingEngine(): boolean { return Boolean(this.selection?.pending); }
   get needsSetup(): boolean { return this.awaitingEngine || !!this.backend?.consent?.required; }
   suggestSetup(): void {

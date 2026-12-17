@@ -236,6 +236,10 @@ export function renderProjectDiagnosticsText(
   if (report.sourceIndex?.cacheMode) lines.push(`Source index storage: ${report.sourceIndex.cacheMode}${report.sourceIndex.cacheFile ? ` (${report.sourceIndex.cacheFile})` : ""}`);
   if (report.sourceIndex?.updateMode) lines.push(`Source index update: ${report.sourceIndex.updateMode}; checked ${report.sourceIndex.checked ?? 0}; persistence ${report.sourceIndex.persistence ?? "idle"}`);
   const { progress, timings } = report.sourceIndex ?? {};
+  if (report.sourceIndex?.maximumBytes !== undefined) {
+    const { modelBytes, maximumBytes, budgetSkippedBytes } = report.sourceIndex;
+    lines.push(`Source model bytes: ${modelBytes ?? 0} / ${maximumBytes}; omitted models: ${budgetSkippedBytes ?? 0}`);
+  }
   if (progress) {
     const files = progress.files;
     lines.push(`Source index progress: ${progress.operation} / ${progress.phase}; ${progress.elapsedMs} ms` +

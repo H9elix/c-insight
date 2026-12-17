@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { ClangdManager } from "../clangd/clangdManager";
 import { AnalysisService } from "../analysis/analysisService";
 import { emptyBuiltinStats } from "../builtin/model";
+import { builtinFileNodes, runBuiltinFileAction } from "./builtinFileDiagnostics";
 import { CallHierarchyRepository } from "../callHierarchy/callHierarchyRepository";
 import {
   AnalysisEngine,
@@ -102,6 +103,16 @@ export class ProjectDiagnostics implements vscode.Disposable {
   }
 
   get currentDatabase() { return this.report?.compilationDatabase; }
+  async builtinFileAction(arg: unknown): Promise<void> {
+    const service = this.analysis.indexDiagnostics;
+    if (!service) return;
+    try { await runBuiltinFileAction(service, arg); }
+    catch (error) {
+      if (!(error instanceof vscode.CancellationError)) {
+        void vscode.window.showErrorMessage(vscode.l10n.t("C Insight could not complete this action: {error}", { error: String(error) }));
+      }
+    } finally { await this.refresh(); }
+  }
   get currentSource() { return this.report?.currentFile?.path; }
 
   async copyReport(format: "text" | "json"): Promise<void> {
@@ -281,11 +292,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
               detail(vscode.l10n.t("Symbols"), String(sourceIndex?.symbols ?? 0), "symbol-method"),
               detail(vscode.l10n.t("Occurrences"), String(sourceIndex?.occurrences ?? 0), "references"),
               detail(vscode.l10n.t("Parsed / reused"), `${counts?.parsed ?? 0} / ${counts?.reused ?? 0}`, "sync"),
-              detail(vscode.l10n.t("Skipped files"), String(counts?.skipped ?? 0), counts?.skipped ? "warning" : "pass"),
+              ...builtinFileNodes(sourceIndex, this.analysis.indexDiagnostics),
               detail(vscode.l10n.t("Source encodings"), Object.entries(sourceIndex?.encodings ?? {}).map(([encoding, count]) => `${encoding}: ${count}`).join(", ") || "—", "symbol-text"),
               detail(vscode.l10n.t("Guessed / configured fallback"), `${sourceIndex?.guessedFiles ?? 0} / ${sourceIndex?.encodingFallbacks ?? 0}`, "info"),
-              ...Object.entries(sourceIndex?.progress ? {} : sourceIndex?.skipReasons ?? {}).map(([reason, count]) =>
-                detail(vscode.l10n.t("Skipped: {reason}", { reason: diagnosticLabel(reason) }), String(count), "warning")),
               detail(vscode.l10n.t("Syntax recovery files"), String(sourceIndex?.parseErrorFiles ?? 0), "info"),
               detail(vscode.l10n.t("Update / checked files"), `${diagnosticLabel(sourceIndex?.progress?.operation ?? sourceIndex?.updateMode ?? "idle")} / ${checked ?? 0}`, "sync"),
               detail(vscode.l10n.t("Committed generation / available"), `${sourceIndex?.generation ?? 0} / ${sourceIndex?.available ? vscode.l10n.t("Yes") : vscode.l10n.t("No")}`, "database"),

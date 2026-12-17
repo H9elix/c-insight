@@ -130,6 +130,7 @@ export const COMMANDS = {
 } as const;
 
 export const INTERNAL_COMMANDS = {
+  BUILTIN_FILE_ACTION: "cInsight.internal.builtinFileAction",
   PREVIEW_LOCATION: "cInsight.previewLocation",
   ACTIVATE_TREE_LOCATION: "cInsight.activateTreeLocation",
   REFERENCES_FOCUS: "cInsight.references.focus",
