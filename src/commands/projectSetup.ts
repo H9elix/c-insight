@@ -9,6 +9,8 @@ import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { builtinReliability, cacheWarningMessage } from "../diagnostics/analysisReliability";
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
+import { actionableSkips } from "../builtin/model";
+import { SKIPS_ID } from "../diagnostics/builtinFileDiagnostics";
 
 export interface SetupContext {
   analysis: AnalysisService;
@@ -155,6 +157,13 @@ function setupRows(context: SetupContext): Action[] {
       } else if (source.updateError) {
         group(source.available ? vscode.l10n.t("Index update failed") : vscode.l10n.t("Index build failed"),
           update, command("sync", vscode.l10n.t("Rebuild Built-in Index…"), COMMANDS.BUILTIN_REBUILD_INDEX), options, log);
+      }
+      const count = actionableSkips(source);
+      if (source.available && count) {
+        group(vscode.l10n.t("Skipped files"),
+          command("list-tree", vscode.l10n.t("Review Skipped Files ({count})", { count }), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID),
+          ...(source.skipReasons?.budget ? [command("database", vscode.l10n.t("Review Index Budget"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":budget")] : []),
+          ...(source.skipReasons?.size ? [command("file", vscode.l10n.t("Review File Size Limit"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":size")] : []));
       }
       if (source.cacheWarning) {
         group(vscode.l10n.t("Index cache unavailable"),

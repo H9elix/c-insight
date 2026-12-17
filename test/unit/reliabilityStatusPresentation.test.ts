@@ -10,7 +10,7 @@ describe("reliability status bar presentation", () => {
   const ready = { ...emptyBuiltinStats(), state: "ready" as const, available: true };
   it("treats builtin limitations as notes without changing result completeness", () => {
     for (const skipped of [0, 3]) {
-      const reliability = builtinReliability(english, { ...ready, skipped });
+      const reliability = builtinReliability(english, { ...ready, skipped, skipReasons: { binary: skipped } });
       const status = reliabilityStatusPresentation(english, reliability, initialIndexProgress(false));
       assert.equal(status.text, "$(check) C Insight");
       assert.equal(status.severity, "normal");
@@ -21,7 +21,7 @@ describe("reliability status bar presentation", () => {
     }
   });
   it("counts only operational warnings and retains hard errors alongside notes", () => {
-    const source = { ...ready, skipped: 2, cacheWarning: "Cache unavailable" };
+    const source = { ...ready, skipped: 2, skipReasons: { binary: 2 }, cacheWarning: "Cache unavailable" };
     const present = (stats: BuiltinIndexStats) => reliabilityStatusPresentation(english, builtinReliability(english, stats), initialIndexProgress(false));
     const status = present(source);
     assert.equal(status.text, "$(warning) C Insight: 1 issue");
@@ -30,6 +30,13 @@ describe("reliability status bar presentation", () => {
     assert.match(status.tooltip, /2 files were skipped/);
     assert.equal(present({ ...source, updateError: "failed" }).text, "$(warning) C Insight: 2 issues");
     assert.equal(present({ ...source, state: "failed", available: false }).severity, "error");
+  });
+  it("warns once only when non-binary sources are omitted, regardless of budget occupancy", () => {
+    const present = (stats: BuiltinIndexStats) => reliabilityStatusPresentation(english, builtinReliability(english, stats), initialIndexProgress(false));
+    assert.equal(present({ ...ready, maximumBytes: 100, modelBytes: 100 }).severity, "normal");
+    const source = { ...ready, maximumBytes: 100, modelBytes: 40, skipped: 3, skipReasons: { binary: 1, budget: 1, parse: 1 } };
+    assert.equal(present(source).text, "$(warning) C Insight: 1 issue");
+    assert.equal(present({ ...source, cacheWarning: "failed" }).text, "$(warning) C Insight: 2 issues");
   });
   it("shows background source updates without marking the index unavailable", () => {
     const result = reliabilityStatusPresentation(english, { level: "limited", issues: [{ code: "source-index-updating", message: "Queries may use the last committed index" }] }, initialIndexProgress(true));

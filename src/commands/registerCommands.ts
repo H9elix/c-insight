@@ -7,7 +7,7 @@ import { ContextController } from "../context/contextController";
 import { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { NavigationHistoryExplorer } from "../history/navigationHistoryExplorer";
 import { IncludeHierarchyExplorer } from "../includeHierarchy/includeHierarchyExplorer";
-import { COMMANDS, VIEWS, type CommandId } from "../ids";
+import { COMMANDS, type CommandId } from "../ids";
 import { WorkspaceSessionManager } from "../session/workspaceSession";
 import { SymbolSearchExplorer } from "../symbols/symbolSearchExplorer";
 import { TypeHierarchyExplorer } from "../typeHierarchy/typeHierarchyExplorer";
@@ -79,7 +79,7 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
   );
   registerReferenceCommands(register, d.analysis, d.views, activePosition);
   registerCallHierarchyCommands(register, d.controller, d.views, activePosition);
-  registerDiagnosticCommands(register, d.manager, d.projectDiagnostics, () => d.views.focusView(VIEWS.STATUS), d.engine);
+  registerDiagnosticCommands(register, d.manager, d.projectDiagnostics, target => d.views.focusDiagnostics(target), d.engine);
   registerWorkspaceToolCommands(register, {
     history: d.navigationHistory, bookmarks: d.bookmarks, symbolSearch: d.symbolSearch,
     workspaceSession: d.workspaceSession,

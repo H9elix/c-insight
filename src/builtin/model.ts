@@ -41,6 +41,9 @@ export interface BuiltinSkippedFile {
   uri: string; reason: BuiltinSkipReason; size?: number; modelBytes?: number; warning?: string;
 }
 export const SKIP_PAGE_SIZE = 100;
+export function actionableSkips(stats: BuiltinIndexStats): number {
+  return Math.max(0, stats.skipped - (stats.skipReasons?.binary ?? 0));
+}
 export interface SkipPage { revision: number; reason: BuiltinSkipReason; offset: number }
 export const emptyBuiltinStats = (): BuiltinIndexStats => ({
   state: "idle", files: 0, symbols: 0, occurrences: 0, parsed: 0, reused: 0,

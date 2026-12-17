@@ -1,5 +1,5 @@
 import type { l10n } from "vscode";
-import type { BuiltinIndexStats } from "../builtin/model";
+import { actionableSkips, type BuiltinIndexStats } from "../builtin/model";
 import { CACHE_WARNINGS } from "../builtin/cachePolicy";
 
 type Messages = Pick<typeof l10n, "t">;
@@ -21,6 +21,7 @@ export type ReliabilityIssueCode =
 
 export interface ReliabilityIssue {
   code: ReliabilityIssueCode;
+  actionable?: boolean;
   message: string;
 }
 
@@ -56,6 +57,7 @@ export interface ReliabilityInputs {
   missingIncludes: number;
   syntaxOnly?: boolean;
   sourceIndexSkipped?: number;
+  sourceIndexActionable?: number;
   sourceIndexCacheWarning?: string;
   sourceIndexUpdating?: boolean;
   sourceIndexUpdateError?: boolean;
@@ -76,6 +78,7 @@ export function builtinReliability(l10n: Messages, source: BuiltinIndexStats): A
     clangdState: source.state, engineLabel: l10n.t("Built-in Index"), syntaxOnly: true,
     indexStatus: source.state === "indexing" ? "indexing" : "idle",
     sourceIndexSkipped: source.skipped,
+    sourceIndexActionable: actionableSkips(source),
     sourceIndexCacheWarning: source.cacheWarning && cacheWarningMessage(l10n, source.cacheWarning),
     sourceIndexUpdating: Boolean(source.available && source.updating && !source.updateError),
     sourceIndexUpdateError: Boolean(source.updateError),
@@ -91,7 +94,8 @@ export function evaluateReliability(
   if (inputs.macroEncodingIssue) issues.push({ code: "macro-encoding", message: inputs.macroEncodingIssue });
   if (inputs.syntaxOnly) {
     issues.push({ code: "syntax-index", message: l10n.t("Syntax-based results may include inactive branches. Macro expansion and semantic Type Hierarchy are not available.") });
-    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", message: l10n.t("{count} files were skipped; see Project Diagnostics.", { count: inputs.sourceIndexSkipped }) });
+    if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", actionable: inputs.sourceIndexActionable !== 0,
+      message: l10n.t("{count} files were skipped; see Project Diagnostics.", { count: inputs.sourceIndexSkipped }) });
     if (inputs.sourceIndexCacheWarning) issues.push({ code: "source-index-cache", message: inputs.sourceIndexCacheWarning });
     if (inputs.sourceIndexUpdating) issues.push({ code: "source-index-updating", message: l10n.t("The source index is updating in the background. Queries may use the last committed index.") });
     if (inputs.sourceIndexUpdateError) issues.push({ code: "source-index-update-failed", message: l10n.t("Index update failed. The previous index remains available. Refresh to retry.") });

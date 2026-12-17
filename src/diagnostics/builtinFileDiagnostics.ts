@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
 import type { AnalysisBackend } from "../builtin/builtinService";
-import { SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type BuiltinSkipReason, type SkipPage } from "../builtin/model";
+import { actionableSkips, SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type BuiltinSkipReason, type SkipPage } from "../builtin/model";
 import { INTERNAL_COMMANDS } from "../ids";
 import type { TreeNode } from "../views/treeNode";
 
@@ -9,6 +9,11 @@ type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
 type FileAction = SkipPage & { uri: string };
 const reasons: BuiltinSkipReason[] = ["budget", "size", "encoding", "read", "parse", "binary"];
 export const SKIPS_ID = "builtin-skips";
+
+export function skipSummary(stats: BuiltinIndexStats): string {
+  return reasons.filter(reason => stats.skipReasons?.[reason])
+    .map(reason => reasonLabel(reason) + ": " + stats.skipReasons![reason]).join(" · ");
+}
 
 function reasonLabel(reason: BuiltinSkipReason): string {
   switch (reason) {
@@ -88,7 +93,7 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
     return count ? [category(service, stats.skipRevision!, reason, count)] : [];
   }) : [];
   nodes.push({ id: SKIPS_ID, label: vscode.l10n.t("Skipped files"), description: String(stats.skipped),
-    icon: new vscode.ThemeIcon(stats.skipped ? "info" : "pass"), children: groups.length ? groups : undefined });
+    icon: new vscode.ThemeIcon(actionableSkips(stats) ? "warning" : stats.skipped ? "info" : "pass"), children: groups.length ? groups : undefined });
   return nodes;
 }
 

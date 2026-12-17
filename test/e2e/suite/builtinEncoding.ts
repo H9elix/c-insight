@@ -31,8 +31,9 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 0);
     assert((builtin.status.skipReasons?.encoding ?? 0) >= 2);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
-    assert.equal(status.text, "$(check) C Insight");
-    assert.equal(status.backgroundColor, undefined);
+    assert.equal(status.text, "$(warning) C Insight: 1 issue");
+    assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
+    assert.equal(status.command, "cInsight.setup");
     const tooltip = (status.tooltip as vscode.MarkdownString).value;
     assert.match(tooltip, /Notes:.*Macro expansion/s);
     assert(tooltip.includes(`${builtin.status.skipped} files were skipped`));

@@ -34,8 +34,8 @@ export function statusProblems({ issues, activity }: AnalysisReliability): Relia
     switch (issue.code) {
       case "indexing":
       case "source-index-updating":
-      case "syntax-index":
-      case "source-index-partial": return false;
+      case "syntax-index": return false;
+      case "source-index-partial": return issue.actionable === true;
       case "clangd-not-ready": return !activity;
       default: return true;
     }

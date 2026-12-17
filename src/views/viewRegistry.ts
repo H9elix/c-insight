@@ -184,6 +184,20 @@ export class ViewRegistry implements vscode.Disposable {
     else await vscode.commands.executeCommand(`${id}.focus`);
   }
 
+  async focusDiagnostics(target?: string): Promise<void> {
+    await this.focusView(VIEWS.STATUS);
+    if (!target) return;
+    const pending = [...this.status.getRoots()];
+    while (pending.length) {
+      const node = pending.pop()!;
+      if (node.id === target) {
+        await this.lifecycle.get(VIEWS.STATUS)?.reveal(node, { focus: true, select: true, expand: true });
+        return;
+      }
+      if (node.children) pending.push(...node.children);
+    }
+  }
+
   async resultTreeInteractionForTest(id: ViewId, message?: unknown): Promise<unknown> {
     const view = this.lifecycle.get(id);
     return view instanceof WebviewResultTree ? view.interactionForTest(message) : undefined;
