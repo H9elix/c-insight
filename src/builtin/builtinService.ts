@@ -114,12 +114,12 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
   async setFileLimit(uri: string, cap?: number): Promise<void> {
     const scope = indexScopeId();
-    if (!scope || !this.status.available) return;
+    if (!scope || (cap !== undefined && !this.status.available)) return;
     const limits = this.fileLimits;
     if (cap === undefined) limits.delete(uri);
     else limits.set(uri, cap);
     await this.context.workspaceState.update("builtinLimits." + scope, limits.size ? [...limits] : undefined);
-    if (scope !== indexScopeId()) return;
+    if (scope !== indexScopeId() || this.failure || this.consent.required) return;
     this.invalidate(true);
     await this.whenIdle();
   }

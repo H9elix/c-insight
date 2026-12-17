@@ -28,7 +28,7 @@ function fixture() {
   runInNewContext(compiled, { module, exports: module.exports, setTimeout, clearTimeout, require: (id: string) => {
     if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
     if (id === "./model") return model;
-    if (id === "./indexConsent") return { IndexConsent: class { required = false; dispose() {} } };
+    if (id === "./indexConsent") return { IndexConsent: class { required = false; dispose() {} }, indexScopeId: () => "workspace" };
     if (id === "./snapshotCache") return {};
     if (id === "./cachePolicy") return cache;
     if (id === "./changeJournal") return changes;
@@ -96,6 +96,19 @@ describe("explicit source-index maintenance", () => {
     f.service.invalidate(true); await rejected;
     gate.release(); await flush(); await f.service.whenIdle();
     assert.equal(f.batches.length, 2); assert(!f.batches[1].rebuild);
+  });
+  it("can revoke a size exception after worker failure without starting another scan", async () => {
+    const f = fixture(), uri = "file:///large.c";
+    const state = new Map<string, unknown>([["builtinLimits.workspace", [[uri, 32 * resources.MiB]]]]);
+    f.service.context.workspaceState = {
+      get: (key: string, fallback: unknown) => state.get(key) ?? fallback,
+      update: (key: string, value: unknown) => state.set(key, value),
+    };
+    f.service.failure = new Error("worker unavailable");
+    assert.equal(f.service.fileLimits.size, 1);
+    await f.service.setFileLimit(uri);
+    assert.equal(f.service.fileLimits.size, 0);
+    assert.equal(f.batches.length, 0);
   });
   it("reports a query-worker failure rather than mislabelling it as a scope change", async () => {
     const f = fixture(); f.syncWith(async () => {

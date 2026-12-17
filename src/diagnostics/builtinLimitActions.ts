@@ -94,13 +94,19 @@ export function fileException(service: Service, file: BuiltinSkippedFile): FileO
 }
 
 export async function revokeException(service: Service): Promise<void> {
-  const scope = indexScopeId(), revision = service.status.skipRevision;
+  const scope = indexScopeId();
   const rows = [...service.fileLimits].map(([uri, cap]) => ({
-    label: vscode.workspace.asRelativePath(vscode.Uri.parse(uri)), description: `${cap / MiB} MiB`, uri,
+    label: vscode.workspace.asRelativePath(vscode.Uri.parse(uri)), description: `${cap / MiB} MiB`, uri, cap,
   }));
   const choice = await vscode.window.showQuickPick(rows, { title: vscode.l10n.t("Select a file to restore the workspace size limit") });
-  if (!choice || !current(scope, service, revision)) return;
-  const apply = vscode.l10n.t("Restore Limit and Update Index");
+  if (!choice || !scope || scope !== indexScopeId()) return;
+  const apply = service.status.workerFailed ? vscode.l10n.t("Restore File Size Limit") : vscode.l10n.t("Restore Limit and Update Index");
   if (await vscode.window.showWarningMessage(choice.label, { modal: true, detail: vscode.l10n.t("Files over the workspace limit will be skipped again.") }, apply) !== apply) return;
-  if (current(scope, service, revision)) await service.setFileLimit(choice.uri);
+  if (scope !== indexScopeId() || service.fileLimits.get(choice.uri) !== choice.cap) return;
+  await service.setFileLimit(choice.uri);
+  if (service.status.workerFailed) {
+    const reload = vscode.l10n.t("Reload Window");
+    void vscode.window.showInformationMessage(vscode.l10n.t("File size limit restored. Reload the window to restart the Built-in Index."), reload)
+      .then(answer => { if (answer === reload) void vscode.commands.executeCommand("workbench.action.reloadWindow"); });
+  }
 }

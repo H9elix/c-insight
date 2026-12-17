@@ -112,7 +112,11 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
       if (option) add(option.label, "size", limit);
       else nodes.push({ label: vscode.l10n.t("Workspace File Size Limit"), description: limit });
     }
-    if (service.fileLimits.size) add(vscode.l10n.t("Manage File Size Exceptions…"), "limits", String(service.fileLimits.size));
+  }
+  if (service?.fileLimits.size) {
+    const label = vscode.l10n.t("Manage File Size Exceptions…");
+    nodes.push({ label, description: String(service.fileLimits.size), icon: new vscode.ThemeIcon("settings-gear"),
+      command: { title: label, command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, arguments: ["limits"] } });
   }
   const groups = service && stats.available ? reasons.flatMap(reason => {
     const count = activeCount(stats, reason);
