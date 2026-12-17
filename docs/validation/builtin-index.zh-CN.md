@@ -199,6 +199,8 @@ VS Code `1.95.0` 和 `1.130.0` 隔离宿主检查首次加载、扫描、文件�
 
 ## 14. 跳过文件与预算
 
+在安装好依赖的仓库根目录运行 `node test/fixtures/builtin-skips/create.mjs ../c-insight-index-lab`，再执行 `code -n ../c-insight-index-lab`。目标目录必须不存在。工程自带[逐步验收说明](../../test/fixtures/builtin-skips/README.md)，内含超限文件、长符号、GBK 头文件及二进制对照，打开 `main.c` 即可开始。
+
 关联 CI-REG-059、060。`builtinWorker` 覆盖 1,001 项分页、旧页失效、文件大小例外、缓冲区上限、预算释放后回填和原因改变；`builtinMaintenance` 检查预算估算，`reliabilityStatusPresentation` 区分实际遗漏、二进制和已忽略项。`builtinEncoding` 和 `builtinLimits` 在隔离工程中使用真实诊断节点与命令，模拟菜单选择和确认。
 
 1. 在内置索引工程中加入两份与配置编码不符的头文件、一个含 NUL 的二进制源文件和一个超限文本文件。核对按原因分组的文件数量、完整路径和大小。单击黄色状态栏应能进入对应诊断；分别在独立视图和组合视图重复。
