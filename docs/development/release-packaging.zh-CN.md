@@ -145,3 +145,11 @@ VS Code 1.95.0 和 1.130.0 的隔离宿主验证了[同名候选切换](../valid
 [GitHub 发布正文](https://github.com/H9elix/c-insight/releases/tag/v0.25.4)与[双语说明](../releases/v0.25.4.md)一致。7 个平台包、Universal 和 `SHA256SUMS` 的下载大小与公开摘要均吻合。8 个包通过版本、发布者、平台、原生程序与权限、WASM 和本地构建内容比对；Linux x64 包中的搜索程序可运行。商城的 8 个安装包与 GitHub 对应附件逐字节一致。
 
 VS Code 1.95.0 和 1.130.0 的隔离宿主均通过入门引导和状态栏操作测试。真实 WSL／SSH 工程中的路径选择、配置作用域和中文通知可按[引导验收清单](../validation/onboarding-smoke.zh-CN.md)复测，中文提示回归见 [CI-REG-044](../validation/historical-issues.zh-CN.md#ci-reg-044)。
+
+## 13. 0.25.5 下标字段查询与索引升级发布记录
+
+`2026-12-17`，`16fa3c7` 两次在组合视图选择测试中失败。隔离视图焦点后，`e843325` 通过[主干 CI](https://github.com/H9elix/c-insight/actions/runs/49996389276)，注释标签 `v0.25.5` 指向该提交。[Release](https://github.com/H9elix/c-insight/actions/runs/49997732491) 和 [Marketplace 自动发布](https://github.com/H9elix/c-insight/actions/runs/49998005811)均成功。
+
+[GitHub 发布页](https://github.com/H9elix/c-insight/releases/tag/v0.25.5)正文与[双语说明](../releases/v0.25.5.md)一致。7 个平台包、Universal 和 `SHA256SUMS` 的公开摘要均与下载文件吻合。8 个包通过平台、版本、原生程序及权限、WASM 和本地构建内容比对，Linux x64 包的 ripgrep 运行正常。商城下载的 8 个安装包与 GitHub 对应附件逐字节一致。
+
+用 Linux x64 安装包中的索引工作线程和 WASM 对双文件示例做跨版本验证。`0.25.4` 生成的旧索引中，编号和回调字段都查不到使用点，形参混入两处字段。`0.25.5` 首次升级重建两个文件并发出一次升级信号，再次启动复用两个文件且不再提醒。两轮查询中编号字段、回调字段和同名形参分别有 3、2、1 处使用，不计声明。真实工程复测见[升级和字段清单](../validation/builtin-index.zh-CN.md#13-下标后的字段与旧索引升级)。

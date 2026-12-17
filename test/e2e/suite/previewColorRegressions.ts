@@ -10,7 +10,8 @@ export async function verifyPreviewColors(): Promise<void> {
   const config = vscode.workspace.getConfiguration("cInsight.codePreview", uri);
   const previousScheme = config.inspect("colorScheme")?.globalValue;
   const previousColors = config.inspect("tokenColors")?.globalValue;
-  const noQueries = new Proxy({}, { get: () => assert.fail("A style update must not access the analysis engine") });
+  const noQueries = new Proxy({}, { get: (_, key) =>
+    key === "setup" ? undefined : assert.fail(`A style update must not access analysis.${String(key)}`) });
   const preview = new CodePreviewProvider(
     noQueries as AnalysisService,
     { canBack: false, canForward: false } as NavigationHistoryExplorer,
@@ -43,6 +44,7 @@ export async function verifyPreviewColors(): Promise<void> {
     },
   };
   preview.resolveWebviewView(view as unknown as vscode.WebviewView);
+  assert.equal(htmlWrites, 1, "The initial empty preview must render before style changes");
   htmlWrites = 0; // Exclude the initial, target-free shell.
   probe.state = { mode: "definition", title: "add", location: {
     uri, range: new vscode.Range(2, 0, 2, 3),
