@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.5
+
+- Fixed Built-in Index field lookups after array subscripts. When the element type is known, `p[i].id` and `ctrl->items[i].id` resolve to the same field, and `p[i].id = id` keeps the field’s references separate from the parameter’s.
+- Projects that have already approved indexing rebuild the previous index format once on first use. C Insight notifies you when it saves the upgraded index.
+
 ## 0.25.4
 
 - Choose an analysis engine on first use, save it for this workspace or as a user default, and revisit the six-step Getting Started walkthrough at any time.
