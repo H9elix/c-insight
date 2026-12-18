@@ -2,7 +2,7 @@
   "name": "c-insight",
   "displayName": "C Insight",
   "description": "%extension.description%",
-  "version": "0.25.5",
+  "version": "0.25.6",
   "publisher": "H9elix",
   "author": {
     "name": "H9elix"
