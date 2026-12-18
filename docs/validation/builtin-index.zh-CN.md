@@ -201,9 +201,11 @@ VS Code `1.95.0` 和 `1.130.0` 隔离宿主检查首次加载、扫描、文件�
 
 在安装好依赖的仓库根目录运行 `node test/fixtures/builtin-skips/create.mjs ../c-insight-index-lab`，再执行 `code -n ../c-insight-index-lab`。目标目录必须不存在。工程自带[逐步验收说明](../../test/fixtures/builtin-skips/README.md)，内含超限文件、长符号、GBK 头文件及二进制对照，打开 `main.c` 即可开始。
 
-关联 CI-REG-059、060。`builtinWorker` 覆盖 1,001 项分页、旧页失效、文件大小例外、缓冲区上限、预算释放后回填和原因改变；`builtinMaintenance` 检查预算估算，`reliabilityStatusPresentation` 区分实际遗漏、二进制和已忽略项。`builtinEncoding` 和 `builtinLimits` 在隔离工程中使用真实诊断节点与命令，模拟菜单选择和确认。
+关联 CI-REG-059、060。`builtinWorker` 覆盖 1,001 项分页、旧页失效、文件大小例外、缓冲区上限、预算释放后回填和原因改变；`builtinMaintenance` 检查预算估算、合并写入与重试去重，`reliabilityStatusPresentation` 区分实际遗漏、二进制和已忽略项。`builtinEncoding`、`builtinLimits` 和 `builtinBatch` 在隔离工程中使用真实诊断节点与命令，模拟菜单选择和确认。仅在隔离显示环境下启用剪贴板写入测试：`C_INSIGHT_TEST_CLIPBOARD=1 xvfb-run -a npm run test:e2e:builtin`。
 
 1. 在内置索引工程中加入两份与配置编码不符的头文件、一个含 NUL 的二进制源文件和一个超限文本文件。核对按原因分组的文件数量、完整路径和大小。单击黄色状态栏应能进入对应诊断；分别在独立视图和组合视图重复。
 2. 依次忽略非二进制项，仅剩二进制和忽略项后恢复正常。重载窗口，确认规则仍有效。将一个文件改成另一种失败原因应重新告警；取消忽略也应立即恢复该警告。文件修好后可删除旧规则。
 3. 先取消再确认单文件例外，检查同目录其他文件仍受原上限限制，放宽后的文件可查询。撤销例外或让文件超过批准值，确认重新跳过。检查编码、权限或文件内容后使用“重试此文件”。
 4. 调小模型预算触发遗漏。对照已用量和被遗漏模型估算建议值，确认只写当前工作区并自动更新。预算用满但无遗漏、只剩已忽略预算项时不标黄；超过 1024 MiB 的建议应引导缩小范围。核对导出报告不包含跳过文件清单。
+5. 用 `node test/fixtures/builtin-skips/create.mjs ../c-insight-batch-lab --batch` 创建批量验收工程。按[批量处理步骤](../../test/fixtures/builtin-skips/README.md#7-批量处理带---batch-的工程)跨页全选，核对同名文件路径、筛选、取消、重载后恢复、重试和例外。按操作筛选的候选项应覆盖折叠的分页。两份超限文件批准后只更新一次，确认框取消不写规则。
+6. 多选框打开后，从另一窗口修复其中一个文件并等待索引更新。提交选择时应只处理仍适用的文件。检查加载期间取消不会打开多选框，换根或切换引擎后不会把旧选择写入新工程。

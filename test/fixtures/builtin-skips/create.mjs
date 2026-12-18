@@ -2,7 +2,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import iconv from "iconv-lite";
 
-if (process.argv.length !== 3) throw new Error("Usage: node test/fixtures/builtin-skips/create.mjs NEW_DIRECTORY");
+const batch = process.argv.length === 4 && process.argv[3] === "--batch";
+if ((!batch && process.argv.length !== 3) || process.argv[2].startsWith("--")) {
+  throw new Error("Usage: node test/fixtures/builtin-skips/create.mjs NEW_DIRECTORY [--batch]");
+}
 const root = resolve(process.argv[2]);
 // Never reset a previous lab: its settings, file exceptions and ignored warnings are test state.
 await mkdir(root);
@@ -30,6 +33,15 @@ int main(void) {
 `);
 await put("regular.c", "int lab_regular(void) { return 1; }\n");
 await put("feature.h", iconv.encode("/* 中文：测试编码 */\n#define LAB_GBK_FLAG 4\n", "gbk"));
+if (batch) {
+  for (const group of ["alpha", "beta"]) {
+    await mkdir(join(root, group));
+    await put(group + "/same.h", iconv.encode("/* 中文：同名文件 */\n#define LAB_" + group + " 1\n", "gbk"));
+  }
+  for (let i = 1; i <= 99; i++) {
+    await put(`alpha/part${i}.h`, iconv.encode(`/* 中文：分页测试 */\n#define LAB_PART_${i} ${i}\n`, "gbk"));
+  }
+}
 // Deliberately not UTF-16 despite the embedded NUL.
 await put("data.h", Buffer.from([0x41, 0x42, 0x00, 0x00, 0xff, 0x13, 0x61]));
 

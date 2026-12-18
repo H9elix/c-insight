@@ -348,7 +348,11 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 
 内置索引的状态栏按实时批次判断运行状态，工程诊断和结果视图共用 `builtinReliability()` 的完整可靠性判断。`syntax-index` 仅作提示，`source-index-partial` 在存在未忽略的非二进制跳过项时计为一个警告。维护命令使用普通完成通知，引用和调用树继续按实际覆盖范围判断空结果文案。
 
-`indexWorker.ts` 在批次提交时替换跳过记录并汇总磁盘模型字节数。`skipRevision` 使诊断分页独立于符号索引代次；`skipPage` 按原因、文件名和 URI 每页返回至多 100 项。`builtinFileDiagnostics.ts` 构造诊断树、处理文件菜单和忽略规则，`builtinLimitActions.ts` 负责确认、工作区设置与上限例外。`builtinService.ts` 按有序根目录隔离 `workspaceState` 规则，单文件例外参与缓存兼容性验证；忽略只更新统计。导出报告包含汇总，不附加跳过文件清单。
+`indexWorker.ts` 在批次提交时替换跳过记录并汇总磁盘模型字节数。`skipRevision` 使诊断分页独立于符号索引代次；`skipPage` 按原因、文件名和 URI 每页返回至多 100 项。`builtinFileDiagnostics.ts` 构造诊断树并处理单文件菜单，`builtinLimitActions.ts` 负责工作区设置与单文件上限确认，`builtinSkipLabels.ts` 统一原因、建议和大小文案。导出报告包含汇总，不附加跳过文件清单。
+
+`builtinBatchActions.ts` 先选择操作，再按需读取适用的分页。列表加载中若代次改变，则放弃本次读取；选择完成后通过 `fileCoverage` 按 URI 复核已提交的磁盘状态，过滤失效项。恢复警告和撤销例外直接核对持久化规则，因此也能清理已经修复或移走的文件。
+
+`builtinService.ts` 按有序根目录隔离 `workspaceState` 规则。每次批量增删规则只写一次；忽略只更新统计，大小例外参与缓存兼容性验证并触发一次索引更新。重试经 `SourceChangeJournal` 合并；含重试的批次达到 100 个变更时，通过一次工作区文件枚举核对路径和排除规则，仅提交变更集。待处理变更超过 10,000 个时沿用完整核对策略。
 
 可靠性、微软提供程序状态和编译数据库通知模型由调用方传入 `vscode.l10n`。按问题代码决定颜色与菜单，按通知项的 `action` 分派操作。缓存工作线程保留原始原因，界面由 `cacheWarningMessage()` 翻译已知原因。新增文案后运行 `npm run l10n:export`，补齐简体中文资源，再用 [analysisLocalization](../../test/unit/analysisLocalization.test.ts) 检查实际生成的状态、原因及按钮。
 

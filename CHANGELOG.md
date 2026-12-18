@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Review skipped Built-in Index files by reason in Project Diagnostics. The status bar warns about unaddressed non-binary omissions and links to file actions and model budget recommendations.
-- Retry a file, silence or restore a warning for one file and reason, approve a larger file individually, or raise the workspace limits and update the index.
+- Filter and select skipped files across pages to retry them, copy paths, ignore or restore warnings, or manage individual size exceptions in one batch. You can also adjust workspace file and index limits.
 
 ## 0.25.5
 
