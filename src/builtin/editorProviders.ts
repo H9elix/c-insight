@@ -40,5 +40,22 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
     vscode.languages.registerDefinitionProvider(selector, {
       provideDefinition: (doc, pos, token) => run(doc, token, async () => locations(await analysis.definition(doc.uri, pos, token))),
     }),
+    vscode.languages.registerDeclarationProvider(selector, {
+      provideDeclaration: (doc, pos, token) => run(doc, token, async () => locations(await analysis.declaration(doc.uri, pos, token))),
+    }),
+    vscode.languages.registerReferenceProvider(selector, {
+      provideReferences: (doc, pos, context, token) => run(doc, token, async () =>
+        locations(await analysis.references(doc.uri, pos, context.includeDeclaration, token))),
+    }),
+    vscode.languages.registerHoverProvider(selector, {
+      provideHover: (doc, pos, token) => run(doc, token, async () => {
+        const range = doc.getWordRangeAtPosition(pos);
+        if (!range) return;
+        const signature = await analysis.hover(doc.uri, pos, token);
+        if (!signature) return;
+        const code = signature.replace(/^`{3}cpp\n/, "").replace(/\n`{3}$/, "");
+        return new vscode.Hover(new vscode.MarkdownString().appendCodeblock(code, doc.languageId), range);
+      }),
+    }),
   ];
 }
