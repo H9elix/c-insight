@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
 import type { DocumentSymbol } from "vscode-languageclient/node";
 import type { SourceRange } from "./model";
-import type { LocationResult } from "../models/types";
+import type { CallNode, LocationResult } from "../models/types";
 import { BUILTIN_EXTENSIONS } from "./model";
 import { isBuiltinCachePath } from "./cachePolicy";
 
@@ -50,7 +50,33 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
     return undefined;
   }
 
+  // VS Code keeps the provider's original items for expansion. Retain the worker
+  // ID and source proof, never rebind a stale item from just a name and position.
+  const callNodes = new WeakMap<vscode.CallHierarchyItem, CallNode>();
+  const callItem = (node: CallNode) => {
+    const { kind, name, detail, uri, range, selectionRange } = node.raw;
+    const item = new vscode.CallHierarchyItem(kind - 1, name, detail ?? "", vscode.Uri.parse(uri),
+      nativeRange(range), nativeRange(selectionRange));
+    callNodes.set(item, node);
+    return item;
+  };
   return [
+    vscode.languages.registerCallHierarchyProvider(selector, {
+      prepareCallHierarchy: (doc, pos, token) => run(doc, token, async () =>
+        (await analysis.prepareCallHierarchy(doc.uri, pos, token)).map(callItem)),
+      provideCallHierarchyIncomingCalls: (item, token) => run(undefined, token, async () => {
+        const node = callNodes.get(item);
+        if (!node) return [];
+        return (await analysis.incomingCalls(node, token)).map(edge =>
+          new vscode.CallHierarchyIncomingCall(callItem(analysis.callNode(edge.from)), edge.fromRanges.map(nativeRange)));
+      }),
+      provideCallHierarchyOutgoingCalls: (item, token) => run(undefined, token, async () => {
+        const node = callNodes.get(item);
+        if (!node) return [];
+        return (await analysis.outgoingCalls(node, token)).map(edge =>
+          new vscode.CallHierarchyOutgoingCall(callItem(analysis.callNode(edge.to)), edge.fromRanges.map(nativeRange)));
+      }),
+    }),
     vscode.languages.registerDocumentSymbolProvider(selector, {
       provideDocumentSymbols: (doc, token) => run(doc, token, async () => {
         const nodes = await analysis.documentSymbols(doc.uri);
