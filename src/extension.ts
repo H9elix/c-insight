@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
 import { AnalysisService } from "./analysis/analysisService";
 import { BuiltinService } from "./builtin/builtinService";
+import { manageEditorProviders } from "./builtin/editorIntegration";
 import { showIndexActivity } from "./builtin/indexProgress";
 import { configuredAnalysisEngine, showInvalidAnalysisEngine, type AnalysisEngine } from "./analysis/analysisEngine";
 import {
@@ -1028,6 +1029,13 @@ export async function activate(
   await projectDiagnostics.refresh();
 
   registerProviderSettingRestore(context);
+  if (builtin) context.subscriptions.push(manageEditorProviders(
+    () => [],
+    conflicts => {
+      scheduleProjectDiagnosticsRefresh(0);
+      if (conflicts.length) void warnAboutConflicts(context, "builtin", undefined, providerConflictPromptState, conflicts);
+    },
+  ));
   const startBrowsing = async () => {
     await projectDiagnostics.refresh();
     if (initialSession) {
@@ -1215,11 +1223,12 @@ async function warnAboutConflicts(
   engine: "clangd" | "microsoft" | "builtin",
   resource?: vscode.Uri,
   promptState?: ProviderConflictPromptState,
+  detected?: string[],
 ): Promise<void> {
   if (context.workspaceState.get<boolean>("ignoredProviderConflict")) {
     return;
   }
-  const conflicts = activeProviderConflicts({
+  const conflicts = detected ?? activeProviderConflicts({
     engine,
     llvmClangdActive: Boolean(
       vscode.extensions.getExtension(LLVM_CLANGD_EXTENSION_ID)?.isActive,
@@ -1250,7 +1259,9 @@ async function warnAboutConflicts(
     const openSettings = vscode.l10n.t("Open Settings");
     const ignoreWorkspace = vscode.l10n.t("Ignore for Workspace");
     const action = await vscode.window.showWarningMessage(
-      vscode.l10n.t("C Insight detected enabled C/C++ providers ({providers}). This may cause duplicate navigation results and indexing. {target}", {
+      engine === "builtin" ? vscode.l10n.t("C Insight paused its editor features because {providers} is active. C Insight views still use the Built-in Index. {target}", {
+        providers: conflicts.join(", "), target: workspaceSettingTargetDescription(),
+      }) : vscode.l10n.t("C Insight detected enabled C/C++ providers ({providers}). This may cause duplicate navigation results and indexing. {target}", {
         providers: conflicts.join(", "),
         target: workspaceSettingTargetDescription(),
       }),

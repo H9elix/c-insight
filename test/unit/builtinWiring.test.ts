@@ -10,11 +10,11 @@ import { initialIndexProgress } from "../../src/clangd/indexProgress";
 import { sessionForAnalysisEngine } from "../../src/session/workspaceSessionModel";
 
 describe("standalone source-index integration contracts", () => {
-  it("uses an independent engine identity without external-provider configuration actions", () => {
+  it("keeps the independent index while detecting competing editor services", () => {
     assert.equal(analysisEngineDisplayName("builtin"), "Built-in Index");
     assert.doesNotMatch(compilationDatabaseChangePresentation(english, "builtin", "changed").message, /restart clangd/i);
     assert.deepEqual(activeProviderConflicts({ engine: "builtin", llvmClangdActive: true, llvmClangdEnabled: true,
-      microsoftCppActive: true, microsoftIntelliSenseEngine: "default" }), []);
+      microsoftCppActive: true, microsoftIntelliSenseEngine: "default" }), ["llvm-vs-code-extensions.vscode-clangd", "ms-vscode.cpptools"]);
   });
   it("reports syntax scope instead of a missing compile database and shows its own indexing activity", () => {
     const reliability = evaluateReliability(english, { clangdState: "indexing", engineLabel: "Built-in Index", indexStatus: "indexing",

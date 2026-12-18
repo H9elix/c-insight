@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { ClangdManager } from "../clangd/clangdManager";
 import { AnalysisService } from "../analysis/analysisService";
 import { emptyBuiltinStats } from "../builtin/model";
+import { editorConflicts } from "../builtin/editorIntegration";
 import { builtinFileNodes, runBuiltinFileAction } from "./builtinFileDiagnostics";
 import { CallHierarchyRepository } from "../callHierarchy/callHierarchyRepository";
 import {
@@ -177,6 +178,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
         ? (sourceIndex.available ? vscode.l10n.t("Updating; previous index available") : vscode.l10n.t("Indexing"))
         : sourceIndex?.pendingChanges ? vscode.l10n.t("Pending") : vscode.l10n.t("Idle");
     const state = this.engine === "builtin" ? sourceIndex?.state ?? "idle" : this.manager.currentState;
+    const external = this.engine === "builtin" ? editorConflicts() : [];
     const config = readConfiguration();
     const engineLabel = this.engine === "builtin" ? vscode.l10n.t("Built-in Index")
       : this.engine === "microsoft" ? vscode.l10n.t("Microsoft C/C++ language service (cpptools)") : "clangd";
@@ -283,6 +285,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
         this.engine === "builtin"
           ? [
               detail(vscode.l10n.t("Analysis"), vscode.l10n.t("Bundled C/C++ syntax index; no external language service"), "database"),
+              detail(vscode.l10n.t("Native editor features"), external.length
+                ? vscode.l10n.t("Paused for {providers}. C Insight views still use the Built-in Index.", { providers: external.join(", ") })
+                : vscode.l10n.t("Enabled"), "code"),
               ...(this.analysis.setup?.actions.map(action =>
                 actionDetail(action.label, "", "arrow-right", action.command)) ?? []),
               ...(builtinProgress ? [detail(vscode.l10n.t("Index progress"),

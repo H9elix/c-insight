@@ -13,13 +13,12 @@ export interface ProviderConflictInputs {
 export function activeProviderConflicts(
   inputs: ProviderConflictInputs,
 ): string[] {
-  if (inputs.engine === "builtin") return [];
   const conflicts: string[] = [];
   if (inputs.llvmClangdActive && inputs.llvmClangdEnabled) {
     conflicts.push(LLVM_CLANGD_EXTENSION_ID);
   }
   if (
-    inputs.engine === "clangd" &&
+    inputs.engine !== "microsoft" &&
     inputs.microsoftCppActive &&
     inputs.microsoftIntelliSenseEngine !== "disabled"
   ) {
