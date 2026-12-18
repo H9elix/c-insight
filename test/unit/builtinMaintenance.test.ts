@@ -26,7 +26,7 @@ function fixture() {
   const workspace = Object.fromEntries(["onDidSaveTextDocument", "onDidCreateFiles", "onDidDeleteFiles", "onDidRenameFiles", "onDidCloseTextDocument", "onDidChangeTextDocument", "onDidChangeWorkspaceFolders", "onDidChangeConfiguration"].map(key => [key, noop]));
   const module = { exports: {} as any };
   runInNewContext(compiled, { module, exports: module.exports, setTimeout, clearTimeout, require: (id: string) => {
-    if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
+    if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, getWorkspaceFolder: () => ({}), createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
     if (id === "./model") return model;
     if (id === "./indexConsent") return { IndexConsent: class { required = false; dispose() {} }, indexScopeId: () => "workspace" };
     if (id === "./snapshotCache") return {};
@@ -96,6 +96,38 @@ describe("explicit source-index maintenance", () => {
     f.service.invalidate(true); await rejected;
     gate.release(); await flush(); await f.service.whenIdle();
     assert.equal(f.batches.length, 2); assert(!f.batches[1].rebuild);
+  });
+  it("commits a multi-file action once and keeps distinct reasons for one URI", async () => {
+    const f = fixture(), service = f.service, state = new Map<string, unknown>();
+    const writes: string[] = [], calls: string[] = [];
+    service.context.workspaceState = {
+      get: (key: string, fallback: unknown) => state.get(key) ?? fallback,
+      update: (key: string, value: unknown) => { state.set(key, value); writes.push(key); },
+    };
+    service.worker = {};
+    service.send = async (op: string) => { calls.push(op); };
+    const a = "file:///a/x.c", b = "file:///b/x.c";
+    const rules = [{ uri: a, reason: "size" }, { uri: a, reason: "read" }, { uri: b, reason: "encoding" }];
+    await service.setIgnoredRules([...rules, rules[0], { uri: b, reason: "binary" }], true);
+    assert.equal(service.ignored.length, 3);
+    await service.setIgnoredRules([rules[0], rules[2]], false);
+    assert.equal(service.ignored.length, 1);
+    assert.equal(service.ignored[0].reason, "read");
+    assert.deepEqual(calls, ["setIgnored", "setIgnored"]);
+    assert.equal(f.batches.length, 0);
+    await service.setFileLimits(new Map([[a, 3 * resources.MiB], [b, 17 * resources.MiB]]));
+    assert.equal(service.fileLimits.get(b), 17 * resources.MiB);
+    assert.equal(service.fileLimits.get(a), 3 * resources.MiB);
+    assert.equal(f.batches.length, 1);
+    await service.setFileLimits(new Map([[a, undefined], [b, undefined]]));
+    assert.equal(service.fileLimits.size, 0);
+    assert.equal(f.batches.length, 2);
+    assert.deepEqual(writes, ["builtinIgnored.workspace", "builtinIgnored.workspace", "builtinLimits.workspace", "builtinLimits.workspace"]);
+    service.blocked = false;
+    await service.retryFiles([a, b, a].map(uri => ({ toString: () => uri, fsPath: uri })));
+    assert.equal(f.batches.length, 3);
+    assert.equal(f.batches[2].changes.length, 2);
+    assert.equal(f.batches[2].full, false);
   });
   it("can revoke a size exception after worker failure without starting another scan", async () => {
     const f = fixture(), uri = "file:///large.c";

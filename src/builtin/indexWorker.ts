@@ -45,7 +45,8 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     if (busy) foreground++;
     try {
       const result = await handle(message.method, message.params);
-      parentPort?.postMessage({ id: message.id, result, stats: message.method === "skipPage" ? undefined : stats, generation });
+      const inspect = message.method === "skipPage" || message.method === "fileCoverage";
+      parentPort?.postMessage({ id: message.id, result, stats: inspect ? undefined : stats, generation });
     }
     catch (error) {
       if ((message.method === "sync" || message.method === "initialize") && !String(error).includes("superseded")) {
@@ -56,7 +57,7 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     } finally { if (busy) foreground--; }
   };
   // A build awaits a different CPU thread. Queries and invalidation never queue behind it.
-  if (["query", "stats", "invalidate", "skipPage", "setIgnored"].includes(message.method)) void run();
+  if (["query", "stats", "invalidate", "skipPage", "fileCoverage", "setIgnored"].includes(message.method)) void run();
   else pending = pending.then(run);
 });
 
@@ -84,6 +85,13 @@ async function handle(method: string, params: any): Promise<unknown> {
   }
   if (method === "sync") return synchronize(params);
   if (method === "skipPage") return skipPage(params);
+  if (method === "fileCoverage") {
+    return (params.uris as string[]).map(uri => {
+      const file = skipped.get(uri);
+      if (file) return { reason: file.reason, size: file.size, ignored: skipGroup(file) === "ignored" };
+      return disk.has(uri) ? "indexed" : "missing";
+    });
+  }
   if (method === "setIgnored") {
     ignored = new Set((params.rules as IgnoreRule[]).map(ignoreKey));
     summarizeSkips();

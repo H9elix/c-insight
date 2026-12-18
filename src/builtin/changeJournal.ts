@@ -1,4 +1,4 @@
-export interface SourceChange { uri: string; path: string; deleted?: boolean }
+export interface SourceChange { uri: string; path: string; deleted?: boolean; retry?: boolean }
 export interface SourceChangeBatch { full: boolean; epoch: number; changes: SourceChange[]; rebuild?: boolean }
 
 /** Detaching a batch never consumes notifications that arrive while it is processed. */

@@ -527,6 +527,10 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(next.stats.generation, stats.generation);
       assert.equal(next.stats.skipped, 1000);
       assert.deepEqual((await connection.send("skipPage", page)).result, []);
+      await connection.send("setIgnored", { rules: [{ uri: files[1].uri, reason: "size" }] });
+      const states = await connection.send("fileCoverage", { uris: [files[1].uri, files[0].uri, files[999].uri] });
+      assert.equal(states.stats, undefined);
+      assert.deepEqual(states.result, [{ reason: "size", size: 10, ignored: true }, "missing", { reason: "size", size: 10, ignored: false }]);
     } finally { await connection.stop(); }
   });
 
@@ -562,6 +566,7 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(connection.progress.at(-1)?.files.completed, 1);
       assert.equal(freed.stats.files, 1); assert.equal(freed.stats.skipped, 0); assert.equal(freed.stats.checked, 1);
       assert.equal(freed.stats.budgetSkippedBytes, 0);
+      assert.deepEqual((await connection.send("fileCoverage", { uris: source.map(file => file.uri) })).result, ["missing", "indexed"]);
       assert.deepEqual(freed.stats.ignoredReasons, {});
       const resized = await connection.send("sync", { ...sync, maximumFileSize: 1, files: [source[1]] });
       assert.deepEqual(resized.stats.skipReasons, { size: 1 });

@@ -54,6 +54,8 @@ export function actionableSkips(stats: BuiltinIndexStats): number {
   return Math.max(0, stats.skipped - (stats.skipReasons?.binary ?? 0) - ignoredCount(stats));
 }
 export interface SkipPage { revision: number; reason: SkipGroup; offset: number }
+/** Committed disk coverage, independent of any unsaved editor overlay. */
+export type FileCoverage = "indexed" | "missing" | { reason: BuiltinSkipReason; size?: number; ignored: boolean };
 export const emptyBuiltinStats = (): BuiltinIndexStats => ({
   state: "idle", files: 0, symbols: 0, occurrences: 0, parsed: 0, reused: 0,
   skipped: 0, parseErrorFiles: 0, cacheLoaded: false, cacheSaved: false,

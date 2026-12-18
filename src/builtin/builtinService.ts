@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
 import { minimatch } from "minimatch";
-import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats, type BuiltinSkippedFile, type IgnoreRule, type SkipPage } from "./model";
+import { BUILTIN_EXTENSIONS, BUILTIN_GLOB, emptyBuiltinStats, type BuiltinIndexStats, type BuiltinSkippedFile, type FileCoverage, type IgnoreRule, type SkipPage } from "./model";
 import { builtinCacheLocation, isBuiltinCachePath, isBuiltinCacheEvent } from "./cachePolicy";
 import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
@@ -13,7 +13,7 @@ import { SnapshotCache } from "./snapshotCache";
 
 export interface AnalysisBackend {
   readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog" | "ignored" | "setIgnored" |
-    "fileLimits" | "setFileLimit" | "whenIdle">;
+    "fileLimits" | "setFileLimit" | "whenIdle" | "fileCoverage" | "setFileLimits" | "setIgnoredRules" | "retryFiles">;
   readonly consent?: IndexConsent;
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
@@ -112,12 +112,19 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   get fileLimits(): Map<string, number> {
     return new Map(this.context.workspaceState.get<[string, number][]>("builtinLimits." + indexScopeId(), []));
   }
-  async setFileLimit(uri: string, cap?: number): Promise<void> {
+  setFileLimit(uri: string, cap?: number): Promise<void> {
+    return this.setFileLimits(new Map([[uri, cap]]));
+  }
+  async setFileLimits(changes: ReadonlyMap<string, number | undefined>): Promise<void> {
     const scope = indexScopeId();
-    if (!scope || (cap !== undefined && !this.status.available)) return;
+    if (!scope || !changes.size) return;
     const limits = this.fileLimits;
-    if (cap === undefined) limits.delete(uri);
-    else limits.set(uri, cap);
+    const available = this.status.available;
+    for (const [uri, cap] of changes) {
+      if (cap === undefined) limits.delete(uri);
+      else if (available) limits.set(uri, cap);
+      else return;
+    }
     await this.context.workspaceState.update("builtinLimits." + scope, limits.size ? [...limits] : undefined);
     if (scope !== indexScopeId() || this.failure || this.consent.required) return;
     this.invalidate(true);
@@ -126,11 +133,23 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   get ignored(): IgnoreRule[] {
     return this.context.workspaceState.get<IgnoreRule[]>("builtinIgnored." + indexScopeId(), []);
   }
-  async setIgnored({ uri, reason }: IgnoreRule, ignore: boolean): Promise<void> {
+  setIgnored(rule: IgnoreRule, ignore: boolean): Promise<void> {
+    return this.setIgnoredRules([rule], ignore);
+  }
+  async setIgnoredRules(selected: readonly IgnoreRule[], ignore: boolean): Promise<void> {
     const scope = indexScopeId();
-    if (!scope || reason === "binary") return;
-    const rules = this.ignored.filter(rule => rule.uri !== uri || rule.reason !== reason);
-    if (ignore) rules.push({ uri, reason });
+    if (!scope) return;
+    const key = ({ uri, reason }: IgnoreRule) => reason + ":" + uri;
+    const merged = new Map(this.ignored.map(rule => [key(rule), rule]));
+    const before = merged.size;
+    for (const { uri, reason } of selected) {
+      if (reason === "binary") continue;
+      const rule = { uri, reason };
+      if (ignore) merged.set(key(rule), rule);
+      else merged.delete(key(rule));
+    }
+    if (before === merged.size) return;
+    const rules = [...merged.values()];
     await this.context.workspaceState.update("builtinIgnored." + scope, rules.length ? rules : undefined);
     if (scope === indexScopeId() && this.worker) await this.send("setIgnored", { rules });
   }
@@ -140,10 +159,21 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const files = await this.send("skipPage", page) as BuiltinSkippedFile[];
     return this.status.available && page.revision === this.stats.skipRevision ? files : [];
   }
-  async retryFile(uri: vscode.Uri): Promise<void> {
-    if (!this.status.available || !vscode.workspace.getWorkspaceFolder(uri)) return;
+  async fileCoverage(uris: string[]): Promise<FileCoverage[]> {
+    if (!this.status.available) throw new vscode.CancellationError();
+    return this.send("fileCoverage", { uris }) as Promise<FileCoverage[]>;
+  }
+  retryFile(uri: vscode.Uri): Promise<void> { return this.retryFiles([uri]); }
+  async retryFiles(uris: readonly vscode.Uri[]): Promise<void> {
+    if (!this.status.available || !uris.length) return;
+    let recorded = false;
+    for (const uri of uris) {
+      if (!vscode.workspace.getWorkspaceFolder(uri)) continue;
+      this.journal.record({ uri: uri.toString(), path: uri.fsPath, retry: true });
+      recorded = true;
+    }
+    if (!recorded) return;
     this.changeRevision++; this.buildError = undefined;
-    this.journal.record({ uri: uri.toString(), path: uri.fsPath });
     this.invalidationEmitter.fire();
     await this.whenIdle();
   }
@@ -363,6 +393,13 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     const deleted: string[] = [];
     if (!roots.length) files = [];
     else if (batch.full) { this.fullScans++; files = await vscode.workspace.findFiles(BUILTIN_GLOB); }
+    else if (batch.changes.length >= 100 && batch.changes.some(change => change.retry)) {
+      // Avoid thousands of round trips to the remote file service. Keep the
+      // actual update incremental, including removals and files.exclude.
+      const pending = new Set(batch.changes.map(change => change.uri));
+      files = (await vscode.workspace.findFiles(BUILTIN_GLOB)).filter(uri => pending.delete(uri.toString()));
+      for (const uri of pending) deleted.push(uri);
+    }
     else {
       files = [];
       for (const change of batch.changes) {
