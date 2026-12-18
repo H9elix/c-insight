@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
 import { createOnigScanner, createOnigString, loadWASM } from "vscode-oniguruma";
 import { INITIAL, Registry, parseRawGrammar, type StateStack } from "vscode-textmate";
 import type { PreviewTokenType } from "./previewColors";
@@ -46,12 +46,20 @@ function categoryFor(scopes: readonly string[]): PreviewTokenType | undefined {
   return undefined;
 }
 
-const grammars = workerData.grammars as Record<string, string>;
+const grammars = new Map([
+  ["source.c", "c.tmLanguage.json"],
+  ["source.cpp", "cpp.tmLanguage.json"],
+  ["source.cpp.embedded.macro", "cpp.embedded.macro.tmLanguage.json"],
+]);
 const registry = new Registry({
   onigLib: readFile(join(__dirname, "textmate", "onig.wasm"))
     .then(data => loadWASM(data)).then(() => ({ createOnigScanner, createOnigString })),
-  loadGrammar: async scope => Object.hasOwn(grammars, scope)
-    ? parseRawGrammar(grammars[scope], scope + ".json") : null,
+  loadGrammar: async scope => {
+    const name = grammars.get(scope);
+    if (!name) return null;
+    const source = await readFile(join(__dirname, "..", "resources", "textmate", name), "utf8");
+    return parseRawGrammar(source, name);
+  },
 });
 
 const documents = new Map<string, { checkpoints: Map<number, StateStack>; tail?: [number, StateStack] }>();

@@ -5,28 +5,8 @@ import type { SyntaxRequest, SyntaxSpan } from "./previewTextMateWorker";
 
 const maximumDocumentSize = 2 * 1024 * 1024;
 const budget = 250;
-const supportedScopes = new Set(["source.c", "source.cpp", "source.cpp.embedded.macro", "source.c.platform"]);
-
-async function loadGrammars(): Promise<Record<string, string>> {
-  const extension = vscode.extensions.getExtension("vscode.cpp");
-  const contributions = extension?.packageJSON.contributes?.grammars as
-    { scopeName: string; path: string }[] | undefined;
-  const grammars: Record<string, string> = {};
-  if (!extension || !contributions) return grammars;
-  await Promise.all(contributions.filter(entry => supportedScopes.has(entry.scopeName)).map(async entry => {
-    try {
-      const bytes = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(extension.extensionUri, entry.path));
-      grammars[entry.scopeName] = Buffer.from(bytes).toString("utf8");
-    } catch {
-      // An unavailable grammar leaves the preview on its lexical fallback.
-    }
-  }));
-  return grammars;
-}
-
 export class PreviewTextMate implements vscode.Disposable {
   private worker?: Worker;
-  private grammars?: Promise<Record<string, string>>;
   private active?: { key: string; promise: Promise<SyntaxSpan[][] | undefined> };
   private readonly documents = new WeakMap<vscode.TextDocument, number>();
   private nextDocument = 0;
@@ -59,12 +39,10 @@ export class PreviewTextMate implements vscode.Disposable {
   }
 
   private async run(request: SyntaxRequest): Promise<SyntaxSpan[][] | undefined> {
-    this.grammars ??= loadGrammars();
-    const grammars = await this.grammars;
-    if (this.disposed || !grammars[request.scope] || Date.now() >= request.deadline) return undefined;
+    if (this.disposed || Date.now() >= request.deadline) return undefined;
     const root = vscode.extensions.getExtension("H9elix.c-insight")?.extensionPath;
     const directory = root ? join(root, "dist") : __dirname;
-    const worker = this.worker ??= new Worker(join(directory, "previewTextMateWorker.js"), { workerData: { grammars } });
+    const worker = this.worker ??= new Worker(join(directory, "previewTextMateWorker.js"));
     return new Promise(resolve => {
       const finish = (result?: SyntaxSpan[][]) => {
         clearTimeout(watchdog);

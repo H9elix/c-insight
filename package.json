@@ -49,6 +49,7 @@
     "dist/textSearchWorker.js",
     "dist/previewTextMateWorker.js",
     "dist/textmate/onig.wasm",
+    "resources/textmate/*",
     "dist/textmate/ONIGURUMA-NOTICES.txt",
     "dist/builtinIndexWorker.js",
     "dist/tree-sitter/*.wasm",
