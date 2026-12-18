@@ -195,14 +195,14 @@ export class BuiltinIndex {
     return occurrence ? this.resolve(file, occurrence) : [];
   }
 
-  private references(symbols: IndexedSymbol[], includeDeclaration: boolean) {
+  private references(symbols: IndexedSymbol[], includeDeclaration: boolean, onlyFile?: IndexedFile) {
     const ids = new Set(symbols.flatMap(symbol => this.canonical(symbol)).map(symbol => symbol.id));
     const result: Array<{ uri: string; range: SourceRange }> = [];
     for (const name of new Set(symbols.map(symbol => symbol.name))) {
-      for (const { file, occurrence } of this.occurrencesOf(name)) {
+      for (const { file, occurrence } of this.occurrencesOf(name, onlyFile)) {
         if (this.resolve(file, occurrence).some(symbol => ids.has(symbol.id))) result.push({ uri: file.uri, range: occurrence.range });
       }
-      if (includeDeclaration) for (const symbol of this.symbolsNamed(name)) {
+      if (includeDeclaration) for (const symbol of onlyFile ? this.fileNames.get(onlyFile.uri)?.get(name) ?? [] : this.symbolsNamed(name)) {
         if (this.canonical(symbol).some(symbol => ids.has(symbol.id))) result.push(location(symbol));
       }
     }
@@ -223,7 +223,10 @@ export class BuiltinIndex {
     if (method === "textDocument/symbolInfo") return symbols.map(symbol => ({ name: symbol.name, containerName: symbol.qualifiedName, usr: symbol.id, id: symbol.id }));
     if (method === "textDocument/signatureHelp") return null;
     if (method === "textDocument/prepareCallHierarchy") return symbols.map(item);
-    if (method === "textDocument/documentHighlight") return this.references(symbols, true).filter(entry => entry.uri === uri).map(entry => ({ range: entry.range, kind: 1 }));
+    if (method === "textDocument/documentHighlight") {
+      const file = this.files.get(uri);
+      return file ? this.references(symbols, true, file).map(entry => ({ range: entry.range, kind: 1 })) : [];
+    }
     if (method === "textDocument/documentSymbol") {
       const file = this.files.get(uri); if (!file) return [];
       return documentOutline(file);
@@ -264,8 +267,12 @@ export class BuiltinIndex {
     throw new Error(`Built-in Index does not support ${method}`);
   }
 
-  private *occurrencesOf(name: string): Iterable<{ file: IndexedFile; occurrence: IndexedOccurrence }> {
+  private *occurrencesOf(name: string, onlyFile?: IndexedFile): Iterable<{ file: IndexedFile; occurrence: IndexedOccurrence }> {
     const group = this.occurrences.get(name); if (!group) return;
+    if (onlyFile) {
+      for (const i of group.get(onlyFile) ?? []) yield { file: onlyFile, occurrence: onlyFile.occurrences[i] };
+      return;
+    }
     for (const [file, indexes] of group) for (const index of indexes) yield { file, occurrence: file.occurrences[index] };
   }
 }

@@ -37,6 +37,14 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
   }
 
   return [
+    vscode.languages.registerDocumentHighlightProvider(selector, {
+      provideDocumentHighlights: (doc, pos, token) => run(doc, token, async () => {
+        if (!doc.getWordRangeAtPosition(pos)) return;
+        const results = await analysis.documentHighlights(doc.uri, pos, token);
+        return results.map(({ range: { start, end } }) => new vscode.DocumentHighlight(
+          new vscode.Range(start.line, start.character, end.line, end.character), vscode.DocumentHighlightKind.Text));
+      }),
+    }),
     vscode.languages.registerDefinitionProvider(selector, {
       provideDefinition: (doc, pos, token) => run(doc, token, async () => locations(await analysis.definition(doc.uri, pos, token))),
     }),

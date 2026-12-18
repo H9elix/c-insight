@@ -35,6 +35,18 @@ function fixture(files: Record<string, string>) {
 }
 
 describe("Built-in Index standalone source index", () => {
+  it("highlights only the selected binding without visiting another file's postings", () => {
+    const { models, query } = fixture({
+      "a.c": "int a(int n){return n+1;}\nint b(int n){return n+2;}",
+      "b.c": "int c(int n){return n;}",
+    });
+    Object.defineProperty(models["b.c"], "occurrences", { get() { throw Error("visited another file"); } });
+    for (const n of [0, 1]) {
+      const hits = query("textDocument/documentHighlight", "a.c", "n", n * 2 + 1);
+      assert.equal(hits.length, 2);
+      for (const hit of hits) { assert.equal(hit.range.start.line, n); assert.equal(hit.kind, 1); }
+    }
+  });
   it("keeps the manual preview fixture's platform definitions separate from private names", async () => {
     const dir = path.resolve("test/fixtures/definition-candidates");
     const { query, models } = fixture({

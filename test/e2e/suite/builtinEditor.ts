@@ -12,4 +12,7 @@ export async function verifyBuiltinEditor(doc: vscode.TextDocument, position: vs
   assert.equal(refs.filter(entry => entry.uri.path === doc.uri.path).length, 2);
   const hover = await query<vscode.Hover>("vscode.executeHoverProvider");
   assert.match(JSON.stringify(hover), /report/);
+  const marks = await query<vscode.DocumentHighlight>("vscode.executeDocumentHighlights");
+  assert.equal(marks.length, 2);
+  assert(marks.every(mark => mark.kind === vscode.DocumentHighlightKind.Text));
 }
