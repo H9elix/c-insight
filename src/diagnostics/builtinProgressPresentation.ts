@@ -3,7 +3,7 @@ import { filePercentage, showIndexActivity, type BuiltinProgress, type BuiltinTi
 import type { BuiltinIndexStats } from "../builtin/model";
 import { builtinReliability, type ReliabilityIssue } from "./analysisReliability";
 import { reliabilityStatusPresentation } from "./reliabilityStatusPresentation";
-import { modelUsage, skipSummary } from "./builtinFileDiagnostics";
+import { modelUsage, skipSummary } from "./builtinSkipLabels";
 
 export function indexDuration(ms: number, live = false): string {
   if (!live && ms < 1000) return `${ms} ms`;

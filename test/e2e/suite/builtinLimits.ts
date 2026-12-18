@@ -10,10 +10,10 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
   const { showWarningMessage, showInputBox, showQuickPick, showErrorMessage } = api;
   let pick = "", confirm = false;
   const errors: string[] = [];
-  api.showQuickPick = async (rows: vscode.QuickPickItem[]) => {
+  api.showQuickPick = async (rows: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
     const option = rows.find(row => row.label.includes(pick));
     assert(option, "No file option: " + pick);
-    return option;
+    return options?.canPickMany ? [option] : option;
   };
   api.showInputBox = async (options: vscode.InputBoxOptions) => {
     assert(options.validateInput!("0")); assert(options.validateInput!("1048576"));

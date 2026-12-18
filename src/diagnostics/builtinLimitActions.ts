@@ -42,7 +42,7 @@ async function updateWorkspace(service: Service, setting: SizeSetting, value: nu
   } finally { listener.dispose(); clearTimeout(timer); }
 }
 
-function impact(): string {
+export function impact(): string {
   return vscode.l10n.t("C Insight will update this workspace's index. Larger models may increase memory use, cache size and indexing time.");
 }
 
@@ -91,22 +91,4 @@ export function fileException(service: Service, file: BuiltinSkippedFile): FileO
     if (!current(scope, service, revision) || !vscode.workspace.getWorkspaceFolder(uri)) return;
     await service.setFileLimit(file.uri, limit * MiB);
   } };
-}
-
-export async function revokeException(service: Service): Promise<void> {
-  const scope = indexScopeId();
-  const rows = [...service.fileLimits].map(([uri, cap]) => ({
-    label: vscode.workspace.asRelativePath(vscode.Uri.parse(uri)), description: `${cap / MiB} MiB`, uri, cap,
-  }));
-  const choice = await vscode.window.showQuickPick(rows, { title: vscode.l10n.t("Select a file to restore the workspace size limit") });
-  if (!choice || !scope || scope !== indexScopeId()) return;
-  const apply = service.status.workerFailed ? vscode.l10n.t("Restore File Size Limit") : vscode.l10n.t("Restore Limit and Update Index");
-  if (await vscode.window.showWarningMessage(choice.label, { modal: true, detail: vscode.l10n.t("Files over the workspace limit will be skipped again.") }, apply) !== apply) return;
-  if (scope !== indexScopeId() || service.fileLimits.get(choice.uri) !== choice.cap) return;
-  await service.setFileLimit(choice.uri);
-  if (service.status.workerFailed) {
-    const reload = vscode.l10n.t("Reload Window");
-    void vscode.window.showInformationMessage(vscode.l10n.t("File size limit restored. Reload the window to restart the Built-in Index."), reload)
-      .then(answer => { if (answer === reload) void vscode.commands.executeCommand("workbench.action.reloadWindow"); });
-  }
 }

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
 import { verifyLimits } from "./builtinLimits";
+import { verifyBatch } from "./builtinBatch";
 import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
@@ -176,6 +177,7 @@ export async function run(): Promise<void> {
   console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root, status, views);
   await verifyLimits(builtin, views, root);
+  await verifyBatch(builtin, views, root, status);
   await verifyNonblocking(builtin, analysis, views, root, status);
   await verifyIndexMaintenance(builtin, analysis, views);
   assertLastBuild("rebuild");
