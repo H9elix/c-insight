@@ -1,10 +1,24 @@
 import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
+import type { DocumentSymbol } from "vscode-languageclient/node";
+import type { SourceRange } from "./model";
 import type { LocationResult } from "../models/types";
 import { BUILTIN_EXTENSIONS } from "./model";
 import { isBuiltinCachePath } from "./cachePolicy";
 
 const selector: vscode.DocumentSelector = ["c", "cpp"].map(language => ({ scheme: "file", language }));
+
+function nativeRange({ start, end }: SourceRange): vscode.Range {
+  return new vscode.Range(start.line, start.character, end.line, end.character);
+}
+
+// LSP SymbolKind is one-based. VS Code's public enum is zero-based.
+function outline(symbol: DocumentSymbol): vscode.DocumentSymbol {
+  const result = new vscode.DocumentSymbol(symbol.name, symbol.detail ?? "", symbol.kind - 1,
+    nativeRange(symbol.range), nativeRange(symbol.selectionRange));
+  result.children = symbol.children?.map(outline) ?? [];
+  return result;
+}
 
 function locations(values: LocationResult[]): vscode.Location[] {
   const unique = new Map<string, vscode.Location>();
@@ -37,12 +51,23 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
   }
 
   return [
+    vscode.languages.registerDocumentSymbolProvider(selector, {
+      provideDocumentSymbols: (doc, token) => run(doc, token, async () => {
+        const nodes = await analysis.documentSymbols(doc.uri);
+        return nodes.filter((item): item is DocumentSymbol => "selectionRange" in item).map(outline);
+      }, true),
+    }),
+    vscode.languages.registerWorkspaceSymbolProvider({
+      provideWorkspaceSymbols: (query, token) => run(undefined, token, async () =>
+        (await analysis.workspaceSymbols(query.trim(), token, 1000)).map(item =>
+          new vscode.SymbolInformation(item.name, item.kind - 1, item.containerName ?? "",
+            new vscode.Location(vscode.Uri.parse(item.location.uri), nativeRange(item.location.range))))),
+    }),
     vscode.languages.registerDocumentHighlightProvider(selector, {
       provideDocumentHighlights: (doc, pos, token) => run(doc, token, async () => {
         if (!doc.getWordRangeAtPosition(pos)) return;
         const results = await analysis.documentHighlights(doc.uri, pos, token);
-        return results.map(({ range: { start, end } }) => new vscode.DocumentHighlight(
-          new vscode.Range(start.line, start.character, end.line, end.character), vscode.DocumentHighlightKind.Text));
+        return results.map(({ range }) => new vscode.DocumentHighlight(nativeRange(range), vscode.DocumentHighlightKind.Text));
       }),
     }),
     vscode.languages.registerDefinitionProvider(selector, {

@@ -10,10 +10,17 @@ const item = (symbol: IndexedSymbol) => ({ name: symbol.name, kind: symbol.kind,
   uri: symbol.uri, range: symbol.range, selectionRange: symbol.selectionRange, data: { builtinSymbolId: symbol.id } });
 
 export function documentOutline(file: IndexedFile): unknown[] {
-  const outline = file.symbols.filter(symbol => !symbol.local);
-  const convert = (symbol: IndexedSymbol): unknown => ({ name: symbol.name, detail: symbol.signature, kind: symbol.kind,
-    range: symbol.range, selectionRange: symbol.selectionRange, children: outline.filter(child => child.container === symbol.id).map(convert) });
-  return outline.filter(symbol => !symbol.container).map(convert);
+  const children = new Map<string | undefined, unknown[]>();
+  const list = (id?: string) => {
+    let nodes = children.get(id);
+    if (!nodes) children.set(id, nodes = []);
+    return nodes;
+  };
+  for (const symbol of file.symbols) if (!symbol.local) {
+    list(symbol.container).push({ name: symbol.name, detail: symbol.signature, kind: symbol.kind,
+      range: symbol.range, selectionRange: symbol.selectionRange, children: list(symbol.id) });
+  }
+  return list();
 }
 
 /** An explicit syntax-derived index, not an implicit language-provider fallback. */
@@ -233,8 +240,13 @@ export class BuiltinIndex {
     }
     if (method === "workspace/symbol") {
       const query = String(params.query ?? "").toLocaleLowerCase();
-      return [...this.symbols.values()].filter(symbol => !symbol.local && symbol.name.toLocaleLowerCase().includes(query))
-        .map(symbol => ({ name: symbol.name, kind: symbol.kind, location: location(symbol), containerName: symbol.qualifiedName }));
+      const matches = [];
+      for (const symbol of this.symbols.values()) {
+        if (symbol.local || !symbol.name.toLocaleLowerCase().includes(query)) continue;
+        matches.push({ name: symbol.name, kind: symbol.kind, location: location(symbol), containerName: symbol.qualifiedName });
+        if (params.limit && matches.length >= params.limit) break;
+      }
+      return matches;
     }
     const root = this.symbols.get(params.item?.data?.builtinSymbolId) ??
       this.at(params.item?.uri, params.item?.selectionRange?.start ?? { line: -1, character: -1 })[0];
