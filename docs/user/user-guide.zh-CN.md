@@ -1,6 +1,6 @@
 # C Insight 使用手册
 
-本文对应 C Insight `0.25.6`。先介绍安装与快速开始，再按 16 个独立视图说明功能，随后介绍布局、浏览工具、更新机制、会话、配置与故障排查。源码、Issue 与发布包见 [GitHub 仓库](https://github.com/H9elix/c-insight)，交叉工具链配置另见[专项指南](cross-compilation.zh-CN.md)。
+本文对应 C Insight `0.25.7`。先介绍安装与快速开始，再按 16 个独立视图说明功能，随后介绍布局、浏览工具、更新机制、会话、配置与故障排查。源码、Issue 与发布包见 [GitHub 仓库](https://github.com/H9elix/c-insight)，交叉工具链配置另见[专项指南](cross-compilation.zh-CN.md)。
 
 阅读导航：
 
@@ -77,7 +77,7 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 该模式第一次成功启用时会显示一次提示，说明 **Microsoft C/C++ language service (cpptools)** 是 C Insight 的语义分析提供方，并且它的性能和查询结果可能与 clangd 不同。提示状态保存在当前 VS Code 扩展宿主的全局状态中，后续启动不再重复弹出；本地和远程扩展宿主的状态彼此独立。
 
-选择 `"cInsight.engine": "builtin"` 并重新加载窗口，可直接浏览源码而不安装其他工具。内置索引支持基础 C/C++ 定义、声明、符号、引用与调用关系，确认后在工作线程建立索引，默认缓存到工程的 `.c-insight/index/`；多根工作区集中存入第一个目录。工程不可写时仅使用内存，不向其他位置保存。它保留条件编译分支，不执行完整宏展开、重载或模板语义分析；代码预览使用词法着色，不请求外部语义令牌，类型层次暂不支持。配置、缓存清理和准确性说明见 [内置索引](builtin-index.zh-CN.md)。
+选择 `"cInsight.engine": "builtin"` 并重新加载窗口，可直接浏览源码而不安装其他工具。内置索引支持基础 C/C++ 定义、声明、符号、引用与调用关系，确认后在工作线程建立索引，默认缓存到工程的 `.c-insight/index/`；多根工作区集中存入第一个目录。工程不可写时仅使用内存，不向其他位置保存。它保留条件编译分支，不执行完整宏展开、重载或模板语义分析；代码预览使用随包提供的 TextMate 语法着色，类型层次暂不支持。配置、缓存清理和准确性说明见 [内置索引](builtin-index.zh-CN.md)。
 
 首次在新工程中打开 C/C++ 源码或执行分析查询时，黄色状态栏显示 `C Insight: 未建立索引`。选择“建立索引”开始扫描；“暂不建立”或关闭提示会推迟到下次打开窗口；“此工程不再提示”会记住选择；“切换分析引擎…”可以改用其他引擎。以后可单击状态栏或执行“C Insight：更新内置索引”开始建立。 未建立索引时仍可查看当前文件的文档符号、浏览工程文件和搜索文本。
 
@@ -290,11 +290,13 @@ build/compile_commands.json
 
 #### 3.2.6 语义着色与配色
 
-代码预览（Code Preview）默认通过VS Code Document 语义令牌（Semantic Tokens）命令复用当前 C/C++ 文档已注册的语义令牌提供器。使用 C Insight 自带 clangd 时，函数、方法、变量、参数、类型、命名空间和宏等分类来自同一 clangd；关键字、字符串、数字和注释等未被语义令牌覆盖的区间继续使用轻量词法高亮。语义请求暂不可用时会自动退回纯词法高亮，不影响预览和导航。语义令牌提供器超过 `cInsight.codePreview.semanticTokenTimeout` 仍未返回时也会执行相同回退，避免大型跨文件目标的着色请求阻塞定义预览。
+在内置索引模式下，代码预览使用随包提供的 C/C++ TextMate 语法对当前文档着色，包含未保存的修改。文件超过 2 MiB、单批着色超过 250 ms 或分词失败时，预览使用逐行词法着色。
+
+在 clangd 和微软模式下，代码预览（Code Preview）默认通过 VS Code 的文档语义令牌（Semantic Tokens）命令复用当前 C/C++ 文档已注册的语义令牌提供器。使用 C Insight 自带 clangd 时，函数、方法、变量、参数、类型、命名空间和宏等分类来自同一 clangd；关键字、字符串、数字和注释等未被语义令牌覆盖的区间继续使用轻量词法高亮。语义请求暂不可用时会自动退回纯词法高亮，不影响预览和导航。语义令牌提供器超过 `cInsight.codePreview.semanticTokenTimeout` 仍未返回时也会执行相同回退，避免大型跨文件目标的着色请求阻塞定义预览。
 
 默认的主题配色（Theme）使用公开的 VS Code 颜色变量映射语义类别，因此可能与编辑器最终配色不同。
 
-通过 `cInsight.codePreview.colorScheme` 选择主题配色 `"theme"`（默认）、固定深色（Fixed Dark）`"fixed-dark"` 或固定浅色（Fixed Light）`"fixed-light"`。固定模式同时设定源码背景、普通文字、行号、目标行和目标符号颜色，不随 VS Code 明暗主题改变；预览标题及工具栏仍跟随 VS Code 主题。配色设置作用于已有语义类别和词法回退，保留参数/只读斜体与弃用删除线。
+通过 `cInsight.codePreview.colorScheme` 选择主题配色 `"theme"`（默认）、固定深色（Fixed Dark）`"fixed-dark"` 或固定浅色（Fixed Light）`"fixed-light"`。固定模式同时设定源码背景、普通文字、行号、目标行和目标符号颜色，不随 VS Code 明暗主题改变；预览标题及工具栏仍跟随 VS Code 主题。配色设置适用于 TextMate 语法类别、语义类别和词法回退，保留参数/只读斜体与弃用删除线。
 
 `cInsight.codePreview.tokenColors` 可在任意模式下覆盖指定类别，其余类别沿用所选模式。每个键独立生效，例如 `function` 不会同时修改 `method`，`type` 不会同时修改 `class` 或 `struct`。仅接受不含透明度的六位十六进制颜色 `#RRGGBB`；无效值回退到预设并给出一次去重提示，不会作为 CSS 执行。下面示例只覆盖部分颜色，其余沿用固定深色；完整默认表和配置说明见下方，验收边界见[固定配色使用与验证](../validation/code-preview-fixed-colors.zh-CN.md)。
 
@@ -1564,7 +1566,7 @@ clangd 模式下的可靠性判断依据：
 | --- | --- | --- | --- | --- |
 | `cInsight.codePreview.linesBefore` | number | `6` | 0–100 | 目标行之前显示的源码行数 |
 | `cInsight.codePreview.linesAfter` | number | `8` | 0–100 | 目标行之后显示的源码行数 |
-| `cInsight.codePreview.semanticHighlighting` | boolean | `true` | `true` / `false` | 是否使用当前 VS Code 语义令牌提供器着色符号；关闭后只使用词法高亮 |
+| `cInsight.codePreview.semanticHighlighting` | boolean | `true` | `true` / `false` | 控制 clangd 和微软模式的语义着色，内置索引的 TextMate 着色独立生效 |
 | `cInsight.codePreview.colorScheme` | string | `"theme"` | `"theme"`、`"fixed-dark"`、`"fixed-light"` | 跟随主题、固定深色或固定浅色；只改变预览源码配色 |
 | `cInsight.codePreview.tokenColors` | object | `{}` | 类别名到 `#RRGGBB` 字符串的映射 | 独立覆盖指定语义或词法类别的颜色；未指定类别使用所选预设 |
 | `cInsight.codePreview.semanticTokenTimeout` | number | `1500` | 100–10000 | 等待语义令牌的最长毫秒数；超时后立即使用词法高亮显示，不阻塞预览导航 |
@@ -1866,7 +1868,7 @@ C Insight 的传出调用层次（Outgoing Call Hierarchy）要求 clangd 20 或
 Microsoft 模式的类型层次（Type Hierarchy）、索引进度和 clangd 专用协议证据受公开提供程序 API 限制。若 cpptools 发生 `SIGSEGV`，请将其输出调用栈提交到 Microsoft vscode-cpptools 问题跟踪器；可先使用默认的基于引用（References-based）的调用者（Callers）模式避开已知原生传入调用崩溃路径。
 
 - 支持 Local、WSL、Remote SSH 和直接打开文件夹，但部分相对配置和自动数据库选择以第一个工作区根目录为基准；多根工程应显式选择数据库并核对作用域。
-- 代码预览复用编辑器的语义令牌分类，但 Webview 的主题颜色映射可能与编辑器最终合成颜色存在细微差异。
+- 代码预览按引擎使用 TextMate 语法或语义令牌分类，预览色板与主编辑器的最终颜色可能有差异。
 - 静态调用树无法完整解析运行时多态、所有函数指针、宏生成调用和动态分派。
 - 引用（References）对跨过程指针目标、完整模板实例化链和编译器宏展开栈保持保守；推断结果会显示证据和置信度。
 - clangd 标准索引进度只提供已完成/总数和百分比，不提供当前索引文件名。
@@ -1899,7 +1901,7 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 功能/视图 | 数据来源 | 自动更新 | 固定（Pin）/锁定（Lock） | 搜索 | 展开 | 导出 | 代码预览（Code Preview） |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 上下文（Context） | 当前分析引擎的定义（Definition）、声明（Declaration）、悬停信息（Hover） | 可见且 Follow Cursor 启用时 | 独立固定 | — | — | — | 自动更新；位置节点单击预览、双击打开 |
-| 代码预览 | 文档源码、VS Code 语义令牌（Semantic Tokens） | 跟随上下文或显式选择 | 独立锁定 | 单击符号继续定义 | 双向滚动加载源码 | 复制代码/路径 | 本视图 |
+| 代码预览 | 文档源码、TextMate 语法或 VS Code 语义令牌（Semantic Tokens） | 跟随上下文或显式选择 | 独立锁定 | 单击符号继续定义 | 双向滚动加载源码 | 复制代码/路径 | 本视图 |
 | 引用（References） | 当前分析引擎的引用、Highlight、Signature 与证据化语法分类 | 仅窗口可见时查询详情 | 独立固定 | 文本、置信度、证据来源 | 分页；按类型、证据、置信度等分组 | 自描述 Text、版本化 JSON、列表 | 单击预览；双击打开 |
 | 调用者（Callers） | clangd 传入调用层次（Incoming Call Hierarchy）；Microsoft 模式默认使用基于引用（References-based）的近似结果 | 仅窗口可见时查询 | 与被调用者（Callees）共用固定 | 已加载节点搜索、调用者路径（Caller Path） | 懒加载、按深度展开 | Text、JSON、Mermaid | 单击预览；双击打开 |
 | 被调用者 | 当前分析引擎的传出调用层次（Outgoing Call Hierarchy） | 仅窗口可见时查询 | 与调用者共用固定 | 已加载节点搜索、被调用者路径（Callee Path） | 懒加载、按深度展开 | Text、JSON、Mermaid | 单击定义/调用点预览；双击打开 |

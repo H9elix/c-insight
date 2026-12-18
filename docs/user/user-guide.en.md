@@ -1,6 +1,6 @@
 # C Insight User Guide
 
-This guide applies to C Insight `0.25.6`. Start with the sixteen functional views, then use the layout, shared-interaction, update and configuration sections as needed. Source, issues and releases are at [github.com/H9elix/c-insight](https://github.com/H9elix/c-insight).
+This guide applies to C Insight `0.25.7`. Start with the sixteen functional views, then use the layout, shared-interaction, update and configuration sections as needed. Source, issues and releases are at [github.com/H9elix/c-insight](https://github.com/H9elix/c-insight).
 
 Reading guide:
 
@@ -24,7 +24,7 @@ On first use without an explicit engine, opening C/C++ source or requesting anal
 
 Use VS Code 1.95 or newer. Managed clangd is the default engine; clangd 20 or newer is recommended for complete Call Hierarchy support. Microsoft mode requires Microsoft C/C++ in the same extension host. For WSL, SSH and containers, install C Insight and the engine where the source lives. Provide a real compile_commands.json whenever possible.
 
-Set `cInsight.engine` to `builtin` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview uses lexical coloring without requesting another extension's semantic tokens. Native editor completion and compiler diagnostics are not supplied by this backend.
+Set `cInsight.engine` to `builtin` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview highlights C/C++ with bundled TextMate grammars, including in WSL and SSH sessions. Native editor completion and compiler diagnostics are not supplied by this backend.
 
 The Settings label is **Built-in Index** and its JSON value is `builtin`. Only `clangd`, `microsoft` and `builtin` are accepted. An old `tree-sitter` value or another invalid value produces an error instead of starting clangd. If changed to an invalid value while running, the active engine remains in use; correct the setting and Reload Window. C Insight does not rewrite settings. Old engine-tagged browsing sessions are not restored; bookmarks retain their independent storage.
 
@@ -120,15 +120,15 @@ An explicit tree, history, graph, or in-preview selection temporarily owns Code 
 
 <a id="code-preview-colors"></a>
 
-Set `cInsight.codePreview.colorScheme` to `"theme"` (default), `"fixed-dark"`, or `"fixed-light"`. Theme mode maps semantic categories to public VS Code color variables and may differ from the editor's final colors. Fixed modes define source background, foreground, gutter and target highlights as well as token colors, independently of the editor theme. The preview header and toolbar still follow VS Code.
+Set `cInsight.codePreview.colorScheme` to `"theme"` (default), `"fixed-dark"`, or `"fixed-light"`. Theme mode maps token categories to public VS Code color variables and may differ from the editor's final colors. Fixed modes define source background, foreground, gutter and target highlights as well as token colors, independently of the editor theme. The preview header and toolbar still follow VS Code.
 
 `cInsight.codePreview.tokenColors` defaults to `{}` and accepts independent category overrides. Only opaque six-digit `#RRGGBB` values are accepted; invalid entries fall back to the selected palette with a deduplicated warning. Function and method, or type and class, are separate keys. All 22 keys, preset colors and copyable settings appear below; validation boundaries remain in the [Chinese configuration and validation guide](../validation/code-preview-fixed-colors.zh-CN.md).
 
-Colors change presentation only: semantic classification still comes from the active registered provider, with the same bounded timeout and lexical fallback. Disabling semantic highlighting still uses the selected palette for lexical categories. Color-setting and theme changes update a dedicated style element without replacing source HTML, clearing token/scroll caches, querying the engine, or changing lock/history state. Hidden views defer style work until shown or ready. Existing parameter/readonly italics and deprecated strikethrough remain unchanged.
+With Built-in Index, Code Preview uses TextMate to classify the current document, including unsaved edits. It falls back to line-by-line highlighting for files above 2 MiB or when a batch fails or exceeds 250 ms. The `cInsight.codePreview.semanticHighlighting` switch controls semantic tokens in clangd and Microsoft modes. TextMate in Built-in Index works independently of this switch. Color-setting and theme changes update a dedicated style element without replacing source HTML, clearing token/scroll caches, querying the engine, or changing lock/history state. Hidden views defer style work until shown or ready. Existing parameter/readonly italics and deprecated strikethrough remain unchanged.
 
 ##### 3.2.4.1 Default fixed-palette colors
 
-With `cInsight.codePreview.tokenColors` omitted or `{}`, the fixed schemes use the following 22 categories. Theme mode uses public theme variables and has no theme-independent hex table. Classification depends on the provider; identifiers not classified during lexical fallback use the plain foreground.
+With `cInsight.codePreview.tokenColors` omitted or `{}`, the fixed schemes use the following 22 categories. Theme mode uses public theme variables and has no theme-independent hex table. Classification depends on the engine. Identifiers not classified during lexical fallback use the plain foreground.
 
 | Category key | Meaning | Fixed dark | Fixed light |
 | --- | --- | --- | --- |

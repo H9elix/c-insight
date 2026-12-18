@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.7
+
+- Built-in Index now uses TextMate to highlight C/C++ in Code Preview. Function names, types and preprocessor directives use the selected palette and custom token colors. Block comments and C++ raw strings keep their colors across preview boundaries.
+- C Insight bundles the C/C++ grammars so highlighting also works in WSL and SSH sessions where the remote host lacks the grammar files.
+
 ## 0.25.6
 
 - Review skipped Built-in Index files by reason in Project Diagnostics. The status bar warns about unaddressed non-binary omissions and links to file actions and model budget recommendations.
