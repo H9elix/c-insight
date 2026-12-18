@@ -1,3 +1,5 @@
+import { PreviewTextMate } from "./previewTextMate";
+import type { SyntaxSpan } from "./previewTextMateWorker";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { CONTEXT_KEYS, INTERNAL_COMMANDS, VIEWS } from "../ids";
@@ -104,6 +106,7 @@ export class CodePreviewProvider
   private disposed = false;
   private loadingMore = false;
   private colorWarning?: string;
+  private readonly syntax: PreviewTextMate;
   private readonly semanticTokens: Map<
     string,
     SemanticTokenCacheEntry
@@ -140,6 +143,8 @@ export class CodePreviewProvider
     this.shared = owner?.shared ?? { locked: false, definitionGeneration: 0, locationGeneration: 0 };
     this.clearGuard = owner?.clearGuard ?? new PreviewClearGuard();
     this.ownership = owner?.ownership ?? new PreviewOwnership();
+    this.syntax = owner?.syntax ?? new PreviewTextMate();
+    if (!owner) this.disposables.push(this.syntax);
     this.semanticTokens = owner?.semanticTokens ?? new Map();
     if (!owner) this.disposables.push(
       vscode.window.onDidChangeActiveColorTheme(() => {
@@ -798,10 +803,15 @@ export class CodePreviewProvider
         "semanticHighlighting",
         true,
       );
-      const tokens = semanticHighlighting
+      const engine = this.analysis.analysisEngine;
+      const tokens = semanticHighlighting && engine !== "builtin"
         ? await this.semanticTokensFor(document, startLine, endLine)
         : undefined;
-      if (generation !== this.renderGeneration || !this.view) {
+      const version = document.version;
+      const syntax = engine === "builtin"
+        ? await this.syntax.highlight(document, startLine, endLine) : undefined;
+      if (generation !== this.renderGeneration || !this.view ||
+        (engine === "builtin" && (document.version !== version || this.analysis.analysisEngine !== engine))) {
         return;
       }
       this.rendered = { document, version: document.version, startLine, endLine, target: location };
@@ -811,6 +821,7 @@ export class CodePreviewProvider
         endLine,
         location.range,
         tokens,
+        syntax,
       );
       const nonce = randomBytes(16).toString("base64");
       this.view.webview.html = htmlDocument(
@@ -878,12 +889,18 @@ export class CodePreviewProvider
         "semanticHighlighting",
         true,
       );
-      const tokens = semanticHighlighting
+      const engine = this.analysis.analysisEngine;
+      const tokens = semanticHighlighting && engine !== "builtin"
         ? await this.semanticTokensFor(
             rendered.document,
             expansion.addedStartLine,
             expansion.addedEndLine,
           )
+        : undefined;
+      const generation = this.renderGeneration;
+      const version = rendered.document.version;
+      const syntax = engine === "builtin"
+        ? await this.syntax.highlight(rendered.document, expansion.addedStartLine, expansion.addedEndLine)
         : undefined;
       if (
         this.rendered !== rendered ||
@@ -899,6 +916,8 @@ export class CodePreviewProvider
         expansion.addedEndLine,
         this.state.location.range,
         tokens,
+        this.renderGeneration === generation && rendered.document.version === version &&
+          this.analysis.analysisEngine === engine ? syntax : undefined,
       );
       rendered.startLine = expansion.startLine;
       rendered.endLine = expansion.endLine;
@@ -1059,6 +1078,7 @@ function renderSourceLines(
   endLine: number,
   targetRange: vscode.Range,
   tokens?: ReadonlyMap<number, readonly SemanticTokenSpan[]>,
+  syntax?: readonly (readonly SyntaxSpan[])[],
 ): string {
   const lines: string[] = [];
   const targetLine = targetRange.start.line;
@@ -1067,7 +1087,7 @@ function renderSourceLines(
     lines.push(
       `<div class="line${line === targetLine ? " target" : ""}" data-line="${line}">` +
         `<span class="number">${line + 1}</span>` +
-        `<code data-line="${line}">${highlightPreviewLine(source, line, targetRange, tokens?.get(line))}</code>` +
+        `<code data-line="${line}">${highlightPreviewLine(source, line, targetRange, tokens?.get(line), syntax?.[line - startLine])}</code>` +
         "</div>",
     );
   }
@@ -1095,7 +1115,14 @@ function highlightPreviewLine(
   line: number,
   range: vscode.Range,
   semanticTokens?: readonly SemanticTokenSpan[],
+  syntax?: readonly SyntaxSpan[],
 ): string {
+  if (syntax) {
+    const targetStart = line === range.start.line ? range.start.character : 0;
+    const targetEnd = line === range.end.line ? range.end.character : source.length;
+    const marked = line >= range.start.line && line <= range.end.line;
+    return renderSyntaxLine(source, syntax, marked ? targetStart : 0, marked ? targetEnd : 0);
+  }
   if (semanticTokens) {
     const target =
       line >= range.start.line && line <= range.end.line
@@ -1113,6 +1140,30 @@ function highlightPreviewLine(
   const start = line === range.start.line ? range.start.character : 0;
   const end = line === range.end.line ? range.end.character : source.length;
   return highlightTarget(source, start, end);
+}
+
+function renderSyntaxLine(source: string, spans: readonly SyntaxSpan[], targetStart: number, targetEnd: number): string {
+  const boundaries = new Set([0, source.length]);
+  for (const span of spans) {
+    boundaries.add(span.start);
+    boundaries.add(span.end);
+  }
+  boundaries.add(Math.min(targetStart, source.length));
+  boundaries.add(Math.min(targetEnd, source.length));
+  const positions = [...boundaries].sort((a, b) => a - b);
+  let cursor = 0;
+  let html = "";
+  for (let index = 1; index < positions.length; index++) {
+    const start = positions[index - 1];
+    const end = positions[index];
+    while (cursor < spans.length && spans[cursor].end <= start) cursor++;
+    const span = spans[cursor];
+    let segment = escapeHtml(source.slice(start, end));
+    if (span && span.start <= start) segment = `<span class="syn-${span.category}">${segment}</span>`;
+    if (targetStart <= start && end <= targetEnd) segment = `<mark class="target-symbol">${segment}</mark>`;
+    html += segment;
+  }
+  return html || " ";
 }
 
 async function requestSemanticTokens(

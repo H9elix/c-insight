@@ -22,6 +22,7 @@ import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
 import { verifyPreviewCandidates } from "./previewCandidates";
+import { verifyBuiltinPreviewTextMate } from "./builtinPreviewTextMate";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -45,6 +46,7 @@ export async function run(): Promise<void> {
   assert.equal(analysis.analysisEngine, "builtin"); assert.equal(manager.currentState, "stopped");
   assert.equal(builtin.status.state, "idle", "Activation alone must not scan a project");
   const root = vscode.workspace.workspaceFolders![0].uri;
+  await verifyBuiltinPreviewTextMate();
   const projectFiles = await vscode.commands.executeCommand<ProjectFilesExplorer>("cInsight.test.projectFilesController"); assert(projectFiles);
   await vscode.commands.executeCommand("cInsight.projectFiles.focus");
   const fileState = () => projectFiles.stateForTest() as { dirty: boolean; scanning: boolean; scans: number; files: Array<{ uri: string }> };

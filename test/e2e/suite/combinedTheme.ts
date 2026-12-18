@@ -102,7 +102,7 @@ export async function verifyCombinedTheme(): Promise<void> {
   combined.webview.html=renderCombinedWebview(nonce,combined.webview.cspSource,"",{empty:"Empty"},true);
   const history = new NavigationHistoryExplorer();
   const preview = new CodePreviewProvider(new Proxy({}, {get: (_, key) =>
-    key === "setup" ? undefined : assert.fail(`Theme regression must not access analysis.${String(key)}`)}) as AnalysisService, history);
+    key === "setup" ? undefined : key === "analysisEngine" ? "clangd" : assert.fail(`Theme regression must not access analysis.${String(key)}`)}) as AnalysisService, history);
   const visibility = new vscode.EventEmitter<void>(), received = new vscode.EventEmitter<unknown>(), disposed = new vscode.EventEmitter<void>();
   let previewHtml = "";
   const fakeView = {visible:true,onDidChangeVisibility:visibility.event,onDidDispose:disposed.event,webview:{options:{},onDidReceiveMessage:received.event,

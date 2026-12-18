@@ -47,6 +47,9 @@
   "files": [
     "dist/extension.js",
     "dist/textSearchWorker.js",
+    "dist/previewTextMateWorker.js",
+    "dist/textmate/onig.wasm",
+    "dist/textmate/ONIGURUMA-NOTICES.txt",
     "dist/builtinIndexWorker.js",
     "dist/tree-sitter/*.wasm",
     "dist/ripgrep/**/*",
@@ -147,6 +150,8 @@
     "tree-sitter-c": "0.24.1",
     "tree-sitter-cpp": "0.23.4",
     "vscode-languageclient": "^10.1.0",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.3.2",
     "web-tree-sitter": "0.27.2"
   },
   "devDependencies": {

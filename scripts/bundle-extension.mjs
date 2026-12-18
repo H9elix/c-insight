@@ -1,3 +1,4 @@
+import { copyFile, mkdir } from "node:fs/promises";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -29,3 +30,22 @@ await build({
   alias: { "web-tree-sitter": resolve(repositoryRoot, "node_modules/web-tree-sitter/web-tree-sitter.cjs") },
   platform: "node", format: "cjs", outfile: "dist/builtinIndexWorker.js", logLevel: "info",
 });
+
+await build({
+  absWorkingDir: repositoryRoot,
+  entryPoints: ["src/views/previewTextMateWorker.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  outfile: "dist/previewTextMateWorker.js",
+  logLevel: "info",
+});
+await mkdir(resolve(repositoryRoot, "dist/textmate"), { recursive: true });
+await copyFile(
+  resolve(repositoryRoot, "node_modules/vscode-oniguruma/release/onig.wasm"),
+  resolve(repositoryRoot, "dist/textmate/onig.wasm"),
+);
+await copyFile(
+  resolve(repositoryRoot, "node_modules/vscode-oniguruma/NOTICES.txt"),
+  resolve(repositoryRoot, "dist/textmate/ONIGURUMA-NOTICES.txt"),
+);

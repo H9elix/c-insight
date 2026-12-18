@@ -56,7 +56,7 @@ export async function verifyPreviewHeader(): Promise<void> {
   await config.update("loadBatchLines", 120, vscode.ConfigurationTarget.Global);
   const history = new NavigationHistoryExplorer();
   const provider = new CodePreviewProvider(new Proxy({}, {get: (_, key) =>
-    key === "setup" ? undefined : assert.fail(`Header display must not access analysis.${String(key)}`)}) as AnalysisService, history);
+    key === "setup" ? undefined : key === "analysisEngine" ? "clangd" : assert.fail(`Header display must not access analysis.${String(key)}`)}) as AnalysisService, history);
   const visibility = new vscode.EventEmitter<void>(), disposed = new vscode.EventEmitter<void>(), received = new vscode.EventEmitter<unknown>();
   const panels: vscode.WebviewPanel[] = [], pending = new Map<number, (value: Inspection) => void>(), ready = new Set<string>(), errors: string[] = [];
   let html = "", writes = 0, serial = 0, live = false;

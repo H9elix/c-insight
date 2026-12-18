@@ -8,7 +8,7 @@ export const PREVIEW_TOKEN_TYPES = [
   "number", "operator",
 ] as const;
 
-type TokenType = typeof PREVIEW_TOKEN_TYPES[number];
+export type PreviewTokenType = typeof PREVIEW_TOKEN_TYPES[number];
 
 /** A guard test requires this to cover every non-color preview setting. */
 export const PREVIEW_CONTENT_SETTINGS = [
@@ -39,7 +39,7 @@ const variable = "var(--vscode-symbolIcon-variableForeground, #9cdcfe)";
 const type = "var(--vscode-symbolIcon-classForeground, #4ec9b0)";
 const method = "var(--vscode-symbolIcon-methodForeground, #dcdcaa)";
 
-const THEME_TOKENS: Record<TokenType, string> = {
+const THEME_TOKENS: Record<PreviewTokenType, string> = {
   namespace: "var(--vscode-symbolIcon-namespaceForeground, #4ec9b0)",
   type, class: type, struct: type, interface: type, enum: type, typeParameter: type,
   function: method, method, variable, parameter: variable, property: variable,
@@ -54,7 +54,7 @@ const THEME_TOKENS: Record<TokenType, string> = {
   operator: "var(--vscode-symbolIcon-operatorForeground, var(--vscode-editor-foreground))",
 };
 
-const DARK_TOKENS: Record<TokenType, string> = {
+const DARK_TOKENS: Record<PreviewTokenType, string> = {
   namespace: "#4EC9B0", type: "#4EC9B0", class: "#4EC9B0", struct: "#4EC9B0",
   interface: "#4EC9B0", enum: "#4EC9B0", typeParameter: "#4EC9B0",
   function: "#DCDCAA", method: "#DCDCAA", variable: "#9CDCFE",
@@ -64,7 +64,7 @@ const DARK_TOKENS: Record<TokenType, string> = {
   number: "#B5CEA8", operator: "#D4D4D4",
 };
 
-const LIGHT_TOKENS: Record<TokenType, string> = {
+const LIGHT_TOKENS: Record<PreviewTokenType, string> = {
   namespace: "#267F99", type: "#267F99", class: "#267F99", struct: "#267F99",
   interface: "#267F99", enum: "#267F99", typeParameter: "#267F99",
   function: "#795E26", method: "#795E26", variable: "#001080",
@@ -111,7 +111,7 @@ export function previewColorStyle(scheme: unknown, overrides: unknown): PreviewC
         } else if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value)) {
           invalidTokens.push(key);
         } else {
-          tokens[key as TokenType] = value.toUpperCase();
+          tokens[key as PreviewTokenType] = value.toUpperCase();
         }
       }
     }
@@ -119,13 +119,13 @@ export function previewColorStyle(scheme: unknown, overrides: unknown): PreviewC
   const surfaces = Object.entries(SURFACES[selected])
     .map(([key, value]) => `--ci-preview-${key}: ${value};`);
   const colors = PREVIEW_TOKEN_TYPES.map(key => `--ci-preview-${key}: ${tokens[key]};`);
-  const selectors: Partial<Record<TokenType, string[]>> = {
+  const selectors: Partial<Record<PreviewTokenType, string[]>> = {
     keyword: [".kw", ".sem-modification"], string: [".str"],
     comment: [".comment"], number: [".num"],
   };
   const rules = PREVIEW_TOKEN_TYPES.map(key => {
     const names = [`.sem-${key}`, ...(selectors[key] ?? [])];
-    return `${names.join(", ")} { color: var(--ci-preview-${key}); }`;
+    return `${[...names, `.syn-${key}`].join(", ")} { color: var(--ci-preview-${key}); }`;
   });
   return {
     scheme: selected,

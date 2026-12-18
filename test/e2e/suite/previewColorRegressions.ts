@@ -11,7 +11,7 @@ export async function verifyPreviewColors(): Promise<void> {
   const previousScheme = config.inspect("colorScheme")?.globalValue;
   const previousColors = config.inspect("tokenColors")?.globalValue;
   const noQueries = new Proxy({}, { get: (_, key) =>
-    key === "setup" ? undefined : assert.fail(`A style update must not access analysis.${String(key)}`) });
+    key === "setup" ? undefined : key === "analysisEngine" ? "clangd" : assert.fail(`A style update must not access analysis.${String(key)}`) });
   const preview = new CodePreviewProvider(
     noQueries as AnalysisService,
     { canBack: false, canForward: false } as NavigationHistoryExplorer,
