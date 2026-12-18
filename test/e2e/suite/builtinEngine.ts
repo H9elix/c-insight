@@ -18,6 +18,7 @@ import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
 import { verifyLimits } from "./builtinLimits";
 import { verifyBatch } from "./builtinBatch";
+import { verifyBuiltinEditor } from "./builtinEditor";
 import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
@@ -60,6 +61,7 @@ export async function run(): Promise<void> {
   assert((await analysis.documentSymbols(main.uri)).some(symbol => symbol.name === "main"));
   assert.equal(startup.length, 0, "Local outlines must not start project progress");
   assert.equal(builtin.status.needsConsent, true);
+  assert.deepEqual(await vscode.commands.executeCommand("vscode.executeDefinitionProvider", main.uri, position), []);
   assert.equal(status.text, "C Insight: No index built");
   assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
   assert.equal(status.command, "cInsight.setup");
@@ -67,6 +69,7 @@ export async function run(): Promise<void> {
   assert(!existsSync(join(root.fsPath, ".c-insight")));
   assert.equal(await vscode.commands.executeCommand("cInsight.builtin.updateIndex"), true);
   const definitions = await analysis.definition(main.uri, position);
+  await verifyBuiltinEditor(main, position);
   assert.equal(definitions.length, 1); assert.equal(definitions[0].uri.toString(), vscode.Uri.joinPath(root, "api.c").toString());
   const expectedCache = builtinCacheLocation([{ uri: root.toString(), fsPath: root.fsPath }]);
   await builtin.flush();

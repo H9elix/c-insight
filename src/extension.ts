@@ -3,6 +3,7 @@ import { compilationDatabaseChangePresentation } from "./analysis/enginePresenta
 import { AnalysisService } from "./analysis/analysisService";
 import { BuiltinService } from "./builtin/builtinService";
 import { manageEditorProviders } from "./builtin/editorIntegration";
+import { registerEditorProviders } from "./builtin/editorProviders";
 import { showIndexActivity } from "./builtin/indexProgress";
 import { configuredAnalysisEngine, showInvalidAnalysisEngine, type AnalysisEngine } from "./analysis/analysisEngine";
 import {
@@ -1030,7 +1031,7 @@ export async function activate(
 
   registerProviderSettingRestore(context);
   if (builtin) context.subscriptions.push(manageEditorProviders(
-    () => [],
+    active => registerEditorProviders(analysis, active, output),
     conflicts => {
       scheduleProjectDiagnosticsRefresh(0);
       if (conflicts.length) void warnAboutConflicts(context, "builtin", undefined, providerConflictPromptState, conflicts);
