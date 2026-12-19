@@ -226,6 +226,18 @@ export class BuiltinIndex {
     // Bare names, parenthesized callees and opaque macro-parameter text keep lexical binding.
     const macros = occurrence.call && !occurrence.member && !occurrence.qualifier ? this.functionLikeMacros(occurrence.name) : [];
     if (macros.length) result = macros;
+    else if (occurrence.initializer) {
+      const [base, ...path] = occurrence.initializer;
+      let type = base;
+      for (const field of path) {
+        const choices = new Set(this.members(type, field).map(member => member.typeName));
+        if (choices.size !== 1) return [];
+        const next = [...choices][0];
+        if (!next) return [];
+        type = next;
+      }
+      result = this.members(type, occurrence.name).filter(member => member.kind === 8);
+    }
     else if (occurrence.member) {
       const [base, ...fields] = occurrence.member;
       let owners = this.lexical(file, { ...occurrence, name: base, qualifier: undefined });

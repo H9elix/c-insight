@@ -17,8 +17,8 @@ export function packFile(file: IndexedFile) {
   const occurrences = file.occurrences.map(occurrence => {
     const extended = occurrence.range.end.line !== occurrence.range.start.line || occurrence.range.end.character !== occurrence.range.start.character + occurrence.name.length;
     return [string(occurrence.name), occurrence.range.start.line, occurrence.range.start.character, occurrence.start,
-      string(occurrence.scope), string(occurrence.owner), Number(occurrence.call) | (extended ? 2 : 0), string(occurrence.qualifier),
-      ...(extended ? [occurrence.range.end.line, occurrence.range.end.character] : []), ...(occurrence.member?.map(string) ?? [])];
+      string(occurrence.scope), string(occurrence.owner), Number(occurrence.call) | (extended ? 2 : 0) | (occurrence.initializer ? 4 : 0), string(occurrence.qualifier),
+      ...(extended ? [occurrence.range.end.line, occurrence.range.end.character] : []), ...((occurrence.initializer ?? occurrence.member)?.map(string) ?? [])];
   });
   return { uri: file.uri, hash: file.hash, language: file.language, errors: file.errors, strings, symbols, scopes, occurrences };
 }
@@ -49,9 +49,10 @@ function compactOccurrences(rows: number[][], strings: string[]): IndexedOccurre
     const entry = data.subarray(offsets[index], offsets[index + 1]);
     const name = strings[entry[0]];
     const extended = Boolean(entry[6] & 2), memberStart = extended ? 10 : 8;
+    const chain = entry.length > memberStart ? Array.from(entry.subarray(memberStart), id => strings[id]) : undefined;
     return { name, range: { start: { line: entry[1], character: entry[2] }, end: { line: extended ? entry[8] : entry[1], character: extended ? entry[9] : entry[2] + name.length } }, start: entry[3],
       scope: strings[entry[4]], owner: entry[5] < 0 ? undefined : strings[entry[5]], call: Boolean(entry[6] & 1), qualifier: entry[7] < 0 ? undefined : strings[entry[7]],
-      member: entry.length > memberStart ? Array.from(entry.subarray(memberStart), id => strings[id]) : undefined };
+      member: entry[6] & 4 ? undefined : chain, initializer: entry[6] & 4 ? chain ?? [] : undefined };
   };
   // Do not retain the JSON row arrays or allocate one JS object per occurrence.
   return new Proxy({ length: offsets.length - 1 }, {

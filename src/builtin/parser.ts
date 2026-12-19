@@ -43,6 +43,29 @@ function memberChain(node: Node | null): string[] | undefined {
   return undefined;
 }
 
+function initializerPath(designator: Node): string[] {
+  const fields: string[] = [];
+  for (let current = designator.parent; current; current = current.parent) {
+    if (current.type === "initializer_pair") {
+      const prefix: string[] = [];
+      for (const part of current.childrenForFieldName("designator")) {
+        if (part.id === designator.id) break;
+        if (part.type === "field_designator") {
+          const name = part.namedChildren.find(child => child.type === "field_identifier");
+          if (!name) return [];
+          prefix.push(name.text);
+        }
+      }
+      fields.unshift(...prefix);
+    } else if (current.type === "init_declarator" || current.type === "compound_literal_expression") {
+      const declaration = current.type === "init_declarator" ? current.parent : current;
+      const base = typeName(declaration?.childForFieldName("type") ?? null);
+      return base ? [base, ...fields] : [];
+    } else if (current.type !== "initializer_list") break;
+  }
+  return [];
+}
+
 /** Parser trees are bounded and never retained for every indexed file. */
 export class BuiltinParser {
   private readonly parsers = new Map<string, Parser>();
@@ -229,6 +252,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       occurrences.push({ name: node.text, range: rangeOf(node), start: node.startIndex, scope, owner,
         call: expression.parent?.type === "call_expression" && expression.parent.childForFieldName("function")?.id === expression.id,
         member: field ? memberChain(parent.childForFieldName("argument")) : undefined,
+        initializer: parent?.type === "field_designator" ? initializerPath(parent) : undefined,
         qualifier: expression.type === "qualified_identifier" ? expression.text.slice(0, -(node.text.length + 2)) : undefined });
     } else if (node.type === "preproc_arg") {
       // Replacement text is opaque in the grammar; retain spelling references,

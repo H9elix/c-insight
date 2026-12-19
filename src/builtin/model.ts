@@ -14,6 +14,8 @@ export interface IndexedSymbol {
 export interface IndexedOccurrence {
   name: string; range: SourceRange; start: number; scope: string;
   owner?: string; call: boolean; member?: string[]; qualifier?: string;
+  /** [declared type, ...outer fields] for .field initializers. Empty means unknown, never lexical. */
+  initializer?: string[];
 }
 export interface IndexedFile {
   uri: string; hash: string; language: "c" | "cpp"; errors: number;

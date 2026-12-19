@@ -44,6 +44,26 @@ function suggestions(source: string, extra: Record<string, string> = {}, path = 
 }
 
 describe("Built-in Index standalone source index", () => {
+  for (const file of ["a.c", "a.cpp"]) it(`binds designated fields by type across snapshots in ${file}`, () => {
+    const source = [
+      "typedef struct {int fn;} Ops; struct Other {int fn;};",
+      "typedef struct {Ops table[2];} Outer;",
+      "Outer g[] = {[0] = {.table = {{.fn = 1}}}};",
+      "void run(int fn){ Outer a = {.table[1].fn = fn}; Ops b = (Ops){.fn = 2};",
+      "Unknown c = {.fn = 3}; }",
+    ].join("\n");
+    const { index, models, query } = fixture({ [file]: source });
+    for (const model of [models[file], unpackFile(packFile(models[file]))]) {
+      index.replace([model]);
+      const definitions = (n: number) => query("textDocument/definition", file, "fn", n).map((d: any) => d.range.start);
+      for (const n of [2, 4, 6]) assert.deepEqual(definitions(n), [position(source, "fn")]);
+      assert.deepEqual(definitions(5), [position(source, "fn", 3)]);
+      assert.deepEqual(definitions(7), []);
+      const [item] = query("textDocument/prepareCallHierarchy", file, "fn");
+      const callers = index.query("callHierarchy/incomingCalls", { item }) as any[];
+      assert.deepEqual(callers.map(c => [c.from.name, c.fromRanges.length]), [["g", 1], ["run", 2]]);
+    }
+  });
   it("attributes local initializers to their function and keeps global tables separate", () => {
     const source = "int f(void){return 1;} int (*g)(void)=f; void run(int p){static int (*s)(void)=&f; int x=f()+p; int y=x;}";
     const { query, index } = fixture({ "a.c": source });
