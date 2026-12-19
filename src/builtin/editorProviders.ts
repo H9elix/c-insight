@@ -79,7 +79,8 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
         const version = doc.version;
         pending.set(doc, request);
         const current = () => pending.get(doc) === request && !doc.isClosed && doc.version === version && !token.isCancellationRequested && active();
-        if (context.triggerKind !== vscode.CompletionTriggerKind.Invoke) await new Promise(resolve => setTimeout(resolve, 25));
+        // Automatic word suggestions and Ctrl+Space both arrive as Invoke.
+        await new Promise(resolve => setTimeout(resolve, 25));
         if (!current()) return;
         const result = await analysis.builtinCompletions(doc.uri, doc.offsetAt(pos), token);
         if (!result || !current()) return;

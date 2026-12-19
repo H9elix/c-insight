@@ -59,6 +59,7 @@ describe("Built-in Index standalone source index", () => {
   it("respects literals, comments, overloads, keywords and the completion limit", () => {
     for (const text of ['"re|"', "/* re| */", "// re|", "'r|'"]) assert.deepEqual(suggestions(text).names(), []);
     assert(suggestions("void f(){ret|;}").names().includes("return"));
+    assert(suggestions("void f(){ |;}", { "lib.h": "int public_api(void);" }).names().includes("public_api"));
     const calls = suggestions("void find(int); void find(double); void f(){fin|;}", {}, "input.cpp");
     assert.deepEqual(calls.names(), ["find", "find", "final"]);
     const many = suggestions("void f(){abc|;}", { "many.h": Array.from({ length: 220 }, (_, i) => `int abc${i};`).join("\n") });

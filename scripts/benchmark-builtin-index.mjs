@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,7 +6,7 @@ import { Worker } from "node:worker_threads";
 
 const root = process.argv[2];
 if (!root) throw new Error("Usage: node scripts/benchmark-builtin-index.mjs SOURCE_ROOT [MAXIMUM_INDEX_MIB=256]");
-const maximumBytes = Number(process.argv[3] ?? 256) * 1024 * 1024;
+const maximumBytes = Number(process.argv[3]?.startsWith("--") ? 256 : process.argv[3] ?? 256) * 1024 * 1024;
 const temporary = await mkdtemp(join(tmpdir(), "c-insight-builtin-benchmark-"));
 const paths = [];
 async function discover(directory) {
@@ -30,6 +30,30 @@ function connection() {
   return { worker, send: (method, params) => new Promise((resolve, reject) => {
     const id = ++next; pending.set(id, { resolve, reject }); worker.postMessage({ id, method, params });
   }) };
+}
+async function benchmarkCompletion(connection) {
+  const uri = "file:///c-insight-benchmark/overlay.c";
+  const sample = process.argv[process.argv.indexOf("--completion") + 1];
+  const buffer = sample ? await readFile(resolve(root, sample), "utf8") : "";
+  const source = buffer + "\ntypedef struct { int field; } BenchItem;\nint ci_bench_lookup(void);\nvoid run(BenchItem *items){ ";
+  const startRss = process.memoryUsage().rss;
+  const p95 = {};
+  for (const [label, expression, expected] of [["ordinary", "ci_bench_", "ci_bench_lookup"], ["member", "items[0].", "field"]]) {
+    const timings = [];
+    for (let i = 0; i < 65; ++i) {
+      const suffix = label === "member" ? expected : expected.slice(expression.length);
+      const prefix = source + expression + suffix.slice(0, i % 5);
+      const start = performance.now();
+      const { result } = await connection.send("query", { method: "textDocument/completion",
+        params: { textDocument: { uri }, offset: prefix.length }, maximumFileSize: 2 * 1024 * 1024,
+        documents: [{ uri, text: prefix + "; }", dirty: true }], openUris: [uri] });
+      if (!result.items.some(item => item.name === expected)) throw new Error("Missing completion: " + expected);
+      if (i >= 5) timings.push(performance.now() - start);
+    }
+    timings.sort((a, b) => a - b);
+    p95[label] = Number(timings[Math.ceil(timings.length * 0.95) - 1].toFixed(2));
+  }
+  return { bufferBytes: Buffer.byteLength(buffer), workerCompletionP95Ms: p95, rssDeltaMiB: Math.round((process.memoryUsage().rss - startRss) / 1024 / 1024) };
 }
 let active, monitor;
 try {
@@ -56,6 +80,7 @@ try {
     const result = await active.send("query", { method: "workspace/symbol", params: { query: "main" }, documents: [], openUris: [], maximumFileSize: 2 * 1024 * 1024 });
     const symbolQueryMs = Math.round(performance.now() - queryStarted), checkpointStarted = performance.now();
     const saved = await active.send("flush", {});
+    if (process.argv.includes("--completion")) console.log(JSON.stringify({ pass, ...await benchmarkCompletion(active) }));
     console.log(JSON.stringify({ pass, inputFiles: files.length, maximumIndexMiB: maximumBytes / 1024 / 1024, indexMs, stats: {...stats, ...saved.stats},
       symbolQueryMs, checkpointWaitMs: Math.round(performance.now() - checkpointStarted), matches: result.result.length,
       cacheBytes: (await stat(cacheFile)).size, processRssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024),

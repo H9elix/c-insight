@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Built-in Index supports native definition and declaration navigation, references, signature hovers, scoped highlights, Outline, breadcrumbs, workspace symbols and call hierarchy in C/C++ editors.
+- Complete visible names, members and simple C++ qualifiers with automatic suggestions or Ctrl+Space. Native editor integration yields to active clangd or Microsoft C/C++ language services while C Insight views keep their own index.
+
 ## 0.25.7
 
 - Built-in Index now uses TextMate to highlight C/C++ in Code Preview. Function names, types and preprocessor directives use the selected palette and custom token colors. Block comments and C++ raw strings keep their colors across preview boundaries.

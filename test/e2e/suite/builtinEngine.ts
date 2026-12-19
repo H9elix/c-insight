@@ -62,6 +62,8 @@ export async function run(): Promise<void> {
   assert.equal(startup.length, 0, "Local outlines must not start project progress");
   assert.equal(builtin.status.needsConsent, true);
   assert.deepEqual(await vscode.commands.executeCommand("vscode.executeDefinitionProvider", main.uri, position), []);
+  const unbuilt = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", main.uri, position.translate(0, 2));
+  assert(!unbuilt.items.some(item => item.label === "report" && item.detail?.includes("api.")));
   assert.equal(status.text, "C Insight: No index built");
   assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
   assert.equal(status.command, "cInsight.setup");

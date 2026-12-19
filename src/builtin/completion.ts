@@ -26,7 +26,8 @@ function exported(symbol: IndexedSymbol): boolean {
 
 function prefixes(name: string): string[] {
   const lower = name.toLowerCase();
-  return [1, 3, 6].filter(n => n <= lower.length).map(n => lower.slice(0, n));
+  // Ctrl+Space can explicitly request suggestions without a prefix.
+  return [0, 1, 3, 6].filter(n => n <= lower.length).map(n => lower.slice(0, n));
 }
 
 /** Only exported names need project-wide lookup. File edits touch just their own buckets. */

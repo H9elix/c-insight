@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import * as vscode from "vscode";
+import { manageEditorProviders } from "../../../src/builtin/editorIntegration";
+
+async function verifyRegistrationLifecycle(): Promise<void> {
+  const guards: Array<() => boolean> = [], transitions: string[][] = [];
+  let external = false, released = 0;
+  const registration = manageEditorProviders(active => {
+    guards.push(active);
+    return [new vscode.Disposable(() => { released++; })];
+  }, conflicts => transitions.push(conflicts), () => external ? ["ms-vscode.cpptools"] : []);
+  try {
+    assert(guards[0]());
+    external = true;
+    assert(!guards[0](), "Drop the pending answer immediately when an external service activates");
+    await Promise.resolve();
+    assert.equal(released, 1);
+    external = false;
+    const deadline = Date.now() + 3000;
+    while (guards.length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 40));
+    assert.deepEqual(transitions, [["ms-vscode.cpptools"], []]);
+    assert(!guards[0]() && guards[1](), "Only the restored provider generation may respond");
+  } finally { registration.dispose(); }
+  assert(!guards[1]());
+  assert.equal(released, 2);
+}
 
 export async function verifyBuiltinEditor(doc: vscode.TextDocument, position: vscode.Position): Promise<void> {
+  await verifyRegistrationLifecycle();
   const query = <T>(command: string) => vscode.commands.executeCommand<T[]>(command, doc.uri, position);
   const definitions = await query<vscode.Location>("vscode.executeDefinitionProvider");
   assert.equal(definitions.length, 1);

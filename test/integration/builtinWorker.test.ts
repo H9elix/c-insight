@@ -61,9 +61,10 @@ describe("bundled Built-in Index worker and persistent index", () => {
       alias: { "web-tree-sitter": path.resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs") }, plugins: [{ name: "observe-real-parser", setup(builder) {
         builder.onLoad({ filter: /builtin\/parser\.ts$/ }, async args => {
           const original = await readFile(args.path, "utf8");
-          assert(original.includes("return extractFile(uri, text, language, tree.rootNode);"));
-          return { loader: "ts", contents: 'import { threadId } from "node:worker_threads";\n' + original.replace("return extractFile(uri, text, language, tree.rootNode);",
-            'const file = extractFile(uri, text, language, tree.rootNode); for (const symbol of file.symbols) symbol.signature += " fixture-parser-" + threadId; return file;') };
+          const extraction = /return (extractFile\([^;]+\));/;
+          assert.match(original, extraction);
+          return { loader: "ts", contents: 'import { threadId } from "node:worker_threads";\n' + original.replace(extraction,
+            'const file = $1; for (const symbol of file.symbols) symbol.signature += " fixture-parser-" + threadId; return file;') };
         });
         builder.onLoad({ filter: /indexWorker\.ts$/ }, async args => ({ loader: "ts", contents: (await readFile(args.path, "utf8"))
           .replace('import { parentPort }', 'import { parentPort, workerData }')
@@ -101,6 +102,28 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.deepEqual(await readFile(cacheFile), saved, "Low-memory rejection must retain the previous snapshot");
       assert.equal((await lowMemory.send("sync", sync)).stats.reused, 1);
     } finally { await lowMemory.stop(); }
+  });
+
+  it("restores a completion tree after eviction without changing the disk index", async () => {
+    const source = path.join(temporary, "complete.c"), uri = pathToFileURL(source).href, connection = client();
+    const text = "int active_name; int f(){ return act; }";
+    const sync = { key: "complete", files: [{ uri, path: source }], maximumBytes: 1024 * 1024, maximumFileSize: 1024 };
+    const query = (includeText: boolean) => connection.send("query", { method: "textDocument/completion",
+      params: { textDocument: { uri }, offset: text.lastIndexOf("act") + 3 }, openUris: [uri], maximumFileSize: 1024,
+      documents: includeText ? [{ uri, text, dirty: false }] : [] });
+    try {
+      await writeFile(source, text);
+      await connection.send("initialize", { assets, maximumBytes: sync.maximumBytes });
+      const initial = await connection.send("sync", sync);
+      const first = await query(true);
+      assert.equal(first.result.items[0].name, "active_name");
+      assert.deepEqual((await query(false)).result, first.result);
+      for (let i = 0; i < 9; ++i) await connection.send("documentOutline", { uri: uri + i, text: "int other;" });
+      assert.equal((await query(false)).result.needsDocument, true);
+      const restored = await query(true);
+      assert.deepEqual(restored.result, first.result);
+      assert.equal(restored.stats.generation, initial.stats.generation);
+    } finally { await connection.stop(); }
   });
 
   it("retires clean editor overlays when the saved disk model changes", async () => {
