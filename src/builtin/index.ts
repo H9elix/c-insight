@@ -281,7 +281,16 @@ export class BuiltinIndex {
     if (method === "textDocument/hover") return symbols[0] ? { contents: { kind: "markdown", value: `\`\`\`cpp\n${symbols[0].signature}\n\`\`\`` } } : null;
     if (method === "textDocument/symbolInfo") return symbols.map(symbol => ({ name: symbol.name, containerName: symbol.qualifiedName, usr: symbol.id, id: symbol.id }));
     if (method === "textDocument/signatureHelp") return null;
-    if (method === "textDocument/prepareCallHierarchy") return symbols.map(item);
+    if (method === "textDocument/prepareCallHierarchy") return symbols.map(symbol => {
+      const root = item(symbol);
+      if (!symbol.local || symbol.kind !== 13 || symbol.scope.startsWith("macro:")) return root;
+      let owner: IndexedSymbol | undefined;
+      for (const fn of this.files.get(symbol.uri)?.symbols ?? []) {
+        if (callable(fn) && fn.definition && fn.start <= symbol.start && fn.end >= symbol.end &&
+            (!owner || fn.start > owner.start)) owner = fn;
+      }
+      return owner ? { ...root, data: { ...root.data, builtinLocalOwner: item(owner) } } : root;
+    });
     if (method === "textDocument/documentHighlight") {
       const file = this.files.get(uri);
       return file ? this.references(symbols, true, file).map(entry => ({ range: entry.range, kind: 1 })) : [];

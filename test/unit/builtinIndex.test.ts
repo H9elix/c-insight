@@ -44,6 +44,16 @@ function suggestions(source: string, extra: Record<string, string> = {}, path = 
 }
 
 describe("Built-in Index standalone source index", () => {
+  it("attributes local initializers to their function and keeps global tables separate", () => {
+    const source = "int f(void){return 1;} int (*g)(void)=f; void run(int p){static int (*s)(void)=&f; int x=f()+p; int y=x;}";
+    const { query, index } = fixture({ "a.c": source });
+    const root = (name: string) => query("textDocument/prepareCallHierarchy", "a.c", name)[0];
+    const incoming = (name: string) => index.query("callHierarchy/incomingCalls", { item: root(name) }) as any[];
+    for (const name of ["p", "x", "s", "y"]) assert.equal(root(name).data.builtinLocalOwner.name, "run");
+    assert.deepEqual(incoming("y"), []);
+    assert.deepEqual(incoming("f").map(c => [c.from.name, c.fromRanges.length]), [["g", 1], ["run", 2]]);
+    for (const name of ["p", "x"]) assert.equal(incoming(name)[0].from.name, "run");
+  });
   it("ranks visible locals before file and project completions and updates only active names", () => {
     const extra = { "lib.h": "int preFunc(int);\n#define PRE_FLAG 2\ntypedef int preAlias; enum preColor { preRed };",
       "lib.c": "int preFunc(int x){return x;} static int prePrivate; int preProject;" };

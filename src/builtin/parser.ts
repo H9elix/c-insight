@@ -204,7 +204,8 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
         const kind = alias ? 26 : fn ? 12 : node.type === "field_declaration" ? 8 : 13;
         const symbol = add(name, node, kind, scope, container, !fn && !/\bextern\b/.test(node.text), local || node.type.includes("parameter"), typeName(node.childForFieldName("type")));
         if (alias) symbol.definition = true;
-        if (declarator?.type === "init_declarator") ownerNodes.set(declarator.id, symbol.id);
+        // Local initializers execute in their containing function (including static locals).
+        if (!local && declarator?.type === "init_declarator") ownerNodes.set(declarator.id, symbol.id);
       }
     }
     const children = node.namedChildren;

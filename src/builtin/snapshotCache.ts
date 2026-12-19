@@ -82,8 +82,9 @@ export class SnapshotCache {
       const saved = JSON.parse((await decompress(await readFile(file), { maxOutputLength: maximumBytes + 1024 * 1024 })).toString("utf8"));
       if (typeof saved.key !== "string" || !Array.isArray(saved.files) || (key !== undefined && saved.key !== key)) return undefined;
       if (saved.schema === BUILTIN_SCHEMA) return saved;
-      // v4 omitted subscript bases. Never load its models, even for unchanged files.
-      this.upgradePending = saved.schema === "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4";
+      // Older models lack subscript bases or initializer ownership, even for unchanged files.
+      this.upgradePending = saved.schema === "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4" ||
+        saved.schema === "c-insight-builtin-v5-subscript-c0.24.1-cpp0.23.4";
     } catch { /* Missing, incompatible and damaged snapshots are rebuilt from source. */ }
     return undefined;
   }

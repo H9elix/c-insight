@@ -521,6 +521,9 @@ export class AnalysisService {
     return {
       key: callHierarchyKey(raw),
       raw,
+      localOwner: this.analysisEngine === "builtin"
+        ? (raw.data as { builtinLocalOwner?: CallHierarchyItem } | undefined)?.builtinLocalOwner
+        : undefined,
     };
   }
 

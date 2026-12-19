@@ -329,7 +329,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       if (this.disposed || this.worker !== worker) return;
       if (message.upgradedCache) {
         if (!this.consent.required && message.upgradedCache === this.indexScope().location.cacheFile) {
-          void vscode.window.showInformationMessage(vscode.l10n.t("C Insight: The Built-in Index has been upgraded and rebuilt for this project. Field lookups now follow array subscripts."));
+          void vscode.window.showInformationMessage(vscode.l10n.t("C Insight: The Built-in Index has been upgraded and rebuilt for this project."));
         }
         return;
       }
