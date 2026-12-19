@@ -11,6 +11,7 @@ export interface CursorQueryDemand {
   definitions: boolean;
   declarations: boolean;
   callRoots: boolean;
+  localCallers: boolean;
   hover: boolean;
   symbolInfo: boolean;
   references: boolean;
@@ -24,6 +25,7 @@ export function cursorQueryDemand(
   const active = Object.values(visibility).some(Boolean);
   return {
     active,
+    localCallers: visibility.callers,
     definitions:
       visibility.context ||
       visibility.preview ||

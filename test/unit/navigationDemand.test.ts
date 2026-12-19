@@ -20,6 +20,7 @@ describe("navigation visibility query demand", () => {
       definitions: false,
       declarations: false,
       callRoots: false,
+      localCallers: false,
       hover: false,
       symbolInfo: false,
       references: false,
@@ -89,6 +90,7 @@ describe("navigation visibility query demand", () => {
         callees: Boolean(mask & 16),
       };
       const demand = cursorQueryDemand(visibility);
+      assert.equal(demand.localCallers, visibility.callers);
       if (!visibility.references) assert.equal(demand.references, false);
       if (!visibility.callers) assert.equal(demand.incomingCount, false);
       if (!visibility.callees) assert.equal(demand.outgoingCount, false);

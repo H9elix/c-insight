@@ -73,6 +73,7 @@ export interface IncomingCallResult {
 }
 
 export interface PrepareCallHierarchyOptions {
+  localCallers?: boolean;
   macroCallers?: boolean;
   definitions?: Promise<LocationResult[]>;
   hover?: () => Promise<string | undefined>;
@@ -109,6 +110,7 @@ export class CallHierarchyRepository {
     const classifyMemberCallers = this.classifyMemberCallers();
     if (
       !options.macroCallers &&
+      !options.localCallers &&
       !classifyMemberCallers &&
       this.analysis.analysisEngine !== "microsoft"
     ) {
@@ -119,6 +121,7 @@ export class CallHierarchyRepository {
       position,
       classifyMemberCallers,
       Boolean(options.macroCallers),
+      Boolean(options.localCallers),
       token,
       options.definitions,
       options.hover,
@@ -155,6 +158,9 @@ export class CallHierarchyRepository {
             unmappedReferences: result.unmappedReferences,
           },
         };
+      }
+      if (node.localOwner && this.analysis.analysisEngine !== "builtin") {
+        return this.localIncoming(node, node.localOwner, token);
       }
       const calls = await (
         incomingMode === "references" ||
@@ -378,6 +384,7 @@ export class CallHierarchyRepository {
     position: vscode.Position,
     classifyMemberCallers: boolean,
     detectMacroCallers: boolean,
+    detectLocalCallers: boolean,
     token?: vscode.CancellationToken,
     definitions?: Promise<LocationResult[]>,
     hover?: () => Promise<string | undefined>,
@@ -421,6 +428,8 @@ export class CallHierarchyRepository {
         return [this.syntheticMacroNode(macroScope)];
       }
     }
+    const probeLocal = detectLocalCallers && !roots.length && this.analysis.analysisEngine === "clangd";
+    if (probeLocal) definitions ??= this.analysis.definition(uri, position, token);
     if (detectMacroCallers) {
       const macroScope = await this.detectMacroCallerScope(
         uri,
@@ -436,6 +445,18 @@ export class CallHierarchyRepository {
         return roots[0] && macroScope.expandedTargetName
           ? [{ ...roots[0], macroCallerScope: macroScope }]
           : [this.syntheticMacroNode(macroScope)];
+      }
+    }
+    if (probeLocal && definitions) {
+      try {
+        const locations = await definitions;
+        if (locations.length === 1 && locations[0].uri.toString() === uri.toString()) {
+          const local = await this.clangdLocalRoot(document, memberName, locations[0].range, token);
+          if (local) return [local];
+        }
+      } catch (error) {
+        if (token?.isCancellationRequested || error instanceof vscode.CancellationError) throw error;
+        // Servers without the AST extension keep their original hierarchy.
       }
     }
     if (!classifyMemberCallers && this.analysis.analysisEngine !== "microsoft") {
@@ -505,6 +526,40 @@ export class CallHierarchyRepository {
     return roots.map((root) =>
       matchingKeys.has(root.key) ? { ...root, memberCallerScope: scope } : root,
     );
+  }
+
+  private async clangdLocalRoot(
+    document: vscode.TextDocument, name: string, range: vscode.Range, token?: vscode.CancellationToken,
+  ): Promise<CallNode | undefined> {
+    const { uri } = document;
+    if (document.getText(range) !== name || !await this.analysis.isClangdVariable(uri, range, token)) return;
+    if (token?.isCancellationRequested) throw new vscode.CancellationError();
+    const parent = enclosingCaller(uri.toString(), range.start, await this.analysis.documentSymbols(uri));
+    if (!parent) return;
+    const selection = this.analysis.toVsRange(parent.selectionRange);
+    const parents = await this.analysis.prepareCallHierarchy(uri, selection.start, token);
+    const owner = parents.find(p => isCallableRoot(p) && p.raw.uri === parent.uri &&
+      selection.contains(this.analysis.toVsRange(p.raw.selectionRange).start));
+    if (!owner) return;
+    return this.localRoot(uri, name, range, owner.raw);
+  }
+
+  private localRoot(uri: vscode.Uri, name: string, range: vscode.Range, localOwner: CallHierarchyItem): CallNode {
+    const definition = toProtocolRange(range);
+    return { ...this.analysis.callNode({ uri: uri.toString(), name, kind: SymbolKind.Variable,
+      range: definition, selectionRange: definition }), localOwner };
+  }
+
+  private async localIncoming(node: CallNode, owner: CallHierarchyItem, token?: vscode.CancellationToken): Promise<IncomingCallResult> {
+    const definition = this.analysis.toVsRange(node.raw.selectionRange);
+    const bounds = this.analysis.toVsRange(owner.range);
+    const references = await this.analysis.references(vscode.Uri.parse(node.raw.uri), definition.start, true, token);
+    const uses = references.filter(ref => ref.uri.toString() === node.raw.uri &&
+      bounds.contains(ref.range.start) && !ref.range.start.isEqual(definition.start));
+    return {
+      localDefinition: { owner, range: node.raw.selectionRange },
+      calls: uses.length ? [{ from: owner, fromRanges: uses.map(ref => toProtocolRange(ref.range)) }] : [],
+    };
   }
 
   private incomingRequestKey(node: CallNode): string {

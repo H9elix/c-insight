@@ -382,6 +382,7 @@ export class ContextController implements vscode.Disposable {
           ? this.callRepository
               .prepare(uri, position, token, {
                 macroCallers: true,
+                localCallers: demand.localCallers,
                 definitions: definitionsRequest,
                 hover: queryHover,
               })
@@ -840,6 +841,7 @@ function fullDemand(): CursorQueryDemand {
     definitions: true,
     declarations: true,
     callRoots: true,
+    localCallers: true,
     hover: true,
     symbolInfo: true,
     references: true,
@@ -857,6 +859,7 @@ function manualDemand(intent: ViewUpdateIntent): CursorQueryDemand {
     definitions: true,
     declarations: true,
     callRoots: true,
+    localCallers: intent.manualCallDirection === "incoming",
     hover: false,
     symbolInfo: false,
     references: false,

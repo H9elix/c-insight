@@ -27,13 +27,24 @@ export async function run(): Promise<void> {
   for (const [line, word] of [[2, "target"], [11, "local"], [8, "param"], [10, "unused"], [1, "fn"], [8, "run"]] as const) {
     const start = performance.now();
     const pos = at(line, word);
-    const roots = await calls.prepare(uri, pos, undefined, { macroCallers: true });
+    const roots = await calls.prepare(uri, pos, undefined, { macroCallers: true, localCallers: true });
     const incoming = roots[0] ? await calls.incomingResult(roots[0]) : undefined;
     const outgoing = word === "run" && roots[0] ? await calls.outgoing(roots[0]) : [];
     const sites = (ranges: Array<{ start: { line: number } }>) => ranges.map(r => r.start.line + 1);
     console.log("OWNERS", engine, word, JSON.stringify({ root: roots[0]?.raw.name, ms: Math.round(performance.now() - start),
       incoming: incoming?.calls.map(c => [c.from.name, sites(c.fromRanges)]), outgoing: outgoing.map(c => [c.to.name, sites(c.fromRanges)]) }));
     if (word === "target") assert(incoming?.calls.length);
+    if (engine !== "microsoft" && (word === "local" || word === "param" || word === "unused")) {
+      assert.equal(incoming?.localDefinition?.owner.name, "run");
+      assert.equal(incoming.localDefinition.range.start.line, line - 1);
+      assert.deepEqual(sites(incoming.calls.flatMap(c => c.fromRanges)), word === "local" ? [12, 16, 17] : word === "param" ? [11] : []);
+      if (word === "local") {
+        const [use] = await calls.prepare(uri, at(17, "local"), undefined, { localCallers: true });
+        assert.equal(use.key, roots[0].key);
+        const parents = await calls.incoming(analysis.callNode(incoming.localDefinition.owner));
+        assert(parents.some(p => p.from.name.startsWith("main")));
+      }
+    }
     if (word === "run") assert(outgoing.some(call => sites(call.fromRanges).includes(16)));
   }
 }

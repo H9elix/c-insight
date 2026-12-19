@@ -346,6 +346,14 @@ export class AnalysisService {
     return result?.[0];
   }
 
+  async isClangdVariable(uri: vscode.Uri, range: vscode.Range, token?: vscode.CancellationToken): Promise<boolean> {
+    if (this.engine !== "clangd") return false;
+    const ast = await this.request<{ role: string; kind: string } | null>("textDocument/ast", {
+      textDocument: { uri: uri.toString() }, range: { start: range.start, end: range.end },
+    }, token);
+    return ast?.role === "declaration" && (ast.kind === "Var" || ast.kind === "ParmVar");
+  }
+
   async prepareCallHierarchy(
     uri: vscode.Uri,
     position: vscode.Position,
