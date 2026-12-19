@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import * as vscode from "vscode";
+import type { AnalysisService } from "../../../src/analysis/analysisService";
+import type { CallHierarchyRepository } from "../../../src/callHierarchy/callHierarchyRepository";
+
+export async function run(): Promise<void> {
+  await vscode.extensions.getExtension("H9elix.c-insight")!.activate();
+  const { analysis, callRepository: calls } = (await vscode.commands.executeCommand<{
+    analysis: AnalysisService; callRepository: CallHierarchyRepository;
+  }>("cInsight.test.builtinRuntime"))!;
+  const engine = analysis.analysisEngine;
+  const uri = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, "main.c");
+  const doc = await vscode.workspace.openTextDocument(uri);
+  await vscode.window.showTextDocument(doc);
+  const at = (line: number, word: string) => new vscode.Position(line - 1, doc.lineAt(line - 1).text.indexOf(word) + 1);
+  if (engine === "builtin") await vscode.commands.executeCommand("cInsight.builtin.updateIndex");
+  const deadline = Date.now() + 40000;
+  while (!(await analysis.definition(uri, at(11, "target"))).length) {
+    assert(Date.now() < deadline);
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+  if (engine === "microsoft") {
+    while (!(await calls.prepare(uri, at(2, "target"))).length && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+  for (const [line, word] of [[2, "target"], [11, "local"], [8, "param"], [10, "unused"], [1, "fn"], [8, "run"]] as const) {
+    const start = performance.now();
+    const pos = at(line, word);
+    const roots = await calls.prepare(uri, pos, undefined, { macroCallers: true });
+    const incoming = roots[0] ? await calls.incomingResult(roots[0]) : undefined;
+    const outgoing = word === "run" && roots[0] ? await calls.outgoing(roots[0]) : [];
+    const sites = (ranges: Array<{ start: { line: number } }>) => ranges.map(r => r.start.line + 1);
+    console.log("OWNERS", engine, word, JSON.stringify({ root: roots[0]?.raw.name, ms: Math.round(performance.now() - start),
+      incoming: incoming?.calls.map(c => [c.from.name, sites(c.fromRanges)]), outgoing: outgoing.map(c => [c.to.name, sites(c.fromRanges)]) }));
+    if (word === "target") assert(incoming?.calls.length);
+    if (word === "run") assert(outgoing.some(call => sites(call.fromRanges).includes(16)));
+  }
+}
