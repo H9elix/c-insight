@@ -33,9 +33,15 @@ export async function run(): Promise<void> {
     const sites = (ranges: Array<{ start: { line: number } }>) => ranges.map(r => r.start.line + 1);
     console.log("OWNERS", engine, word, JSON.stringify({ root: roots[0]?.raw.name, ms: Math.round(performance.now() - start),
       incoming: incoming?.calls.map(c => [c.from.name, sites(c.fromRanges)]), outgoing: outgoing.map(c => [c.to.name, sites(c.fromRanges)]) }));
-    if (word === "target") assert(incoming?.calls.length);
-    if (engine !== "microsoft" && (word === "local" || word === "param" || word === "unused")) {
-      assert.equal(incoming?.localDefinition?.owner.name, "run");
+    if (word === "target" || word === "fn") {
+      assert(incoming);
+      const grouped = new Map(incoming.calls.map(c => [c.from.name.split("(")[0], sites(c.fromRanges)]));
+      assert.deepEqual(grouped.get("global_ops"), [6]);
+      assert.deepEqual(grouped.get("run"), word === "target" ? [11, 14, 16, 18, 19] : [14]);
+    }
+    if (word === "local" || word === "param" || word === "unused") {
+      assert(incoming?.localDefinition);
+      assert.equal(incoming.localDefinition.owner.name.split("(")[0], "run");
       assert.equal(incoming.localDefinition.range.start.line, line - 1);
       assert.deepEqual(sites(incoming.calls.flatMap(c => c.fromRanges)), word === "local" ? [12, 16, 17] : word === "param" ? [11] : []);
       if (word === "local") {

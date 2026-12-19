@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { DocumentSymbol, SymbolInformation } from "vscode-languageclient/node";
 import {
   enclosingCaller,
+  microsoftReferenceOwner,
   microsoftEmptyCallersMessage,
 } from "../../src/callHierarchy/microsoftCallerFallbackModel";
 
@@ -12,6 +13,16 @@ const range = (startLine: number, endLine: number) => ({
 });
 
 describe("Microsoft reference-based Callers", () => {
+  it("prefers the enclosing VS Code function over a local initializer, but preserves global tables", () => {
+    const uri = "file:///caller.c";
+    const global: SymbolInformation = { name: "ops", kind: 12, location: { uri, range: range(1, 3) } };
+    const local: SymbolInformation = { name: "local", kind: 12, location: { uri, range: range(8, 8) } };
+    const fn: SymbolInformation = { name: "run(int (*f)(int))", kind: 11, location: { uri, range: range(6, 10) } };
+    const owner = (line: number) => microsoftReferenceOwner(uri, { line, character: 5 }, [local, global, fn]);
+    assert.equal(owner(8)?.name, fn.name);
+    assert.equal(owner(2)?.name, global.name);
+    assert.equal(owner(4), undefined);
+  });
   it("selects the innermost callable containing a reference", () => {
     const nested: DocumentSymbol = {
       name: "outer",

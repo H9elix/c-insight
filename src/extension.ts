@@ -19,6 +19,7 @@ import { ClangdManager } from "./clangd/clangdManager";
 import { ClangdLogOutputChannel } from "./clangd/clangdLog";
 import { BookmarkExplorer } from "./bookmarks/bookmarkExplorer";
 import { CallHierarchyRepository } from "./callHierarchy/callHierarchyRepository";
+import { MicrosoftCallSyntax } from "./callHierarchy/microsoftCallSyntax";
 import { registerCommands } from "./commands/registerCommands";
 import {
   isCppDocument,
@@ -86,7 +87,9 @@ export async function activate(
   const viewDiscovery = new ViewDiscovery(context, output, () => analysis.needsSetup ||
     (engine === "microsoft" && !context.globalState.get("microsoftEngineSemanticProviderNoticeShown")));
   context.subscriptions.push(viewDiscovery);
-  const callRepository = new CallHierarchyRepository(analysis);
+  const syntax = engine === "microsoft" ? new MicrosoftCallSyntax(context.extensionPath) : undefined;
+  if (syntax) context.subscriptions.push(syntax);
+  const callRepository = new CallHierarchyRepository(analysis, syntax);
   const navigationHistory = new NavigationHistoryExplorer();
   const bookmarks = new BookmarkExplorer(context);
   const symbolSearch = new SymbolSearchExplorer(analysis);

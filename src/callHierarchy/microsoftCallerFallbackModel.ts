@@ -77,6 +77,28 @@ function collectCallables(
   }
 }
 
+/** VS Code returns zero-based SymbolKind values; flat variables (12) are not LSP functions. */
+export function microsoftReferenceOwner(
+  uri: string, position: Position, symbols: Array<DocumentSymbol | SymbolInformation>,
+): CallHierarchyItem | undefined {
+  const functions: CallHierarchyItem[] = [], globals: CallHierarchyItem[] = [];
+  function visit(symbol: DocumentSymbol | SymbolInformation, insideFunction: boolean): void {
+    const flat = "location" in symbol;
+    if (flat && symbol.location.uri !== uri) return;
+    const range = flat ? symbol.location.range : symbol.range;
+    if (!contains(range, position)) return;
+    const callable = symbol.kind === 5 || symbol.kind === 8 || symbol.kind === 11;
+    if (callable || (symbol.kind === 12 && !insideFunction)) {
+      (callable ? functions : globals).push({ uri, range, name: symbol.name, kind: symbol.kind,
+        selectionRange: flat ? range : symbol.selectionRange,
+        detail: flat ? symbol.containerName : symbol.detail });
+    }
+    if (!flat) for (const child of symbol.children ?? []) visit(child, insideFunction || callable);
+  }
+  for (const symbol of symbols) visit(symbol, false);
+  return (functions.length ? functions : globals).sort((a, b) => rangeSpan(a.range) - rangeSpan(b.range))[0];
+}
+
 function isFlatCallable(symbol: SymbolInformation): boolean {
   if (callableKinds.has(symbol.kind)) return true;
   // The Microsoft C/C++ provider currently reports some C functions returned

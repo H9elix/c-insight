@@ -167,9 +167,9 @@ describe("bundled Built-in Index worker and persistent index", () => {
     Atomics.store(flags, 0, 1);
     await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: pausedBundle, logLevel: "silent",
       alias: { "web-tree-sitter": path.resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs") }, plugins: [{ name: "pause-source-builder", setup(builder) {
-        builder.onLoad({ filter: /sourceBuilder\.ts$/ }, async args => {
+        builder.onLoad({ filter: /source(?:Builder|ParserClient)\.ts$/ }, async args => {
           let source = await readFile(args.path, "utf8");
-          source = source.replace("cInsightSourceBuilder: true", "cInsightSourceBuilder: true, fixtureGate: workerData?.fixtureGate");
+          source = source.replace("cInsightSourceBuilder: true", "cInsightSourceBuilder: true, fixtureGate: require('node:worker_threads').workerData?.fixtureGate");
           source = source.replace("const { file, previous } = params;", 'const gate = workerData?.fixtureGate && new Int32Array(workerData.fixtureGate);\nif (gate) { if (Atomics.load(gate, 0) === -1) throw new Error("injected source build failure"); if (Atomics.load(gate, 0) === 0) { Atomics.store(gate, 1, 1); Atomics.wait(gate, 0, 0); } }\nconst { file, previous } = params;');
           return { contents: source, loader: "ts" };
         });

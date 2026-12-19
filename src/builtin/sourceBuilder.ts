@@ -1,47 +1,17 @@
-import { parentPort, Worker, workerData } from "node:worker_threads";
+import { parentPort, workerData } from "node:worker_threads";
 import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { BuiltinParser } from "./parser";
 import { packFile, type PackedFile } from "./codec";
 import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
 import type { BuiltinSkipReason } from "./model";
-import { builderHeapLimitMiB } from "./resourceLimits";
+export { SourceParserClient as SourceBuilder } from "./sourceParserClient";
 
 export interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy; approvedBytes?: number }
 export interface SourceMetadata { mtime: number; ctime: number; size: number; modelBytes: number; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
 export type PreparedSource = { kind: "reuse" } | { kind: "entry"; metadata: SourceMetadata; model?: PackedFile } | { kind: "skip"; reason: BuiltinSkipReason; size?: number; warning?: string };
-interface PreviousSource extends SourceMetadata { hash: string }
+export interface PreviousSource extends SourceMetadata { hash: string }
 
-/** One outstanding file at a time bounds transport; this worker never owns a query index. */
-export class SourceBuilder {
-  private readonly worker: Worker;
-  private id = 0;
-  private failure?: Error;
-  private readonly pending = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();
-  private readonly ready: Promise<unknown>;
-  constructor(entrypoint: string, assets: string, maximumBytes: number) {
-    this.worker = new Worker(entrypoint, { workerData: { cInsightSourceBuilder: true },
-      resourceLimits: { maxOldGenerationSizeMb: builderHeapLimitMiB(maximumBytes / 1024 / 1024) } });
-    this.worker.on("message", message => {
-      const observer = this.pending.get(message.id); this.pending.delete(message.id);
-      if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);
-    });
-    const failed = (error: Error) => { this.failure = error; for (const observer of this.pending.values()) observer.reject(error); this.pending.clear(); };
-    this.worker.on("error", failed);
-    this.worker.on("exit", code => failed(new Error(`Source builder exited (${code})`)));
-    this.ready = this.send("initialize", { assets });
-    void this.ready.catch(() => undefined);
-  }
-  async prepare(file: SourceFile, previous: PreviousSource | undefined, maximumFileSize: number, notified: boolean): Promise<PreparedSource> {
-    await this.ready; return this.send("prepare", { file, previous, maximumFileSize, notified });
-  }
-  dispose(): void { for (const observer of this.pending.values()) observer.reject(new Error("Source build superseded")); this.pending.clear(); void this.worker.terminate(); }
-  private send(method: string, params: unknown): Promise<any> {
-    if (this.failure) return Promise.reject(this.failure);
-    const id = ++this.id;
-    return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.worker.postMessage({ id, method, params }); });
-  }
-}
 
 export function installSourceBuilder(): void {
   const parser = new BuiltinParser();
@@ -49,7 +19,9 @@ export function installSourceBuilder(): void {
   parentPort?.on("message", message => {
     pending = pending.then(async () => {
       try {
-        const result = message.method === "initialize" ? await parser.initialize(message.params.assets) : await prepareFile(parser, message.params);
+        const result = message.method === "initialize" ? await parser.initialize(message.params.assets)
+          : message.method === "parseDocument" ? parser.parse(message.params.uri, message.params.text)
+          : await prepareFile(parser, message.params);
         parentPort?.postMessage({ id: message.id, result });
       } catch (error) { parentPort?.postMessage({ id: message.id, error: String(error) }); }
     });

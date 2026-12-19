@@ -1781,7 +1781,7 @@ export class ViewRegistry implements vscode.Disposable {
   }
 
   private refreshCallerDeclarationChildren(owner: TreeNode): void {
-    if (!owner.children || !owner.callNode || !owner.callSymbolLocations) {
+    if (!owner.children || !owner.callNode || owner.callNode.localOwner || !owner.callSymbolLocations) {
       return;
     }
     const semanticChildren = owner.children.filter(
