@@ -224,7 +224,7 @@ VS Code `1.95.0` 和 `1.130.0` 隔离宿主检查首次加载、扫描、文件�
 
 ## 16. 混合编码和按文件指定编码
 
-对应 [CI-REG-064](historical-issues.zh-CN.md#ci-reg-064)。保持 `files.encoding` 为 `utf8`，使用内置索引。准备两份 GBK 头文件，分别只含 `/* 中文 */` 和 `/* 注 */` 及各自的宏定义，另用 ASCII 源码调用它们。
+对应 [CI-REG-064](historical-issues.zh-CN.md#ci-reg-064)。在已安装依赖的仓库根目录执行 `node test/fixtures/builtin-encoding/create.mjs ../c-insight-encoding-test`，用 VS Code 单独打开生成的目录，按[测试工程说明](../../test/fixtures/builtin-encoding/README.md)操作。目标目录必须不存在。工程保留 UTF-8 默认编码，使用内置索引，`main.c` 第 9、14 行调用同一个 GBK 头文件中的宏。
 
 1. 关闭头文件及自动猜测，建立索引。第一份应提示解码失败，原样重试仍然失败。第二份可能已入库，但按 UTF-8 解成“ע”。
 2. 将 `cInsight.builtin.gb18030Fallback` 设为 `true`，执行“更新内置索引”。从调用处检查第一份头文件的定义、引用和调用者，检查预览和跳转。确认新建文件仍使用 UTF-8。
