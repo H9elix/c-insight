@@ -2,6 +2,7 @@ import { Worker } from "node:worker_threads";
 import { builderHeapLimitMiB } from "./resourceLimits";
 import type { SourceFile, PreparedSource, PreviousSource } from "./sourceBuilder";
 import type { IndexedFile } from "./model";
+import type { FunctionValueSite } from "../callHierarchy/functionValueSites";
 
 /** This worker never owns a query index. */
 export class SourceParserClient {
@@ -28,6 +29,9 @@ export class SourceParserClient {
   }
   async parseDocument(uri: string, text: string): Promise<IndexedFile> {
     await this.ready; return this.send("parseDocument", { uri, text });
+  }
+  async functionValues(uri: string, text: string, offset: number): Promise<FunctionValueSite[] | undefined> {
+    await this.ready; return this.send("functionValues", { uri, text, offset });
   }
   dispose(): void { for (const observer of this.pending.values()) observer.reject(new Error("Source build superseded")); this.pending.clear(); void this.worker.terminate(); }
   private send(method: string, params: unknown): Promise<any> {

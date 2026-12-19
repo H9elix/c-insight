@@ -79,9 +79,12 @@ export class MicrosoftSemanticProvider {
   async prepareCallHierarchy(
     uri: vscode.Uri,
     position: vscode.Position,
+    related = false,
+    token?: vscode.CancellationToken,
   ): Promise<CallNode[]> {
     const values = await this.serialCallHierarchy(() => {
-      this.callItems.clear();
+      if (token?.isCancellationRequested) return Promise.resolve([]);
+      if (!related) this.callItems.clear();
       return vscode.commands.executeCommand<vscode.CallHierarchyItem[]>(
         "vscode.prepareCallHierarchy",
         uri,
@@ -91,7 +94,7 @@ export class MicrosoftSemanticProvider {
     return values.map((value) => {
       const raw = toLspCallItem(value);
       const key = callHierarchyKey(raw);
-      this.callItems.set(key, value);
+      if (!token?.isCancellationRequested) this.callItems.set(key, value);
       return { key, raw };
     });
   }

@@ -12,17 +12,26 @@ export class MicrosoftCallSyntax implements vscode.Disposable {
 
   constructor(private readonly extensionPath: string) {}
 
-  async read(document: vscode.TextDocument): Promise<IndexedFile | undefined> {
-    if (document.isClosed || document.uri.scheme !== "file") return;
+  private client(): SourceParserClient {
     clearTimeout(this.idle);
     this.idle = setTimeout(() => this.dispose(), 60000);
+    const assets = path.join(this.extensionPath, "dist");
+    return this.parser ??= new SourceParserClient(path.join(assets, "builtinIndexWorker.js"), path.join(assets, "tree-sitter"), MiB);
+  }
+
+  async functionValues(document: vscode.TextDocument, position: vscode.Position) {
+    const text = document.getText();
+    if (Buffer.byteLength(text) > MiB) return;
+    return this.client().functionValues(document.uri.toString(), text, document.offsetAt(position));
+  }
+
+  async read(document: vscode.TextDocument): Promise<IndexedFile | undefined> {
+    if (document.isClosed || document.uri.scheme !== "file") return;
     const version = document.version;
     if (this.last?.document !== document || this.last.version !== version) {
       const text = document.getText();
       if (Buffer.byteLength(text) > MiB) return;
-      const assets = path.join(this.extensionPath, "dist");
-      this.parser ??= new SourceParserClient(path.join(assets, "builtinIndexWorker.js"), path.join(assets, "tree-sitter"), MiB);
-      this.last = { document, version, model: this.parser.parseDocument(document.uri.toString(), text) };
+      this.last = { document, version, model: this.client().parseDocument(document.uri.toString(), text) };
     }
     const request = this.last;
     try {

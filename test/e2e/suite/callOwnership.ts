@@ -2,16 +2,18 @@ import assert from "node:assert/strict";
 import * as vscode from "vscode";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import type { CallHierarchyRepository } from "../../../src/callHierarchy/callHierarchyRepository";
+import type { ViewRegistry } from "../../../src/views/viewRegistry";
 
 export async function run(): Promise<void> {
   await vscode.extensions.getExtension("H9elix.c-insight")!.activate();
-  const { analysis, callRepository: calls } = (await vscode.commands.executeCommand<{
+  const { analysis, callRepository: calls, views } = (await vscode.commands.executeCommand<{
+    views: ViewRegistry;
     analysis: AnalysisService; callRepository: CallHierarchyRepository;
   }>("cInsight.test.builtinRuntime"))!;
   const engine = analysis.analysisEngine;
   const uri = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, "main.c");
   const doc = await vscode.workspace.openTextDocument(uri);
-  await vscode.window.showTextDocument(doc);
+  const editor = await vscode.window.showTextDocument(doc);
   const at = (line: number, word: string) => new vscode.Position(line - 1, doc.lineAt(line - 1).text.indexOf(word) + 1);
   if (engine === "builtin") await vscode.commands.executeCommand("cInsight.builtin.updateIndex");
   const deadline = Date.now() + 40000;
@@ -51,6 +53,27 @@ export async function run(): Promise<void> {
         assert(parents.some(p => p.from.name.startsWith("main")));
       }
     }
-    if (word === "run") assert(outgoing.some(call => sites(call.fromRanges).includes(16)));
+    if (word === "run") {
+      const supplement = await calls.microsoftFunctionValues(roots[0], outgoing, () => true);
+      const all = [...outgoing, ...supplement.additions];
+      const targets = all.filter(c => c.to.name.startsWith("target")).flatMap(c => sites(c.fromRanges)).sort((a, b) => a - b);
+      console.log("OWNERS", engine, "supplement", JSON.stringify({ targets, partial: supplement.partial }));
+      assert.deepEqual(targets, [11, 14, 16, 18, 19]);
+    }
+  }
+  for (const direction of ["incoming", "outgoing"] as const) {
+    const local = direction === "incoming";
+    const pos = local ? at(17, "local") : at(8, "run");
+    await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos) });
+    editor.selection = new vscode.Selection(pos, pos);
+    await vscode.commands.executeCommand(local ? "cInsight.showIncomingCalls" : "cInsight.showOutgoingCalls");
+    const tree = local ? views.callers : views.callees;
+    const until = Date.now() + 12000;
+    const rows = () => tree.getRoots().find(r => r.callNode)?.children?.filter(c => c.location) ?? [];
+    while (rows().length < (local ? 4 : 7) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 100));
+    console.log("OWNERS", engine, direction, JSON.stringify(rows().map(row => [row.label, row.location?.range.start.line])));
+    assert.deepEqual(rows().map(row => row.location!.range.start.line + 1), local ? [11, 12, 16, 17] : [11, 14, 16, 17, 18, 19, 19]);
+    assert.equal(rows().filter(row => row.callPath).length, local ? 1 : 3);
+    if (local) assert(rows()[0].callPath && rows()[0].label.includes(" · "));
   }
 }

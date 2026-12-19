@@ -107,6 +107,8 @@ export class ViewRegistry implements vscode.Disposable {
   private callRootSignature = "";
   private callRootDisplaySignature = "";
   private callExpansion?: vscode.CancellationTokenSource;
+  private readonly pendingCalleeValues = new WeakMap<TreeNode, () => void>();
+  private readonly automaticCallees = new WeakSet<TreeNode>();
   private readonly callViewState = new CallHierarchyViewState();
   private expandedMacroTargetAvailable = false;
 
@@ -293,9 +295,13 @@ export class ViewRegistry implements vscode.Disposable {
           treeView.onDidExpandElement(({ element }) => {
             if (element.callPath) {
               this.expandedCallPaths[callDirection].add(element.callPath);
+              if (callDirection === "outgoing" && !this.automaticCallees.has(element)) {
+                this.pendingCalleeValues.get(element)?.();
+              }
             }
           }),
           treeView.onDidCollapseElement(({ element }) => {
+            this.automaticCallees.delete(element);
             if (!element.callPath) {
               return;
             }
@@ -1434,7 +1440,7 @@ export class ViewRegistry implements vscode.Disposable {
     this.callExpansion = cancellation;
     try {
       for (const direction of directions) {
-        await this.expandDirection(direction, depth, cancellation.token);
+        await this.expandDirection(direction, depth, cancellation.token, !manualDirection);
       }
     } catch {
       // Cursor movement and refreshes routinely cancel automatic expansion.
@@ -1554,6 +1560,7 @@ export class ViewRegistry implements vscode.Disposable {
     direction: "incoming" | "outgoing",
     depth: number,
     token: vscode.CancellationToken,
+    automatic = false,
   ): Promise<void> {
     const provider =
       direction === "incoming" ? this.callers : this.callees;
@@ -1573,10 +1580,15 @@ export class ViewRegistry implements vscode.Disposable {
       ) {
         continue;
       }
+      if (direction === "outgoing") {
+        if (automatic) this.automaticCallees.add(node);
+        else this.automaticCallees.delete(node);
+      }
       provider.prepareExpansion(node);
       const children = await provider.getChildren(node);
       if (node.callPath) {
         this.expandedCallPaths[direction].add(node.callPath);
+        if (direction === "outgoing" && !automatic) this.pendingCalleeValues.get(node)?.();
       }
       try {
         await view?.reveal(node, {
@@ -1807,7 +1819,7 @@ export class ViewRegistry implements vscode.Disposable {
     const location = anchor
       ? { uri: vscode.Uri.parse(anchor.uri), range: this.analysis.toVsRange(anchor.range) }
       : presentation.location;
-    const kind = presentation.kind;
+    const kind = node.callNode?.localOwner ? "definition" : presentation.kind;
     const target = `${vscode.workspace.asRelativePath(location.uri)}:${location.range.start.line + 1}`;
     node.location = location;
     node.previewMode = macroReferences && scope.definitions.length === 0
@@ -2205,8 +2217,8 @@ export class ViewRegistry implements vscode.Disposable {
         node,
         this.callExpansion?.token,
       );
-      const occurrences = projectCallOccurrences(
-        calls.map((call) => {
+      const project = (relations: CallHierarchyOutgoingCall[]) => projectCallOccurrences(
+        relations.map((call) => {
           const callee = this.analysis.callNode(call.to);
           return {
             semanticKey: callee.key,
@@ -2222,20 +2234,69 @@ export class ViewRegistry implements vscode.Disposable {
         node,
         calls.flatMap((call) => call.fromRanges),
       );
-      const children = this.materializeCallOccurrences(
-        owner,
-        occurrences,
-        direction,
-        ancestors,
-        depth,
-        unresolved,
-      );
-      return children.length > 0
-        ? children
-        : [this.noCallsNode("outgoing")];
+      const render = (relations: CallHierarchyOutgoingCall[]) => {
+        const children = this.materializeCallOccurrences(
+          owner, project(relations), direction, ancestors, depth, unresolved,
+        );
+        return children.length ? children : [this.noCallsNode("outgoing")];
+      };
+      const first = render(calls);
+      if (this.analysis.analysisEngine === "microsoft" && owner.callPath) {
+        this.deferFunctionValues(owner, node, calls, first, render);
+      }
+      return first;
     } catch (error) {
       return [this.callQueryError("Callees", error)];
     }
+  }
+
+  private deferFunctionValues(
+    owner: TreeNode, node: CallNode, native: CallHierarchyOutgoingCall[], first: TreeNode[],
+    render: (calls: CallHierarchyOutgoingCall[]) => TreeNode[],
+  ): void {
+    const current = () => {
+      if (this.automaticCallees.has(owner) || !this.isViewVisible(VIEWS.CALLEES) || this.callHierarchyDirty || !this.callRootSignature ||
+          !owner.callPath || !this.expandedCallPaths.outgoing.has(owner.callPath) || owner.children !== first) return false;
+      let root = owner;
+      while (root.parent) {
+        if (!root.parent.children?.includes(root)) return false;
+        root = root.parent;
+      }
+      return this.callees.getRoots().includes(root);
+    };
+    let pending = false;
+    const start = () => {
+      if (pending || !current()) return;
+      pending = true;
+      void this.callRepository.microsoftFunctionValues(node, native, current).then(result => {
+        pending = false;
+        if (!current()) return;
+        this.pendingCalleeValues.delete(owner);
+        if (!result.additions.length && !result.partial) return;
+        const held = this.callChildContributions.get(owner);
+        if (held) {
+          this.callTreeState.outgoing.release(held.count, held.keys);
+          this.callChildContributions.delete(owner);
+        }
+        // Keep loaded descendants and in-flight child queries on unchanged rows.
+        const previous = new Map(first.filter(child => child.id).map(child => [child.id, child]));
+        const next = render(native.concat(result.additions)).map(child => {
+          const old = previous.get(child.id);
+          if (!old || old.callPath !== child.callPath) return child;
+          previous.delete(child.id);
+          old.description = child.description;
+          return old;
+        });
+        for (const removed of previous.values()) this.releaseCallChildren(removed, "outgoing");
+        if (result.partial) next.push(viewStatusNode(vscode.l10n.t("Function reference lookup incomplete"), "limited"));
+        for (const child of next) child.parent = owner;
+        owner.children = next;
+        this.callees.refresh(owner);
+      });
+    };
+    this.pendingCalleeValues.set(owner, start);
+    // The provider installs children after this loader returns; expansion may precede or follow it.
+    setImmediate(start);
   }
 
   private projectIncomingOccurrences(
@@ -2387,7 +2448,7 @@ export class ViewRegistry implements vscode.Disposable {
       });
     }
     this.callTreeState[direction].consume(visible.length);
-    if (owner.childrenRevision) {
+    if (owner.childrenRevision || (direction === "outgoing" && this.analysis.analysisEngine === "microsoft")) {
       const previous = this.callChildContributions.get(owner);
       this.callChildContributions.set(owner, {
         count: (previous?.count ?? 0) + visible.length,

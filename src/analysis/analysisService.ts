@@ -358,10 +358,11 @@ export class AnalysisService {
     uri: vscode.Uri,
     position: vscode.Position,
     token?: vscode.CancellationToken,
+    related = false,
   ): Promise<CallNode[]> {
     if (this.engine === "microsoft") {
       return this.microsoftRequest(`prepareCallHierarchy:${uri}:${position.line}:${position.character}`, token, () =>
-        this.microsoft.prepareCallHierarchy(uri, position),
+        this.microsoft.prepareCallHierarchy(uri, position, related, token),
       );
     }
     const items = await this.request<CallHierarchyItem[] | CallHierarchyItem | null>(

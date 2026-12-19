@@ -7,6 +7,7 @@ import type {
 import { SymbolKind } from "vscode-languageclient/node";
 import { AnalysisService } from "../analysis/analysisService";
 import type { MicrosoftCallSyntax } from "./microsoftCallSyntax";
+import { boundedProbes } from "./boundedProbes";
 import { CallNode, LocationResult } from "../models/types";
 import { LruPromiseCache } from "../utils/lruPromiseCache";
 import { callHierarchyKey } from "../utils/callHierarchy";
@@ -78,6 +79,7 @@ export interface PrepareCallHierarchyOptions {
   localCallers?: boolean;
   macroCallers?: boolean;
   definitions?: Promise<LocationResult[]>;
+  declarations?: Promise<LocationResult[]>;
   hover?: () => Promise<string | undefined>;
 }
 
@@ -127,6 +129,7 @@ export class CallHierarchyRepository {
       token,
       options.definitions,
       options.hover,
+      options.declarations,
     );
   }
 
@@ -171,10 +174,9 @@ export class CallHierarchyRepository {
           ? this.referenceBasedIncoming(node, token).then((result) => result.calls)
           : this.analysis.incomingCalls(node, token)
       );
+      if (node.localOwner) return { calls, localDefinition: { owner: node.localOwner, range: node.raw.selectionRange } };
       if (!this.classifyMemberCallers() || !node.memberCallerScope) {
-        return node.localOwner
-          ? { calls, localDefinition: { owner: node.localOwner, range: node.raw.selectionRange } }
-          : { calls };
+        return { calls };
       }
       const memberScope = await this.classifyMemberIncomingCalls(
         calls,
@@ -390,6 +392,7 @@ export class CallHierarchyRepository {
     token?: vscode.CancellationToken,
     definitions?: Promise<LocationResult[]>,
     hover?: () => Promise<string | undefined>,
+    declarations?: Promise<LocationResult[]>,
   ): Promise<CallNode[]> {
     let roots = await this.analysis.prepareCallHierarchy(uri, position, token);
     if (token?.isCancellationRequested) return roots;
@@ -452,12 +455,17 @@ export class CallHierarchyRepository {
     }
     if (probeLocal && definitions) {
       try {
-        const locations = await definitions;
+        let locations = await definitions;
+        // Concurrent cpptools queries sometimes yield only the declaration.
+        if (!locations.length && declarations && this.analysis.analysisEngine === "microsoft") {
+          locations = await declarations;
+        }
         if (locations.length === 1 && locations[0].uri.toString() === uri.toString()) {
           const local = this.analysis.analysisEngine === "microsoft"
             ? await this.microsoftVariableRoot(document, memberName, locations[0].range, token)
             : await this.clangdLocalRoot(document, memberName, locations[0].range, token);
-          if (local) return [local];
+          if (local?.localOwner) return [local];
+          if (local) roots = [local];
         }
       } catch (error) {
         if (token?.isCancellationRequested || error instanceof vscode.CancellationError) throw error;
@@ -934,6 +942,44 @@ export class CallHierarchyRepository {
         durationMs: performance.now() - started,
       });
       throw error;
+    }
+  }
+
+  /** Only the expanded Microsoft Callees view asks for optional function values. */
+  async microsoftFunctionValues(
+    node: CallNode, native: CallHierarchyOutgoingCall[], current: () => boolean,
+  ): Promise<{ additions: CallHierarchyOutgoingCall[]; partial: boolean }> {
+    const syntax = this.syntax;
+    const uri = vscode.Uri.parse(node.raw.uri);
+    if (!syntax || this.analysis.analysisEngine !== "microsoft" || uri.scheme !== "file" ||
+        ![vscode.SymbolKind.Function, vscode.SymbolKind.Method, vscode.SymbolKind.Constructor].includes(Number(node.raw.kind))) {
+      return { additions: [], partial: false };
+    }
+    const source = new vscode.CancellationTokenSource();
+    let doc: vscode.TextDocument | undefined, version: number | undefined;
+    const stale = () => !current() || Boolean(doc && (doc.isClosed || doc.version !== version));
+    try {
+      return await boundedProbes(async () => {
+        if (stale()) return [];
+        doc = await vscode.workspace.openTextDocument(uri);
+        version = doc.version;
+        if (stale()) return [];
+        const position = this.analysis.toVsRange(node.raw.selectionRange).start;
+        const sites = await syntax.functionValues(doc, position);
+        const known = native.flatMap(call => call.fromRanges.map(range => this.analysis.toVsRange(range)));
+        return sites?.filter(site => !known.some(range => range.contains(this.analysis.toVsRange(site.range).start)));
+      }, async site => {
+        const position = this.analysis.toVsRange(site.range).start;
+        const roots = await this.analysis.prepareCallHierarchy(uri, position, source.token, true);
+        const matches = roots.filter(root =>
+          (root.raw.kind === vscode.SymbolKind.Function || root.raw.kind === vscode.SymbolKind.Method) &&
+          root.raw.name.split("(")[0].split("::").at(-1)?.trim() === site.name);
+        if (matches.length !== 1) return;
+        return { to: matches[0].raw, fromRanges: [site.range] };
+      }, stale);
+    } finally {
+      source.cancel();
+      source.dispose();
     }
   }
 

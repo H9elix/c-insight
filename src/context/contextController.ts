@@ -367,6 +367,7 @@ export class ContextController implements vscode.Disposable {
     const definitionsRequest = demand.definitions
       ? definitionRequest ?? this.analysis.definition(uri, position, token)
       : undefined;
+    const declarationsRequest = demand.declarations ? this.analysis.declaration(uri, position, token) : undefined;
     // Macro identity and the visible Context share at most one Hover. Keep it
     // lazy so a normal matching callable does not pay for a hidden Context.
     let hoverRequest: Promise<string | undefined> | undefined;
@@ -375,15 +376,14 @@ export class ContextController implements vscode.Disposable {
     const [definitions, declarations, callRoots, hover, symbolInfo] =
       await Promise.all([
         definitionsRequest ?? [],
-        demand.declarations
-          ? this.analysis.declaration(uri, position, token)
-          : [],
+        declarationsRequest ?? [],
         demand.callRoots
           ? this.callRepository
               .prepare(uri, position, token, {
                 macroCallers: true,
                 localCallers: demand.localCallers,
                 definitions: definitionsRequest,
+                declarations: declarationsRequest,
                 hover: queryHover,
               })
               .catch(() => [])

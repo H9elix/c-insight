@@ -2,6 +2,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { BuiltinParser } from "./parser";
+import { functionValueSites } from "../callHierarchy/functionValueSites";
 import { packFile, type PackedFile } from "./codec";
 import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
 import type { BuiltinSkipReason } from "./model";
@@ -20,6 +21,7 @@ export function installSourceBuilder(): void {
     pending = pending.then(async () => {
       try {
         const result = message.method === "initialize" ? await parser.initialize(message.params.assets)
+          : message.method === "functionValues" ? functionValueSites(parser.syntax(message.params.uri, message.params.text).tree.rootNode, message.params.offset)
           : message.method === "parseDocument" ? parser.parse(message.params.uri, message.params.text)
           : await prepareFile(parser, message.params);
         parentPort?.postMessage({ id: message.id, result });
