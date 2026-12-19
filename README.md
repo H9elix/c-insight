@@ -64,8 +64,8 @@ Run **C Insight: Open View…** to find these views by name or purpose. Each nam
 | 1 | [Context](docs/user/user-guide.en.md#view-context) | Inspect the current symbol, signature, definition/declaration links and queried relationship counts |
 | 2 | [Code Preview](docs/user/user-guide.en.md#view-preview) | Compare candidate definitions, declarations and same-name symbols without moving the editor, scroll through source and revisit preview history |
 | 3 | [References](docs/user/user-guide.en.md#view-references) | Browse exact uses with classification, grouping, search, scope/evidence filters, paging and export |
-| 4 | [Callers](docs/user/user-guide.en.md#view-callers) | Inspect every incoming occurrence, follow caller chains, retain macro-use scope and optionally classify member instances |
-| 5 | [Callees](docs/user/user-guide.en.md#view-callees) | Inspect outgoing calls and their exact source locations, then expand deeper |
+| 4 | [Callers](docs/user/user-guide.en.md#view-callers) | Inspect each use, expand a local or parameter definition to follow its enclosing function, and explore macro uses or member instances |
+| 5 | [Callees](docs/user/user-guide.en.md#view-callees) | Follow direct calls and explicit function references, including callback registrations and address-taking sites |
 | 6 | [Supertypes](docs/user/user-guide.en.md#view-supertypes) | Use clangd to follow C++ base types and inheritance paths |
 | 7 | [Subtypes](docs/user/user-guide.en.md#view-subtypes) | Use clangd to explore derived types and search loaded relationships |
 | 8 | [Includes](docs/user/user-guide.en.md#view-includes) | Follow included files and preview the #include lines establishing each relation |

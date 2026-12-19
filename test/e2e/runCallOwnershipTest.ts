@@ -8,7 +8,11 @@ import { isolatedTestLaunchArgs } from "./testLaunchArgs";
 async function main(): Promise<void> {
   const project = path.resolve(__dirname, "../../..");
   process.env.LD_LIBRARY_PATH = [path.join(project, ".vscode-test/runtime-libs/usr/lib/x86_64-linux-gnu"), process.env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter);
-  for (const engine of ["builtin", "clangd", "microsoft"]) {
+  const engines = ["builtin", "clangd", "microsoft"];
+  if (process.env.C_INSIGHT_CALL_ENGINE && !engines.includes(process.env.C_INSIGHT_CALL_ENGINE)) {
+    throw new Error("Expected C_INSIGHT_CALL_ENGINE=builtin, clangd or microsoft");
+  }
+  for (const engine of engines) {
     if (process.env.C_INSIGHT_CALL_ENGINE && engine !== process.env.C_INSIGHT_CALL_ENGINE) continue;
     const folder = await mkdtemp(path.join(os.tmpdir(), "ci-call-owners-"));
     try {
@@ -17,7 +21,7 @@ async function main(): Promise<void> {
       await writeFile(path.join(folder, "compile_commands.json"), JSON.stringify([{ directory: folder, file: "main.c", arguments: ["cc", "-std=c11", "-c", "main.c"] }]));
       await writeFile(path.join(folder, ".vscode/settings.json"), JSON.stringify({
         "cInsight.engine": engine, "cInsight.followCursor": false, "cInsight.session.restore": false,
-        "cInsight.clangd.path": process.env.CINSIGHT_TEST_CLANGD ?? "clangd",
+        "cInsight.clangd.path": process.env.CINSIGHT_TEST_CLANGD20 ?? process.env.CINSIGHT_TEST_CLANGD ?? "clangd",
         "C_Cpp.intelliSenseEngine": "default", "C_Cpp.default.compileCommands": [path.join(folder, "compile_commands.json")],
       }));
       await runTests({

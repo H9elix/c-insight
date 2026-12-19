@@ -2428,7 +2428,9 @@ export class ViewRegistry implements vscode.Disposable {
     const remaining = this.callTreeState[direction].remaining(
       this.maximumCallNodes(),
     );
-    const visible = candidates.slice(0, remaining);
+    const definition = candidates[0]?.kind === "occurrence" && candidates[0].occurrence.definition;
+    const visible = candidates.slice(0, remaining + (definition ? 1 : 0));
+    const charged = visible.length - (definition ? 1 : 0);
     const states = new Map<string, CallOccurrenceGroupState>();
     for (const candidate of visible) {
       if (candidate.kind !== "occurrence") {
@@ -2447,11 +2449,11 @@ export class ViewRegistry implements vscode.Disposable {
         ),
       });
     }
-    this.callTreeState[direction].consume(visible.length);
+    this.callTreeState[direction].consume(charged);
     if (owner.childrenRevision || (direction === "outgoing" && this.analysis.analysisEngine === "microsoft")) {
       const previous = this.callChildContributions.get(owner);
       this.callChildContributions.set(owner, {
-        count: (previous?.count ?? 0) + visible.length,
+        count: (previous?.count ?? 0) + charged,
         keys: [...(previous?.keys ?? []), ...states.keys()],
       });
     }
@@ -2545,6 +2547,7 @@ export class ViewRegistry implements vscode.Disposable {
             : "callee-call-site",
       previewTitle: occurrence.value.raw.name,
       callKey: occurrence.semanticKey,
+      callSupplement: occurrence.definition ? "local-definition" : undefined,
       callDepth: depth,
       callNode: occurrence.canonical ? occurrence.value : undefined,
       callOccurrenceScope: occurrenceScope,
@@ -2988,7 +2991,7 @@ function flattenLoadedCallNodes(roots: TreeNode[]): TreeNode[] {
   const output: TreeNode[] = [];
   const visit = (nodes: TreeNode[]): void => {
     for (const node of nodes) {
-      if (node.callKey) {
+      if (node.callKey && node.callSupplement !== "local-definition") {
         output.push(node);
       }
       if (node.children) {
@@ -3029,6 +3032,8 @@ function maximumLoadedDepth(roots: TreeNode[]): number {
 
 function callExportNode(node: TreeNode): HierarchyExportNode {
   const occurrenceScope = node.callOccurrenceScope;
+  const definition = node.children?.find(child => child.callSupplement === "local-definition");
+  const firstUse = definition && node.children?.find(child => child !== definition && child.callKey === definition.callKey);
   return {
     name: node.label,
     description: node.description,
@@ -3068,8 +3073,9 @@ function callExportNode(node: TreeNode): HierarchyExportNode {
       ?.filter(
         (child) =>
           child.callSupplement !== "call-declaration" &&
+          child.callSupplement !== "local-definition" &&
           child.callSupplement !== "member-scope-heading",
       )
-      .map(callExportNode) ?? [],
+      .map(child => callExportNode(child === firstUse ? { ...child, children: definition?.children } : child)) ?? [],
   };
 }

@@ -74,6 +74,10 @@ export async function run(): Promise<void> {
     console.log("OWNERS", engine, direction, JSON.stringify(rows().map(row => [row.label, row.location?.range.start.line])));
     assert.deepEqual(rows().map(row => row.location!.range.start.line + 1), local ? [11, 12, 16, 17] : [11, 14, 16, 17, 18, 19, 19]);
     assert.equal(rows().filter(row => row.callPath).length, local ? 1 : 3);
-    if (local) assert(rows()[0].callPath && rows()[0].label.includes(" · "));
+    if (local) {
+      assert(rows()[0].callPath && rows()[0].label.includes(" · "));
+      assert.equal(views.callHierarchyInteractionState().loadedIncoming, 4, "root plus three uses");
+      assert((await tree.getChildren(rows()[0])).some(row => row.label.startsWith("main")));
+    }
   }
 }

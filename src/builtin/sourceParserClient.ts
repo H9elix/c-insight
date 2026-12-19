@@ -27,8 +27,8 @@ export class SourceParserClient {
   async prepare(file: SourceFile, previous: PreviousSource | undefined, maximumFileSize: number, notified: boolean): Promise<PreparedSource> {
     await this.ready; return this.send("prepare", { file, previous, maximumFileSize, notified });
   }
-  async parseDocument(uri: string, text: string): Promise<IndexedFile> {
-    await this.ready; return this.send("parseDocument", { uri, text });
+  async declarations(uri: string, text: string): Promise<Pick<IndexedFile, "uri" | "symbols">> {
+    await this.ready; return this.send("declarations", { uri, text });
   }
   async functionValues(uri: string, text: string, offset: number): Promise<FunctionValueSite[] | undefined> {
     await this.ready; return this.send("functionValues", { uri, text, offset });

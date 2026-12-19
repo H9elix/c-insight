@@ -63,8 +63,8 @@ VS Code 已经提供“转到定义”和“查找所有引用”等命令。C I
 | 1 | [上下文（Context）](docs/user/user-guide.zh-CN.md#view-context) | 查看当前符号、签名、定义／声明和已查询的关系数量 |
 | 2 | [代码预览（Code Preview）](docs/user/user-guide.zh-CN.md#view-preview) | 不移动编辑器光标就能对照候选定义、声明和工程同名符号，滚动阅读源码并回看预览历史 |
 | 3 | [引用（References）](docs/user/user-guide.zh-CN.md#view-references) | 查看准确使用位置，按类型、文件、函数或证据分组，并搜索、筛选、分页和导出 |
-| 4 | [调用者（Callers）](docs/user/user-guide.zh-CN.md#view-callers) | 逐个查看调用当前符号的位置，向上展开调用链，查询宏自身使用及可选的成员实例分类 |
-| 5 | [被调用者（Callees）](docs/user/user-guide.zh-CN.md#view-callees) | 查看当前函数调用了哪些函数，预览每个调用点并向下展开 |
+| 4 | [调用者（Callers）](docs/user/user-guide.zh-CN.md#view-callers) | 逐个查看使用位置，从局部变量或形参的定义向上展开所属函数，查询宏使用和成员实例 |
+| 5 | [被调用者（Callees）](docs/user/user-guide.zh-CN.md#view-callees) | 查看直接调用、取地址与回调注册等显式函数引用，定位源码并向下展开 |
 | 6 | [父类型（Supertypes）](docs/user/user-guide.zh-CN.md#view-supertypes) | 使用 clangd 浏览 C++ 类或结构体的基类型与继承路径 |
 | 7 | [子类型（Subtypes）](docs/user/user-guide.zh-CN.md#view-subtypes) | 使用 clangd 浏览派生类型，按需展开和搜索已加载关系 |
 | 8 | [包含文件（Includes）](docs/user/user-guide.zh-CN.md#view-includes) | 查看源码或头文件包含的文件，并定位产生关系的 `#include` 行 |

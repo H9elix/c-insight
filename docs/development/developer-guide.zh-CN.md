@@ -131,7 +131,7 @@ AnalysisService（调度、计时、统一结果）
 
 `sourceEncoding.ts` 归一化资源级编码策略，按 BOM、UTF-16 特征、受候选约束的 `chardet` 检测和配置编码解码。猜测最多采样 64 KiB，最低置信度 20/100；实际文本使用原生严格 Unicode 解码或经验证的 `iconv-lite` 解码。磁盘条目保存编码策略指纹和实际编码，策略变化不能走时间戳复用。编码分布及猜测/回退数量随文件贡献增减维护，不在每次查询重扫模型。跳过原因区分读取、编码、二进制、大小、解析及预算。
 
-`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/builtin-<工作区标识>.json.gz`，并提供内部文件排除规则。快照格式 `c-insight-builtin-v5-subscript-…` 保留编码元数据和下标后的成员链。`memberChain` 沿 `subscript_expression.argument` 提取基座，下标表达式内部的标识符独立绑定。旧版 `v4-encoding` 模型不进入查询表，成功替换匹配当前配置的旧快照后向当前工程发送升级提示；只读写当前命名空间，不探测、迁移或删除旧名称和扩展私有缓存。`SnapshotCache.save(changed, snapshot, current?)` 使用原子写入和代次保护；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用 TextMate 语法着色。底层 Tree-sitter 依赖和 WASM 技术名称不变，复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/builtin-index.zh-CN.md)。
+`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/builtin-<工作区标识>.json.gz`，并提供内部文件排除规则。快照格式 `c-insight-builtin-v6-ownership-…` 保留编码元数据、下标后的成员链、初始化表达式归属与指定字段的类型路径。`memberChain` 沿 `subscript_expression.argument` 提取基座，下标表达式内部的标识符独立绑定。旧版 `v4-encoding`、`v5-subscript` 模型不进入查询表，成功替换匹配当前配置的旧快照后向当前工程发送升级提示；只读写当前命名空间，不探测、迁移或删除旧名称和扩展私有缓存。`SnapshotCache.save(changed, snapshot, current?)` 使用原子写入和代次保护；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用 TextMate 语法着色。底层 Tree-sitter 依赖和 WASM 技术名称不变，复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/builtin-index.zh-CN.md)。
 
 引擎配置由纯模型 `analysisEngineModel.ts` 严格解析，只接受 `clangd`、`microsoft`、`builtin`。`analysisEngine.ts` 在激活及引擎设置变化时报告无效值；普通 `readConfiguration()` 不读取引擎，运行期诊断使用启动时已捕获的引擎，避免一次无效编辑破坏后台 UI。启动无效时不创建分析后端；运行期无效时保留当前引擎。会话解析拒绝旧 `tree-sitter` 标记，不将其丢弃后解释为默认 clangd。
 
@@ -241,12 +241,16 @@ Webview 消息必须使用可判别动作类型，并在扩展宿主重新验证
 | `macroCallerScopeModel.ts` | 保存宏调用者的原始查询位置、宏定义和可选展开函数目标；准确定位 `#define` 左侧名称，并提供稳定缓存键及定义引用排除规则。它是无 VS Code 依赖的纯模型。 |
 | `microsoftCallerFallbackModel.ts` | 将引用（References）映射到最内层可调用文档符号（Document Symbol），形成保守的基于引用（References-based）调用者。 |
 | `microsoftCalleeEvidenceModel.ts` | 汇总 Microsoft 原生传出调用（Outgoing Calls）的成功、空、失败、取消和耗时证据。 |
+| `microsoftCallSyntax.ts`、`functionValueSites.ts` | 通过 `src/builtin/sourceParserClient.ts` 按需复用语法解析工作线程。局部变量按文档版本核对定义；传出补查只遍历目标函数，候选仍须由微软提供程序确认，不建立项目索引。 |
+| `boundedProbes.ts` | 控制显式函数引用的补查数量、并发、截止时间和取消，超时后保留已确认的位置。 |
 
 clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，不能只保存显示字段后重建对象。Microsoft 传入调用（Incoming Calls）曾触发 cpptools 原生崩溃，因此安全回退（fallback）路径不能未经实测替换为原生调用。
 
 调用者（Callers）/被调用者（Callees）树不会为一个语义函数建立额外的“函数 → 调用位置”层。`ViewRegistry` 将投影结果直接物化为调用点节点；只有规范调用点持有 `callPath` 和下一层加载器，其他同名调用点只负责代码预览（Code Preview）和编辑器导航。展开调用者规范节点时，`ViewRegistry` 在调用点前插入当前语义函数的独立声明；声明行没有 `callKey`，搜索可包含它，但批量展开、深度、预算、路径、会话与语义导出必须忽略它。根节点的显示定义位置和补充声明位置都不能写回 `CallHierarchyItem`，否则会破坏 clangd 的不透明 `data` 查询身份。
 
-`cInsight.callHierarchy.classifyMemberCallers` 默认关闭。不要求宏识别的仓库调用在关闭分支中必须从 `prepare()` 直接调用 `AnalysisService.prepareCallHierarchy()` 并返回。光标导航启用宏识别时，普通同名非宏根保留快速返回；没有调用根或者提供程序改为另一个目标时，才检查定义源码是否为同名 `#define`。`ContextController` 通过 `PrepareCallHierarchyOptions.definitions` 共享已有定义请求；同时通过惰性 `hover` 回调共享至多一次悬停，在源码宏证据缺失时识别 clangd 明确报告的编译参数宏，不扫描数据库或实际使用候选。没有任何基础证据的标识符在空符号保护前也可复用这次悬停；所有导航隐藏或非标识符位置不因此启动新查询。两条关闭路径都不能进入成员访问链解析、根变量引用查询、成员候选源码读取或逐候选定义回退；成员分类与宏身份查询的工作量应分别计量。Microsoft 模式可以在 cpptools 不提供字段调用层次根时进入安全的定义加引用回退，但关闭配置时不得继续实例分类。
+局部变量和形参通过 `localOwner` 保存所属函数。展开时，`IncomingCallResult.localDefinition` 单独投影成“所属函数 · 定义”，承担继续展开的入口；真实使用点来自 `calls`。定义行不占用使用点预算，不生成路径或图的边；导出时将已展开子树接到第一个实际使用点。微软被调用者的异步补查只合入当前可见、仍展开且源码版本未变的分支，不写入原生缓存。
+
+`cInsight.callHierarchy.classifyMemberCallers` 默认关闭。不要求宏识别或局部变量归属的仓库调用在关闭分支中必须从 `prepare()` 直接调用 `AnalysisService.prepareCallHierarchy()` 并返回。光标导航启用宏识别时，普通同名非宏根保留快速返回；没有调用根或者提供程序改为另一个目标时，才检查定义源码是否为同名 `#define`。`ContextController` 通过 `PrepareCallHierarchyOptions.definitions` 共享已有定义请求；同时通过惰性 `hover` 回调共享至多一次悬停，在源码宏证据缺失时识别 clangd 明确报告的编译参数宏，不扫描数据库或实际使用候选。没有任何基础证据的标识符在空符号保护前也可复用这次悬停；所有导航隐藏或非标识符位置不因此启动新查询。两条关闭路径都不能进入成员访问链解析、根变量引用查询、成员候选源码读取或逐候选定义回退；成员分类与宏身份查询的工作量应分别计量。Microsoft 模式可以在 cpptools 不提供字段调用层次根时进入安全的定义加引用回退，但关闭配置时不得继续实例分类。
 
 配置开启后，成员字段根可携带 `memberCallerScope`。纯模型把 `st->codecpar->sample_rate` 解析为根变量 `st` 和完整成员路径；仓库复用根变量的一次引用查询，以引用起点和路径共同校验候选。未打开的候选文件通过 `workspace.fs.readFile` 读取，已经打开的文件优先复用 `TextDocument.getText()` 以保留未保存内容；分类过程不得调用 `openTextDocument`，否则会向语言服务器发送 `didOpen` 并引发额外 AST、预编译头、诊断和语义着色工作。引用查询不可用时，定义回退最多处理 16 个候选，其余结果降级为无法确认。
 

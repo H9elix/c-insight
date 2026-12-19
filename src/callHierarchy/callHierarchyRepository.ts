@@ -545,8 +545,8 @@ export class CallHierarchyRepository {
   ): Promise<CallNode | undefined> {
     const model = await this.syntax?.read(document);
     if (!model || token?.isCancellationRequested) return;
-    const variable = model.symbols.find(s => s.name === name && (s.kind === 13 || s.kind === 8) &&
-      s.nameStart === document.offsetAt(range.start));
+    const offset = document.offsetAt(range.start);
+    const variable = model.symbols.find(s => s.name === name && (s.kind === 13 || s.kind === 8) && s.nameStart === offset);
     if (!variable || variable.scope.startsWith("macro:")) return;
     if (!variable.local) {
       return { ...this.analysis.callNode({ uri: model.uri, name, kind: variable.kind === 8 ? SymbolKind.Field : SymbolKind.Variable,

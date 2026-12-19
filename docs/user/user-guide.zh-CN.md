@@ -174,7 +174,7 @@ build/compile_commands.json
 | 代码预览（Code Preview） | 查看源码位置并继续浏览定义 |
 | 引用（References） | 分类、分组和筛选符号使用位置 |
 | 调用者（Callers） | 查看传入调用及准确调用点 |
-| 被调用者（Callees） | 查看当前函数调用的函数 |
+| 被调用者（Callees） | 查看当前函数直接调用或显式引用的函数 |
 | 父类型（Supertypes） | 浏览 C++ 基类型，需要 clangd |
 | 子类型（Subtypes） | 浏览 C++ 派生类型，需要 clangd |
 | 包含文件（Includes） | 查看当前文件包含的文件 |
@@ -491,7 +491,11 @@ Change 引用（Reference） Scope 提供：
 
 #### 3.4.1 根节点与准确调用位置
 
-调用者回答“哪些函数调用当前函数”。clangd 模式使用传入调用（Incoming Calls）；Microsoft 模式默认使用引用（References）和每个引用位置的文档符号（Document Symbols）推导其外层函数，避免部分 cpptools 版本在原生传入调用中发生进程崩溃。
+调用者列出所选符号的使用位置。例如，`int value = target();` 写在函数 `run` 内时，`target` 的调用者是 `run`，不是局部变量 `value`；静态局部变量也按所属函数归类。全局回调表 `ops = { .fn = target }` 中的引用则归到 `ops`。
+
+查询局部变量或形参时，首行“所属函数 · 定义”定位到变量或形参本身，展开该行可继续查看谁调用了所属函数。其后逐行列出实际使用点。没有使用点时仍可展开定义行。定义行不计入使用次数、节点预算和调用关系导出。
+
+clangd 优先使用传入调用（Incoming Calls）。没有原生根节点时，C Insight 验证局部声明和所属函数，再按引用（References）定位使用点。Microsoft 模式默认从引用和文档符号（Document Symbols）推导归属，避免部分 cpptools 版本在原生传入调用中崩溃。
 
 树的根节点优先定位到当前函数的实现。C Insight 只替换根节点的显示与预览位置，后续传入调用（Incoming Calls）仍使用提供程序原始调用层次（Call Hierarchy）项及其不透明 `data`，避免因修改查询身份导致展开失败。索引暂未提供实现时，根节点显示“声明回退”；找到实现后只更新根位置，不清空已经加载的子树、缓存或展开路径。调用者与被调用者使用同一个规范化根位置。
 
@@ -546,9 +550,9 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 #### 3.5.1 传出调用与源码定位
 
-被调用者（Callees）对应 clangd传出调用（Outgoing Calls），回答“当前函数调用了哪些函数”。
+被调用者展示当前函数中能定位的直接调用和显式函数引用，包括 `target()`、`cb = target`、`cb = &target`、`.fn = target` 和 `install(target)`。最后一种写法中，`install` 和 `target` 分别占一行。出现函数名不代表该函数一定会运行。
 
-基本逻辑与调用者相同，但方向相反。展开当前函数后，每一次传出调用直接显示为被调用函数名称相同但源码位置不同的调用点节点；单击或双击均以调用发生的位置为目标，而不是被调用函数的定义。每个语义被调用者只有最早调用点可以继续展开其下一级被调用者；如需查看定义，可在代码预览（Code Preview）中单击该符号，或使用转到定义（Go to Definition）。
+每个位置单独占一行，按源码顺序排列。单击在代码预览（Code Preview）中查看该位置，双击在编辑器打开。同一目标只有最早的位置可以继续展开。
 
 被调用者视图可见时，新根同样默认自动展开一层并直接显示第一层调用点；调用者视图隐藏时不会附带查询调用者。显式执行显示传入调用（Show Incoming Calls）或显示传出调用（Show Outgoing Calls）时，仅自动展开命令对应的方向。
 
@@ -562,7 +566,11 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 
 #### 3.5.3 Microsoft 查询与诊断证据
 
-Microsoft 模式使用 cpptools 原生传出调用（Outgoing Calls）。打开 **工程诊断（Project Diagnostics）→ Microsoft C/C++ 语言服务（cpptools）→ 被调用者统计（已加载节点）**，可以查看以下数据：
+Microsoft 模式先显示 cpptools 原生传出调用（Outgoing Calls）。手动展开节点、按深度展开或执行“显示传出调用”时，C Insight 会在可见的被调用者视图补查当前函数的显式引用。仅移动光标触发的默认展开保留原生结果。需要补查时可折叠后重新展开。
+
+补查使用不超过 1 MiB 的源码文档，从当前函数中选取最多 16 个候选位置，最多同时等待 2 个请求，总等待时间为 500 毫秒。只有提供程序确认的函数才会加入列表；超过限制或查询失败时提示“函数引用补查不完整”。上下文计数、路径查找和关系图使用原生传出结果。
+
+打开 **工程诊断（Project Diagnostics）→ Microsoft C/C++ 语言服务（cpptools）→ 被调用者统计（已加载节点）**，可以查看以下数据：
 
 - 已查询节点（Queried nodes）：实际派发过原生传出调用的不同节点数，缓存命中不重复计数。
 - 成功（Successful）、失败（Failed）、已取消（Cancelled）：各节点最近一次查询的结果分类。

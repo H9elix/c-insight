@@ -85,6 +85,11 @@ export class BuiltinParser {
     return extractFile(uri, text, language, tree.rootNode, hash);
   }
 
+  declarations(uri: string, text: string): Pick<IndexedFile, "uri" | "symbols"> {
+    const { tree, language, hash } = this.syntax(uri, text);
+    return { uri, symbols: extractFile(uri, text, language, tree.rootNode, hash, true).symbols };
+  }
+
   syntax(uri: string, text: string) {
     const previous = this.recent.get(uri);
     if (previous?.text === text) return previous;
@@ -154,7 +159,7 @@ export class BuiltinParser {
   }
 }
 
-function extractFile(uri: string, text: string, language: IndexedFile["language"], root: Node, hash: string): IndexedFile {
+function extractFile(uri: string, text: string, language: IndexedFile["language"], root: Node, hash: string, declarationsOnly = false): IndexedFile {
   const symbols: IndexedSymbol[] = [], scopes: IndexedScope[] = [];
   const scopeNodes = new Map<number, string>(), ownerNodes = new Map<number, string>();
   const definitions = new Set<number>();
@@ -240,6 +245,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
     walk(frame.node, frame.scope, frame.container, frame.owner);
   }
   const occurrences: IndexedOccurrence[] = [];
+  if (declarationsOnly) return { uri, hash, language, errors, symbols, occurrences, scopes };
   const referencesPending: Array<{ node: Node; scope: string; owner?: string }> = [];
   function references(node: Node, scope: string, owner?: string): void {
     scope = scopeNodes.get(node.id) ?? scope;

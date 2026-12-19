@@ -22,7 +22,7 @@ export function installSourceBuilder(): void {
       try {
         const result = message.method === "initialize" ? await parser.initialize(message.params.assets)
           : message.method === "functionValues" ? functionValueSites(parser.syntax(message.params.uri, message.params.text).tree.rootNode, message.params.offset)
-          : message.method === "parseDocument" ? parser.parse(message.params.uri, message.params.text)
+          : message.method === "declarations" ? parser.declarations(message.params.uri, message.params.text)
           : await prepareFile(parser, message.params);
         parentPort?.postMessage({ id: message.id, result });
       } catch (error) { parentPort?.postMessage({ id: message.id, error: String(error) }); }

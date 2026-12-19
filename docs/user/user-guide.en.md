@@ -26,7 +26,7 @@ Use VS Code 1.95 or newer. Managed clangd is the default engine; clangd 20 or ne
 
 Set `cInsight.engine` to `builtin` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview highlights C/C++ with bundled TextMate grammars, including in WSL and SSH sessions. The index does not provide compiler diagnostics or semantic tokens.
 
-Outline, breadcrumbs and Go to Symbol in Editor (Ctrl+Shift+O) work on the current document even before you build a project index. After indexing, Ctrl+click a symbol to navigate, use Alt+F12 to peek, or right-click to go to a declaration, find references or show Call Hierarchy. VS Code chooses how to present multiple definitions. The C Insight F12 shortcut opens the first definition. Hover shows the signature; highlights follow the same symbol in the current file without distinguishing reads from writes. Ctrl+T searches up to 1,000 workspace symbol results per query. Incoming call relationships include callback registrations; outgoing results show call expressions.
+Outline, breadcrumbs and Go to Symbol in Editor (Ctrl+Shift+O) work on the current document even before you build a project index. After indexing, Ctrl+click a symbol to navigate, use Alt+F12 to peek, or right-click to go to a declaration, find references or show Call Hierarchy. VS Code chooses how to present multiple definitions. The C Insight F12 shortcut opens the first definition. Hover shows the signature; highlights follow the same symbol in the current file without distinguishing reads from writes. Ctrl+T searches up to 1,000 workspace symbol results per query. Both directions include direct calls and explicit function references, such as taking a function address or registering a callback.
 
 Type an identifier or press Ctrl+Space to complete names. The first 200 suggestions prioritize visible locals and parameters, then current-file and project names. Type more characters to narrow the list. Members after `.`, `->` or an indexed expression such as `table[i].` use declared types. Simple C++ `::` qualifiers are supported. Suggestions show a signature and source file and insert only the name.
 
@@ -216,7 +216,11 @@ Set `cInsight.references.autoExpandGroups` to `true` to initially expand every r
 
 #### 3.4.1 Exact caller locations
 
-Callers follows incoming relations and previews the exact use, not merely the caller definition. Roots prefer an implementation; independent declarations are shown before call occurrences. clangd supplies incoming calls directly. Microsoft mode defaults to a References-based enclosing-function approximation; native incoming calls are optional and can crash affected cpptools builds.
+Local initializers, including static locals, belong to the enclosing function. In `int value = target();` inside `run`, the caller is `run`. A global initializer such as `ops = { .fn = target }` belongs to `ops`.
+
+For a local variable or parameter, the first row, **run · Definition**, points to the variable itself. Expand it to find callers of `run`, even if the variable is unused. Only actual uses appear below it and count toward the node budget and exported relations.
+
+Callers follows incoming relations and previews the exact use, not merely the caller definition. Roots prefer an implementation; independent declarations are shown before call occurrences. When clangd supplies no local root, C Insight verifies the declaration and enclosing function before looking up references. Microsoft mode defaults to a References-based enclosing-function approximation; native incoming calls are optional and can crash affected cpptools builds.
 
 #### 3.4.2 Macro-use queries
 
@@ -238,7 +242,9 @@ Set `cInsight.callHierarchy.classifyMemberCallers` to `true` to classify a simpl
 
 ### 3.5 Callees
 
-Callees shows functions called by the selected function. Every returned occurrence remains a separate source-location row, and the earliest occurrence of a repeated semantic relation can load the next level. clangd and Microsoft mode use outgoing-call results; Microsoft has no speculative outgoing fallback. Explicit unresolved function-pointer calls can retain navigable syntax evidence without inventing runtime targets.
+Callees lists direct calls and explicit function references, including `cb = target`, `cb = &target`, `.fn = target` and `install(target)`. The last expression shows two sites on one line. Click to preview or double-click to open a site. The first site for each target expands. A reference does not prove that a callback runs, and C Insight does not infer a runtime target for `cb()`.
+
+Microsoft mode shows native results first. Manually expand a node, expand to depth or run Show Outgoing Calls to check for additional function references in that function. Automatic cursor expansion, Context counts, path search and graphs use native outgoing results. The visible tree checks up to 16 candidates in documents up to 1 MiB, with at most two requests in flight and a 500 ms deadline. Only provider-confirmed functions are added. A message flags incomplete lookups.
 
 <a id="view-supertypes"></a>
 

@@ -38,6 +38,7 @@ export interface TreeNode {
   callPath?: string;
   callSupplement?:
     | "call-declaration"
+    | "local-definition"
     | "member-scope-heading"
     | "macro-use";
   callRelationship?: "macro-use";

@@ -4,10 +4,12 @@ import { SourceParserClient } from "../builtin/sourceParserClient";
 import type { IndexedFile } from "../builtin/model";
 import { MiB } from "../builtin/resourceLimits";
 
+type Declarations = Pick<IndexedFile, "uri" | "symbols">;
+
 /** Parse an open document on demand, without starting a workspace index. */
 export class MicrosoftCallSyntax implements vscode.Disposable {
   private parser?: SourceParserClient;
-  private last?: { document: vscode.TextDocument; version: number; model: Promise<IndexedFile> };
+  private last?: { document: vscode.TextDocument; version: number; model: Promise<Declarations> };
   private idle?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly extensionPath: string) {}
@@ -25,13 +27,13 @@ export class MicrosoftCallSyntax implements vscode.Disposable {
     return this.client().functionValues(document.uri.toString(), text, document.offsetAt(position));
   }
 
-  async read(document: vscode.TextDocument): Promise<IndexedFile | undefined> {
+  async read(document: vscode.TextDocument): Promise<Declarations | undefined> {
     if (document.isClosed || document.uri.scheme !== "file") return;
     const version = document.version;
     if (this.last?.document !== document || this.last.version !== version) {
       const text = document.getText();
       if (Buffer.byteLength(text) > MiB) return;
-      this.last = { document, version, model: this.client().parseDocument(document.uri.toString(), text) };
+      this.last = { document, version, model: this.client().declarations(document.uri.toString(), text) };
     }
     const request = this.last;
     try {
