@@ -44,6 +44,20 @@ function suggestions(source: string, extra: Record<string, string> = {}, path = 
 }
 
 describe("Built-in Index standalone source index", () => {
+  it("includes function references but does not follow an indirect call or a shadowing variable", () => {
+    const source = [
+      "void target(void){} void install(void (*f)(void)); struct T { void (*fn)(void); };",
+      "void run(void){ void (*cb)(void) = target; cb = &target; cb();",
+      "struct T t = {.fn = target}; install(target); target();",
+      "{int target=0; int v=target;} /* target */ }",
+    ].join("\n");
+    const { query, index } = fixture({ "a.c": source });
+    const [item] = query("textDocument/prepareCallHierarchy", "a.c", "run");
+    const calls = index.query("callHierarchy/outgoingCalls", { item }) as any[];
+    assert.deepEqual(calls.map(call => call.to.name), ["target", "install"]);
+    assert.deepEqual(calls[0].fromRanges.map((r: any) => r.start),
+      [1, 2, 3, 4, 5].map(n => position(source, "target", n)));
+  });
   for (const file of ["a.c", "a.cpp"]) it(`binds designated fields by type across snapshots in ${file}`, () => {
     const source = [
       "typedef struct {int fn;} Ops; struct Other {int fn;};",

@@ -340,9 +340,13 @@ export class BuiltinIndex {
       const groups = new Map<string, { to: ReturnType<typeof item>; fromRanges: SourceRange[] }>();
       const file = this.files.get(root.uri); if (!file) return [];
       for (const occurrence of file.occurrences) {
-        if (occurrence.owner !== root.id || !occurrence.call) continue;
+        if (occurrence.owner !== root.id) continue;
+        // Only resolve non-call spellings that could name a function. In particular,
+        // do not interpret opaque macro replacement text as a call expression.
+        if (!occurrence.call && (root.kind === 14 || occurrence.initializer ||
+            !this.symbolsNamed(occurrence.name).some(callable))) continue;
         for (const target of this.resolve(file, occurrence)) {
-          if (!callable(target) && target.kind !== 14) continue;
+          if (!callable(target) && !(occurrence.call && target.kind === 14)) continue;
           const group = groups.get(target.id) ?? { to: item(target), fromRanges: [] };
           group.fromRanges.push(occurrence.range); groups.set(target.id, group);
         }
