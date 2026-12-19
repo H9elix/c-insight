@@ -70,6 +70,11 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
   return [
     vscode.languages.registerCompletionItemProvider(selector, {
       provideCompletionItems: (doc, pos, token, context) => run(doc, token, async () => {
+        const trigger = context.triggerCharacter;
+        if (trigger === ">" || trigger === ":") {
+          const pair = doc.lineAt(pos.line).text.slice(pos.character - 2, pos.character);
+          if (pair !== "->" && pair !== "::") return;
+        }
         const request = Symbol();
         const version = doc.version;
         pending.set(doc, request);
@@ -88,7 +93,7 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
           return item;
         }), result.incomplete);
       }),
-    }),
+    }, ".", ">", ":"),
     vscode.languages.registerCallHierarchyProvider(selector, {
       prepareCallHierarchy: (doc, pos, token) => run(doc, token, async () =>
         (await analysis.prepareCallHierarchy(doc.uri, pos, token)).map(callItem)),

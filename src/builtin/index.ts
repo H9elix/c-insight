@@ -28,9 +28,50 @@ export function documentOutline(file: IndexedFile): unknown[] {
 export class BuiltinIndex {
   readonly files = new Map<string, IndexedFile>();
   private readonly completions = new CompletionIndex();
+  private readonly byContainer = new WeakMap<IndexedFile, Map<string, IndexedSymbol[]>>();
 
   complete(file: IndexedFile, context: CompletionContext): Suggestions {
+    if (context.qualifier) return this.completions.complete(file, context, this.childrenOf(context.qualifier, true));
+    if (context.member) {
+      const [name, ...fields] = context.member;
+      const scope = file.scopes.filter(scope => scope.start <= context.offset && context.offset <= scope.end).at(-1);
+      const container = scope?.container && this.symbols.get(scope.container);
+      let owners = this.lexical(file, { name, scope: scope?.id ?? "file", start: context.offset })
+        .filter(symbol => symbol.kind === 8 || symbol.kind === 13);
+      if (name === "this") owners = container ? [{ ...container, typeName: container.qualifiedName }] : [];
+      const uniqueType = () => owners.length && owners.every(s => s.typeName === owners[0].typeName) ? owners[0].typeName : undefined;
+      for (const field of fields) owners = this.members(uniqueType(), field);
+      const type = uniqueType();
+      return this.completions.complete(file, context, type ? this.childrenOf(type, false) : []);
+    }
     return this.completions.complete(file, context);
+  }
+
+  private childrenOf(type: string, qualified: boolean, visited = new Set<string>()): IndexedSymbol[] {
+    if (visited.has(type) || visited.size >= 8) return [];
+    visited.add(type);
+    const result: IndexedSymbol[] = [];
+    const owners = this.symbolsNamed(type.split("::").at(-1)!).filter(s =>
+      (types.has(s.kind) || qualified && s.kind === 3) && (!type.includes("::") || s.qualifiedName === type));
+    if (new Set(owners.map(owner => owner.qualifiedName)).size > 1) return [];
+    for (const owner of owners) {
+      if (owner.kind === 26 && owner.typeName) {
+        result.push(...this.childrenOf(owner.typeName, qualified, visited));
+        continue;
+      }
+      const file = this.files.get(owner.uri)!;
+      let children = this.byContainer.get(file);
+      if (!children) {
+        this.byContainer.set(file, children = new Map());
+        for (const symbol of file.symbols) if (symbol.container && !symbol.local) {
+          const list = children.get(symbol.container) ?? [];
+          list.push(symbol);
+          children.set(symbol.container, list);
+        }
+      }
+      result.push(...children.get(owner.id) ?? []);
+    }
+    return result;
   }
   private readonly symbols = new Map<string, IndexedSymbol>();
   private readonly names = new Map<string, Map<string, IndexedSymbol[]>>();
@@ -137,7 +178,7 @@ export class BuiltinIndex {
     });
   }
 
-  private lexical(file: IndexedFile, occurrence: IndexedOccurrence): IndexedSymbol[] {
+  private lexical(file: IndexedFile, occurrence: Pick<IndexedOccurrence, "name" | "scope" | "start" | "qualifier">): IndexedSymbol[] {
     const candidates = this.symbolsNamed(occurrence.name);
     const ancestors: string[] = [];
     let current: string | undefined = occurrence.scope;
@@ -187,7 +228,7 @@ export class BuiltinIndex {
     if (macros.length) result = macros;
     else if (occurrence.member) {
       const [base, ...fields] = occurrence.member;
-      let owners = this.lexical(file, { ...occurrence, name: base, member: undefined, qualifier: undefined });
+      let owners = this.lexical(file, { ...occurrence, name: base, qualifier: undefined });
       if (base === "this") {
         const scope = file.scopes.find(scope => scope.id === occurrence.scope);
         const container = scope?.container ? this.symbols.get(scope.container) : undefined;

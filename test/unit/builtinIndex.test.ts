@@ -65,6 +65,22 @@ describe("Built-in Index standalone source index", () => {
     assert.equal(many.names().length, 200);
     assert(many.read().incomplete);
   });
+  for (const lang of ["c", "cpp"]) it("resolves unfinished pointer, indexed and chained receivers in " + lang, () => {
+    const extra = { "types.h": "typedef struct { int field, other; } Item; typedef Item Alias; typedef struct { Alias items[3]; } Table;" };
+    const complete = (expr: string) => suggestions(`void f(Item *p, Table *t, int i){ Item obj; ${expr}; }`, extra, "input." + lang).names();
+    for (const expr of ["p->|", "obj.|", "(*p).|", "p[i].|", "t->items[i].|", "t->items[i].fi|"]) {
+      assert.deepEqual(complete(expr), expr.endsWith("fi|") ? ["field"] : ["field", "other"], expr);
+    }
+    for (const expr of ["unknown.|", "get()->|", "p->unknown.|", "1.|"]) assert.deepEqual(complete(expr), [], expr);
+  });
+  it("completes C++ names only in their requested namespace or type", () => {
+    const extra = { "types.hpp": "namespace ns { int task(); class Type { public: int data; void run(); }; }" };
+    const complete = (expr: string) => suggestions(`void f(){ ${expr}; }`, extra, "input.cpp").names();
+    assert.deepEqual(complete("ns::|").sort(), ["Type", "task"]);
+    assert.deepEqual(complete("ns::Type::|"), ["data", "run"]);
+    assert.deepEqual(complete("Other::|"), []);
+    assert(!complete("ta|").includes("task"));
+  });
   it("highlights only the selected binding without visiting another file's postings", () => {
     const { models, query } = fixture({
       "a.c": "int a(int n){return n+1;}\nint b(int n){return n+2;}",

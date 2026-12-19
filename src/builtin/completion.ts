@@ -1,6 +1,6 @@
 import type { IndexedFile, IndexedSymbol } from "./model";
 
-export interface CompletionContext { offset: number; prefix: string }
+export interface CompletionContext { offset: number; prefix: string; member?: string[]; qualifier?: string }
 export interface Suggestion { name: string; kind: number; signature: string; uri?: string }
 export interface Suggestions { items: Suggestion[]; incomplete: boolean }
 const limit = 200;
@@ -48,13 +48,13 @@ export class CompletionIndex {
     }
   }
 
-  complete(file: IndexedFile, context: CompletionContext): Suggestions {
+  complete(file: IndexedFile, context: CompletionContext, members?: IndexedSymbol[]): Suggestions {
     const { offset, prefix } = context;
     const lower = prefix.toLowerCase();
-    const scopes = file.scopes.filter(scope => scope.start <= offset && offset <= scope.end).reverse();
+    const scopes = members ? [] : file.scopes.filter(scope => scope.start <= offset && offset <= scope.end).reverse();
     const depth = new Map(scopes.map((scope, rank) => [scope.id, rank]));
-    const nearby = file.symbols.filter(symbol =>
-      (depth.has(symbol.scope) || symbol.kind === 22 && !symbol.local) && (!symbol.local || symbol.nameStart < offset - prefix.length)
+    const nearby = (members ?? file.symbols).filter(symbol =>
+      (members || depth.has(symbol.scope) || symbol.kind === 22 && !symbol.local) && (!symbol.local || symbol.nameStart < offset - prefix.length)
       && symbol.name.toLowerCase().startsWith(lower));
     const rank = (symbol: IndexedSymbol) => depth.get(symbol.scope) ?? scopes.length;
     nearby.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
@@ -73,6 +73,7 @@ export class CompletionIndex {
       accept(symbol);
       if (items.length > limit) break;
     }
+    if (members) return { items: items.slice(0, limit), incomplete: items.length > limit };
     const bucket = this.buckets.get(prefixes(prefix).at(-1) ?? "");
     if (bucket) for (const symbol of bucket) {
       if (items.length > limit) break;

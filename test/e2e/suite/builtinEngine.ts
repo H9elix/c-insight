@@ -18,7 +18,7 @@ import { verifySaveOverlap } from "./builtinSaveOverlap";
 import { verifyEncoding } from "./builtinEncoding";
 import { verifyLimits } from "./builtinLimits";
 import { verifyBatch } from "./builtinBatch";
-import { verifyBuiltinEditor } from "./builtinEditor";
+import { verifyBuiltinEditor, verifyDirtyEditor } from "./builtinEditor";
 import { verifyNonblocking } from "./builtinNonblocking";
 import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
@@ -140,6 +140,7 @@ export async function run(): Promise<void> {
   const callerEdit = new vscode.WorkspaceEdit();
   callerEdit.insert(main.uri, new vscode.Position(1, main.lineAt(1).text.indexOf("return")), "report(3); ");
   await vscode.workspace.applyEdit(callerEdit);
+  await verifyDirtyEditor(main);
   assert.equal((await callRepository.incoming(roots[0]))[0].fromRanges.length, 3, "Explicit queries must invalidate cached call relationships after a dirty-buffer edit");
   assert.equal((await analysis.workspaceSymbols("hidden_from_index")).length, 0);
   await assert.rejects(analysis.prepareTypeHierarchy(main.uri, position), /Built-in Index/);

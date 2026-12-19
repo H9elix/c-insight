@@ -102,6 +102,25 @@ export class BuiltinParser {
     }
     const prefix = text.slice(Math.max(0, offset - 1024), offset).match(/\w+$/)?.[0] ?? "";
     if (/^\d/.test(prefix)) return null;
+    const before = text.slice(0, offset - prefix.length).trimEnd();
+    if (before.endsWith("::")) {
+      const qualifier = before.match(/([a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)*)\s*::$/)?.[1];
+      return qualifier ? { offset, prefix, qualifier } : null;
+    }
+    if (before.endsWith(".") || before.endsWith("->")) {
+      const operator = before.length - (before.endsWith(".") ? 1 : 2);
+      // The grammar normally supplies a missing field_identifier after an
+      // unfinished operator. At EOF the receiver can instead sit in ERROR.
+      const end = before.slice(0, operator).trimEnd().length;
+      if (!end) return null;
+      let receiver = tree.rootNode.descendantForIndex(end - 1);
+      while (receiver?.parent && receiver.parent.endIndex === end &&
+        ["field_expression", "parenthesized_expression", "subscript_argument_list", "subscript_expression", "call_expression", "qualified_identifier"].includes(receiver.parent.type)) {
+        receiver = receiver.parent;
+      }
+      const member = receiver?.endIndex === end && memberChain(receiver);
+      return member ? { offset, prefix, member } : null;
+    }
     return { offset, prefix };
   }
 
