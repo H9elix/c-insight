@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.9
+
+- In Callers, expand a local variable or parameter’s definition to see who calls its enclosing function. Each use has its own row. The definition remains available even when the variable is unused.
+- Built-in Index now attributes local initializers to the enclosing function and global initializers to the variable they initialize. It resolves designated fields such as `.fn` in nested structures and arrays by type.
+- Callees shows explicit function references alongside direct calls, including `cb = target`, `cb = &target` and `install(target)`. In Microsoft C/C++ mode, manually expanding a node or running Show Outgoing Calls displays native results first, then adds references confirmed by the provider.
+
 ## 0.25.8
 
 - Built-in Index supports native definition and declaration navigation, references, signature hovers, scoped highlights, Outline, breadcrumbs, workspace symbols and call hierarchy in C/C++ editors.
