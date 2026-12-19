@@ -226,11 +226,14 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     return this.observe(this.query(method, params), token);
   }
 
-  private async query(method: string, params: any): Promise<unknown> {
+  private async query(method: string, params: any, resend = false): Promise<unknown> {
     const epoch = this.journal.currentEpoch;
     const requested = params.textDocument?.uri ?? params.item?.uri;
     const documents = vscode.workspace.textDocuments.filter(document => document.uri.scheme === "file" && BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path));
-    const changed = documents.filter(document => (document.isDirty || document.uri.toString() === requested) && this.documentVersions.get(document.uri.toString()) !== document.version);
+    const changed = documents.filter(document => {
+      const uri = document.uri.toString();
+      return (resend && uri === requested) || ((document.isDirty || uri === requested) && this.documentVersions.get(uri) !== document.version);
+    });
     const limits = changed.length ? this.fileLimits : undefined;
     for (const document of changed) this.documentVersions.set(document.uri.toString(), document.version);
     try {
@@ -238,6 +241,10 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         documents: changed.map(document => ({ uri: document.uri.toString(), text: document.getText(),
           approvedBytes: limits?.get(document.uri.toString()), dirty: document.isDirty })) });
       if (epoch !== this.journal.currentEpoch) throw new vscode.CancellationError();
+      // A document may still be indexed after its syntax tree left the bounded parser cache.
+      if (method === "textDocument/completion" && (result as { needsDocument?: boolean })?.needsDocument) {
+        return resend ? undefined : this.query(method, params, true);
+      }
       return result;
     } catch (error) { this.documentVersions.clear(); throw error; }
   }

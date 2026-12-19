@@ -116,6 +116,19 @@ async function handle(method: string, params: any): Promise<unknown> {
     const proof = params.params.item?.data?.cInsightSource;
     if (proof && proof.hash !== index.files.get(params.params.item.uri)?.hash) throw new Error("Source index item is stale; refresh the result before expanding it");
     refreshStats();
+    if (params.method === "textDocument/completion") {
+      const uri = params.params.textDocument.uri;
+      const file = index.files.get(uri);
+      if (!file) return { needsDocument: true };
+      let context = parser.completionContext(file, params.params.offset);
+      if (context === undefined) {
+        const target = params.documents.find((doc: { uri: string }) => doc.uri === uri);
+        if (!target) return { needsDocument: true };
+        parser.syntax(uri, target.text);
+        context = parser.completionContext(file, params.params.offset);
+      }
+      return context ? index.complete(file, context) : { items: [], incomplete: false };
+    }
     return tagSourceResult(index.query(params.method, params.params), index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method);
   }
   if (method === "stats") return stats;

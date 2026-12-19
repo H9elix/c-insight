@@ -7,6 +7,12 @@ import { BUILTIN_EXTENSIONS } from "./model";
 import { isBuiltinCachePath } from "./cachePolicy";
 
 const selector: vscode.DocumentSelector = ["c", "cpp"].map(language => ({ scheme: "file", language }));
+const completionKind: Record<number, vscode.CompletionItemKind> = {
+  0: vscode.CompletionItemKind.Keyword, 3: vscode.CompletionItemKind.Module, 5: vscode.CompletionItemKind.Class,
+  6: vscode.CompletionItemKind.Method, 8: vscode.CompletionItemKind.Field, 10: vscode.CompletionItemKind.Enum,
+  12: vscode.CompletionItemKind.Function, 13: vscode.CompletionItemKind.Variable, 14: vscode.CompletionItemKind.Constant,
+  22: vscode.CompletionItemKind.EnumMember, 23: vscode.CompletionItemKind.Struct, 26: vscode.CompletionItemKind.TypeParameter,
+};
 
 function nativeRange({ start, end }: SourceRange): vscode.Range {
   return new vscode.Range(start.line, start.character, end.line, end.character);
@@ -60,7 +66,29 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
     callNodes.set(item, node);
     return item;
   };
+  const pending = new WeakMap<vscode.TextDocument, symbol>();
   return [
+    vscode.languages.registerCompletionItemProvider(selector, {
+      provideCompletionItems: (doc, pos, token, context) => run(doc, token, async () => {
+        const request = Symbol();
+        const version = doc.version;
+        pending.set(doc, request);
+        const current = () => pending.get(doc) === request && !doc.isClosed && doc.version === version && !token.isCancellationRequested && active();
+        if (context.triggerKind !== vscode.CompletionTriggerKind.Invoke) await new Promise(resolve => setTimeout(resolve, 25));
+        if (!current()) return;
+        const result = await analysis.builtinCompletions(doc.uri, doc.offsetAt(pos), token);
+        if (!result || !current()) return;
+        const range = doc.getWordRangeAtPosition(pos, /[A-Za-z_]\w*/) ?? new vscode.Range(pos, pos);
+        return new vscode.CompletionList(result.items.map((symbol, index) => {
+          const item = new vscode.CompletionItem(symbol.name, completionKind[symbol.kind]);
+          item.sortText = index.toString().padStart(3, "0");
+          item.range = range;
+          item.insertText = symbol.name;
+          item.detail = symbol.uri ? symbol.signature + " · " + vscode.workspace.asRelativePath(vscode.Uri.parse(symbol.uri)) : symbol.signature;
+          return item;
+        }), result.incomplete);
+      }),
+    }),
     vscode.languages.registerCallHierarchyProvider(selector, {
       prepareCallHierarchy: (doc, pos, token) => run(doc, token, async () =>
         (await analysis.prepareCallHierarchy(doc.uri, pos, token)).map(callItem)),

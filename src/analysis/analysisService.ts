@@ -1,3 +1,4 @@
+import type { Suggestions } from "../builtin/completion";
 import * as vscode from "vscode";
 import {
   CallHierarchyIncomingCall,
@@ -438,6 +439,11 @@ export class AnalysisService {
         token,
       )) ?? []
     );
+  }
+
+  async builtinCompletions(uri: vscode.Uri, offset: number, token: vscode.CancellationToken): Promise<Suggestions | undefined> {
+    if (this.engine !== "builtin" || this.needsSetup || this.sourceIndexStatus?.state === "indexing" && !this.sourceIndexStatus.available) return;
+    return this.request<Suggestions>("textDocument/completion", { textDocument: { uri: uri.toString() }, offset }, token);
   }
 
   async workspaceSymbols(query: string, token?: vscode.CancellationToken, limit?: number): Promise<SymbolInformation[]> {

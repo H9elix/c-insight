@@ -1,3 +1,4 @@
+import { CompletionIndex, type CompletionContext, type Suggestions } from "./completion";
 import type { IndexedFile, IndexedOccurrence, IndexedSymbol, SourcePosition, SourceRange } from "./model";
 
 const callable = (symbol: IndexedSymbol): boolean => symbol.kind === 12 || symbol.kind === 6;
@@ -26,6 +27,11 @@ export function documentOutline(file: IndexedFile): unknown[] {
 /** An explicit syntax-derived index, not an implicit language-provider fallback. */
 export class BuiltinIndex {
   readonly files = new Map<string, IndexedFile>();
+  private readonly completions = new CompletionIndex();
+
+  complete(file: IndexedFile, context: CompletionContext): Suggestions {
+    return this.completions.complete(file, context);
+  }
   private readonly symbols = new Map<string, IndexedSymbol>();
   private readonly names = new Map<string, Map<string, IndexedSymbol[]>>();
   private readonly nameCache = new Map<string, IndexedSymbol[]>();
@@ -55,7 +61,10 @@ export class BuiltinIndex {
   }
   remove(uri: string): void {
     const previous = this.files.get(uri); if (!previous) return;
-    for (const symbol of previous.symbols) this.symbols.delete(symbol.id);
+    for (const symbol of previous.symbols) {
+      this.symbols.delete(symbol.id);
+      this.completions.change(symbol, false);
+    }
     for (const name of this.fileNames.get(uri)?.keys() ?? []) {
       const group = this.names.get(name)!; group.delete(uri); this.nameCache.delete(name);
       if (!group.size) this.names.delete(name);
@@ -69,6 +78,7 @@ export class BuiltinIndex {
   }
 
   private rebuild(): void {
+    this.completions.clear();
     this.symbols.clear(); this.names.clear(); this.nameCache.clear(); this.fileNames.clear(); this.occurrences.clear(); this.resolutions.clear(); this.memberResolutions.clear();
     this.occurrenceCount = 0; this.recoveryFileCount = 0;
     for (const file of this.files.values()) this.add(file);
@@ -79,6 +89,7 @@ export class BuiltinIndex {
       this.fileNames.set(file.uri, local);
       for (const symbol of file.symbols) {
         this.symbols.set(symbol.id, symbol);
+        this.completions.change(symbol, true);
         const fileGroup = local.get(symbol.name) ?? []; fileGroup.push(symbol); local.set(symbol.name, fileGroup);
       }
       for (const [name, symbols] of local) {

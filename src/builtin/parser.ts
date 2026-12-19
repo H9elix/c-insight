@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { CompletionContext } from "./completion";
 import * as path from "node:path";
 import { Parser, Language, Edit, type Node, type Tree } from "web-tree-sitter";
 import type { IndexedFile, IndexedOccurrence, IndexedScope, IndexedSymbol, SourceRange } from "./model";
@@ -45,7 +46,7 @@ function memberChain(node: Node | null): string[] | undefined {
 /** Parser trees are bounded and never retained for every indexed file. */
 export class BuiltinParser {
   private readonly parsers = new Map<string, Parser>();
-  private readonly recent = new Map<string, { tree: Tree; text: string; language: string }>();
+  private readonly recent = new Map<string, { tree: Tree; text: string; language: IndexedFile["language"]; hash: string }>();
 
   async initialize(assets: string): Promise<void> {
     await Parser.init({ locateFile: () => path.join(assets, "web-tree-sitter.wasm") });
@@ -57,8 +58,14 @@ export class BuiltinParser {
   }
 
   parse(uri: string, text: string): IndexedFile {
-    const language = /\.(?:cc|cpp|cxx|hpp|hh|hxx|inl)$/i.test(uri) || /\b(?:namespace|template|class)\s+[\w{<]/.test(text) ? "cpp" : "c";
+    const { tree, language, hash } = this.syntax(uri, text);
+    return extractFile(uri, text, language, tree.rootNode, hash);
+  }
+
+  syntax(uri: string, text: string) {
     const previous = this.recent.get(uri);
+    if (previous?.text === text) return previous;
+    const language = /\.(?:cc|cpp|cxx|hpp|hh|hxx|inl)$/i.test(uri) || /\b(?:namespace|template|class)\s+[\w{<]/.test(text) ? "cpp" : "c";
     if (previous && previous.language === language && previous.text !== text) {
       let start = 0;
       while (start < text.length && start < previous.text.length && text[start] === previous.text[start]) start++;
@@ -75,12 +82,27 @@ export class BuiltinParser {
     if (!tree) throw new Error("Tree-sitter did not return a syntax tree");
     previous?.tree.delete();
     this.recent.delete(uri);
-    this.recent.set(uri, { tree, text, language });
+    const current = { tree, text, language: language as IndexedFile["language"], hash: createHash("sha256").update(text).digest("hex") };
+    this.recent.set(uri, current);
     if (this.recent.size > 8) {
       const oldest = this.recent.keys().next().value!;
       this.recent.get(oldest)!.tree.delete(); this.recent.delete(oldest);
     }
-    return extractFile(uri, text, language, tree.rootNode);
+    return current;
+  }
+
+  completionContext(file: IndexedFile, offset: number): CompletionContext | null | undefined {
+    const cached = this.recent.get(file.uri);
+    if (!cached || cached.hash !== file.hash) return undefined;
+    const { text, tree } = cached;
+    if (offset < 0 || offset > text.length) return null;
+    const point = Math.max(0, offset - 1);
+    for (let node = tree.rootNode.descendantForIndex(point); node; node = node.parent) {
+      if (/^(comment|string_literal|char_literal|raw_string_literal|string_content|system_lib_string)$/.test(node.type)) return null;
+    }
+    const prefix = text.slice(Math.max(0, offset - 1024), offset).match(/\w+$/)?.[0] ?? "";
+    if (/^\d/.test(prefix)) return null;
+    return { offset, prefix };
   }
 
   dispose(): void {
@@ -90,7 +112,7 @@ export class BuiltinParser {
   }
 }
 
-function extractFile(uri: string, text: string, language: "c" | "cpp", root: Node): IndexedFile {
+function extractFile(uri: string, text: string, language: IndexedFile["language"], root: Node, hash: string): IndexedFile {
   const symbols: IndexedSymbol[] = [], scopes: IndexedScope[] = [];
   const scopeNodes = new Map<number, string>(), ownerNodes = new Map<number, string>();
   const definitions = new Set<number>();
@@ -209,5 +231,5 @@ function extractFile(uri: string, text: string, language: "c" | "cpp", root: Nod
     const frame = referencesPending.pop()!;
     references(frame.node, frame.scope, frame.owner);
   }
-  return { uri, hash: createHash("sha256").update(text).digest("hex"), language, errors, symbols, occurrences, scopes };
+  return { uri, hash, language, errors, symbols, occurrences, scopes };
 }

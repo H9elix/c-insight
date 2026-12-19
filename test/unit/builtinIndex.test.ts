@@ -34,7 +34,37 @@ function fixture(files: Record<string, string>) {
   return { index, models, query };
 }
 
+function suggestions(source: string, extra: Record<string, string> = {}, path = "input.c") {
+  const offset = source.indexOf("|");
+  const { index, models } = fixture({ ...extra, [path]: source.replace("|", "") });
+  const file = models[path];
+  const context = parser.completionContext(file, offset);
+  const read = () => context ? index.complete(file, context) : { items: [], incomplete: false };
+  return { read, index, names: () => read().items.map(item => item.name) };
+}
+
 describe("Built-in Index standalone source index", () => {
+  it("ranks visible locals before file and project completions and updates only active names", () => {
+    const extra = { "lib.h": "int preFunc(int);\n#define PRE_FLAG 2\ntypedef int preAlias; enum preColor { preRed };",
+      "lib.c": "int preFunc(int x){return x;} static int prePrivate; int preProject;" };
+    const { names, index, read } = suggestions("int preFile, preVar; void f(int preArg){ {int preGone;} char preVar; pre|; int preFuture; }", extra);
+    assert.deepEqual(names().slice(0, 3), ["preVar", "preArg", "preFile"]);
+    assert.equal(read().items[0].signature, "char preVar;");
+    assert.deepEqual(names().slice(3).sort(), ["PRE_FLAG", "preAlias", "preColor", "preFunc", "preProject", "preRed"]);
+    index.remove("file:///fixture/lib.c");
+    assert(!names().includes("preProject"));
+    index.update(parser.parse("file:///fixture/lib.h", "int preNew;"));
+    assert.deepEqual(names(), ["preVar", "preArg", "preFile", "preNew"]);
+  });
+  it("respects literals, comments, overloads, keywords and the completion limit", () => {
+    for (const text of ['"re|"', "/* re| */", "// re|", "'r|'"]) assert.deepEqual(suggestions(text).names(), []);
+    assert(suggestions("void f(){ret|;}").names().includes("return"));
+    const calls = suggestions("void find(int); void find(double); void f(){fin|;}", {}, "input.cpp");
+    assert.deepEqual(calls.names(), ["find", "find", "final"]);
+    const many = suggestions("void f(){abc|;}", { "many.h": Array.from({ length: 220 }, (_, i) => `int abc${i};`).join("\n") });
+    assert.equal(many.names().length, 200);
+    assert(many.read().incomplete);
+  });
   it("highlights only the selected binding without visiting another file's postings", () => {
     const { models, query } = fixture({
       "a.c": "int a(int n){return n+1;}\nint b(int n){return n+2;}",

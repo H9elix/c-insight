@@ -19,6 +19,12 @@ export async function verifyBuiltinEditor(doc: vscode.TextDocument, position: vs
   assert(symbols.some(symbol => symbol.name === "main" && symbol.kind === vscode.SymbolKind.Function));
   const workspace = await vscode.commands.executeCommand<vscode.SymbolInformation[]>("vscode.executeWorkspaceSymbolProvider", "report");
   assert(workspace.some(symbol => symbol.name === "report" && symbol.location.uri.path.endsWith("/api.c")));
+  const completions = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider",
+    doc.uri, position.translate(0, 2));
+  const report = completions.items.filter(item => item.label === "report" && item.kind === vscode.CompletionItemKind.Function);
+  assert.equal(report.length, 1);
+  assert.equal(report[0].insertText, "report");
+  assert.match(report[0].detail!, /api\.[ch]/);
   const roots = await query<vscode.CallHierarchyItem>("vscode.prepareCallHierarchy");
   assert.equal(roots[0].name, "report");
   const incoming = await vscode.commands.executeCommand<vscode.CallHierarchyIncomingCall[]>("vscode.provideIncomingCalls", roots[0]);
