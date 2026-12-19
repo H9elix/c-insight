@@ -10,6 +10,15 @@ interface Relation {
 }
 
 describe("call occurrence projection", () => {
+  it("keeps a local definition expandable without counting it as a use", () => {
+    const definition = { semanticKey: "run", uri: "file:///main.c", range: range(4, 4), value: { name: "run" } };
+    for (const uses of [[], [input("run", "run", [range(5, 0), range(5, 9)])]]) {
+      const [first, ...sites] = projectCallOccurrences(uses, definition);
+      assert(first.definition && first.canonical);
+      assert.equal(sites.length, uses.length ? 2 : 0);
+      assert(sites.every(site => !site.canonical && site.total === 2));
+    }
+  });
   it("flattens every call site and makes only the earliest site canonical", () => {
     const occurrences = projectCallOccurrences([
       input("add", "add", [range(10, 4), range(11, 4)]),

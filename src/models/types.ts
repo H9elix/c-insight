@@ -35,6 +35,8 @@ export interface CallNode {
   expandedMacroTarget?: boolean;
   syntheticMacroRoot?: boolean;
   syntheticMemberRoot?: boolean;
+  /** The function that owns a local variable or parameter, not a call edge. */
+  localOwner?: CallHierarchyItem;
 }
 
 export type LspSymbol = DocumentSymbol | SymbolInformation;

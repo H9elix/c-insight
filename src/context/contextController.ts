@@ -308,7 +308,7 @@ export class ContextController implements vscode.Disposable {
               .catch(() => undefined)
           : undefined,
         this.analysis.analysisEngine !== "microsoft" && base.callRoots[0] &&
-        !base.callRoots[0].syntheticMacroRoot
+        !base.callRoots[0].syntheticMacroRoot && !base.callRoots[0].localOwner
           ? this.analysis
               .outgoingCalls(base.callRoots[0], cancellation.token)
               .then((calls) => calls.length)
@@ -546,7 +546,7 @@ export class ContextController implements vscode.Disposable {
           : undefined,
         demand.outgoingCount &&
         this.analysis.analysisEngine !== "microsoft" &&
-        base.callRoots[0] && !base.callRoots[0].syntheticMacroRoot
+        base.callRoots[0] && !base.callRoots[0].syntheticMacroRoot && !base.callRoots[0].localOwner
           ? this.analysis
               .outgoingCalls(base.callRoots[0], cancellation.token)
               .then((calls) => calls.length)

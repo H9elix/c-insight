@@ -25,6 +25,7 @@ export interface CallOccurrence<T> {
   ordinal: number;
   total: number;
   canonical: boolean;
+  definition?: boolean;
   fallback: boolean;
   value: T;
 }
@@ -36,6 +37,7 @@ export interface CallOccurrence<T> {
  */
 export function projectCallOccurrences<T>(
   inputs: readonly CallOccurrenceInput<T>[],
+  definition?: { semanticKey: string; uri: string; range: CallOccurrenceRange; value: T },
 ): CallOccurrence<T>[] {
   const groups = new Map<
     string,
@@ -88,12 +90,19 @@ export function projectCallOccurrences<T>(
     });
   }
 
-  return occurrences.sort((left, right) => {
+  occurrences.sort((left, right) => {
     const locationOrder = compareLocations(left, right);
     return locationOrder !== 0
       ? locationOrder
       : left.semanticKey.localeCompare(right.semanticKey);
   });
+  if (definition) {
+    const { semanticKey, uri, range } = definition;
+    for (const site of occurrences) if (site.semanticKey === semanticKey) site.canonical = false;
+    occurrences.unshift({ ...definition, id: occurrenceId(semanticKey, uri, range, false) + ":definition",
+      canonical: true, fallback: false, definition: true, ordinal: 0, total: 0 });
+  }
+  return occurrences;
 }
 
 export function compareCallOccurrenceLocations(

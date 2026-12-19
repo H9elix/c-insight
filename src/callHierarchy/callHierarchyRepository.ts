@@ -63,6 +63,7 @@ export interface ScopedIncomingCalls {
 
 export interface IncomingCallResult {
   calls: CallHierarchyIncomingCall[];
+  localDefinition?: { owner: CallHierarchyItem; range: CallHierarchyItem["selectionRange"] };
   memberScope?: ScopedIncomingCalls;
   macroScope?: {
     name: string;
@@ -163,7 +164,9 @@ export class CallHierarchyRepository {
           : this.analysis.incomingCalls(node, token)
       );
       if (!this.classifyMemberCallers() || !node.memberCallerScope) {
-        return { calls };
+        return node.localOwner
+          ? { calls, localDefinition: { owner: node.localOwner, range: node.raw.selectionRange } }
+          : { calls };
       }
       const memberScope = await this.classifyMemberIncomingCalls(
         calls,
@@ -195,6 +198,7 @@ export class CallHierarchyRepository {
     node: CallNode,
     token?: vscode.CancellationToken,
   ): Promise<CallHierarchyOutgoingCall[]> {
+    if (node.localOwner) return Promise.resolve([]);
     this.ensureFresh();
     return this.outgoingCache.getOrCreate(node.key, () =>
       this.analysis.analysisEngine === "microsoft"

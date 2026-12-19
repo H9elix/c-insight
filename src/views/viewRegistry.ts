@@ -548,7 +548,7 @@ export class ViewRegistry implements vscode.Disposable {
         ),
       );
       const calleeRoots = context.callRoots
-        .filter((root) => !root.syntheticMacroRoot)
+        .filter((root) => !root.syntheticMacroRoot && !root.localOwner)
         .map((root, index) =>
           this.callTreeNode(
             root,
@@ -2039,7 +2039,7 @@ export class ViewRegistry implements vscode.Disposable {
               (result) => ({ result } as const),
               (error: unknown) => ({ error } as const),
             ),
-        macroReferences
+        macroReferences || node.localOwner
           ? Promise.resolve(undefined)
           : this.loadCallerSymbolLocations(owner, node),
       ]);
@@ -2184,7 +2184,7 @@ export class ViewRegistry implements vscode.Disposable {
         }
         return [...declarationNodes, ...scopedChildren];
       }
-      const occurrences = this.projectIncomingOccurrences(incoming.calls);
+      const occurrences = this.projectIncomingOccurrences(incoming.calls, incoming.localDefinition);
       const children = this.materializeCallOccurrences(
         owner,
         occurrences,
@@ -2240,7 +2240,9 @@ export class ViewRegistry implements vscode.Disposable {
 
   private projectIncomingOccurrences(
     calls: IncomingCallResult["calls"],
+    definition?: IncomingCallResult["localDefinition"],
   ): CallOccurrence<CallNode>[] {
+    const owner = definition && this.analysis.callNode(definition.owner);
     return projectCallOccurrences(
       calls.map((call) => {
         const caller = this.analysis.callNode(call.from);
@@ -2253,6 +2255,7 @@ export class ViewRegistry implements vscode.Disposable {
           value: caller,
         };
       }),
+      owner && definition ? { semanticKey: owner.key, uri: owner.raw.uri, range: definition.range, value: owner } : undefined,
     );
   }
 
@@ -2446,7 +2449,7 @@ export class ViewRegistry implements vscode.Disposable {
         ]
       : [
           `${vscode.workspace.asRelativePath(uri)}:${location.range.start.line + 1}`,
-          occurrenceScope
+          occurrence.definition ? undefined : occurrenceScope
             ? vscode.l10n.t("access {ordinal}/{total}", {
                 ordinal: occurrence.ordinal,
                 total: occurrence.total,
@@ -2456,7 +2459,7 @@ export class ViewRegistry implements vscode.Disposable {
                   ordinal: occurrence.ordinal,
                   total: occurrence.total,
                 })
-              : vscode.l10n.t("call {ordinal}/{total}", {
+              : vscode.l10n.t("site {ordinal}/{total}", {
                 ordinal: occurrence.ordinal,
                 total: occurrence.total,
               }),
@@ -2465,7 +2468,9 @@ export class ViewRegistry implements vscode.Disposable {
         ];
     const node: TreeNode = {
       id: `${direction}:occurrence:${ancestors.join(">")}:${occurrence.id}`,
-      label: occurrence.value.raw.name,
+      label: occurrence.definition
+        ? vscode.l10n.t("{name} · Definition", { name: occurrence.value.raw.name })
+        : occurrence.value.raw.name,
       description: description.filter(Boolean).join(" · "),
       tooltip: occurrence.fallback
         ? vscode.l10n.t("The analysis engine returned this relationship without a call-site range. The definition location is shown instead.")
@@ -2777,6 +2782,9 @@ function compareCallChildCandidates(
 ): number {
   const leftLocation = callChildLocation(left);
   const rightLocation = callChildLocation(right);
+  const definitionOrder = Number(right.kind === "occurrence" && !!right.occurrence.definition) -
+    Number(left.kind === "occurrence" && !!left.occurrence.definition);
+  if (definitionOrder) return definitionOrder;
   return (
     leftLocation.uri.localeCompare(rightLocation.uri) ||
     leftLocation.line - rightLocation.line ||
