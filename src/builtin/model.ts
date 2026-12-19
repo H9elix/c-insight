@@ -33,6 +33,7 @@ export interface BuiltinIndexStats {
   persistence?: "idle" | "pending" | "saving";
   updateMode?: "full" | "incremental" | "rebuild"; checked?: number; fullScans?: number;
   encodings?: Record<string, number>; encodingFallbacks?: number; guessedFiles?: number;
+  gb18030Files?: number; manualEncodingFiles?: number;
   skipReasons?: Partial<Record<BuiltinSkipReason, number>>;
   ignoredReasons?: Partial<Record<BuiltinSkipReason, number>>;
   skipRevision?: number;
@@ -46,6 +47,9 @@ export interface BuiltinSkippedFile {
 export const SKIP_PAGE_SIZE = 100;
 export type SkipGroup = BuiltinSkipReason | "ignored";
 export interface IgnoreRule { uri: string; reason: BuiltinSkipReason }
+export interface IndexedEncoding { uri: string; encoding: string }
+export const INDEX_ENCODINGS = ["gbk", "gb18030", "gb2312", "utf8", "utf16le", "utf16be", "big5", "shiftjis"] as const;
+export type IndexEncoding = typeof INDEX_ENCODINGS[number];
 export function ignoredCount(stats: BuiltinIndexStats): number {
   return Object.values(stats.ignoredReasons ?? {}).reduce((a, b) => a + b, 0);
 }

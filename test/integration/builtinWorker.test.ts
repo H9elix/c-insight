@@ -269,6 +269,43 @@ describe("bundled Built-in Index worker and persistent index", () => {
     }
   });
 
+  it("CI-REG-064: repairs sparse and ambiguous GBK files incrementally and keys warm snapshots by the rules", async () => {
+    const cacheFile = path.join(temporary, "sparse.gz");
+    const files = await Promise.all(["中文", "注", "ascii"].map(async (comment, n) => {
+      const file = path.join(temporary, "short" + n + ".h");
+      await writeFile(file, iconv.encode("/* " + comment + " */ int sparse" + n + ";\n", "gbk"));
+      return { path: file, uri: pathToFileURL(file).href, encodingPolicy: { encoding: "utf8",
+        autoGuessEncoding: true, candidateGuessEncodings: ["utf8", "gb2312"], gb18030Fallback: true } };
+    }));
+    const sync = { key: "sparse", cacheFile, maximumBytes: 1024 * 1024, maximumFileSize: 1024 * 1024 };
+    const forced = files.slice(0, 2).map(file => ({ ...file, encodingPolicy: { ...file.encodingPolicy, override: "gbk" } }));
+    const connection = client();
+    try {
+      await connection.send("initialize", { assets, ...sync });
+      const automatic = (await connection.send("sync", { ...sync, files })).stats;
+      assert.equal(automatic.gb18030Files, 1);
+      assert.deepEqual(automatic.encodings, { gb18030: 1, utf8: 2 });
+      const manual = (await connection.send("sync", { ...sync, files: forced, mode: "incremental", snapshotKey: "manual" })).stats;
+      assert.equal(manual.checked, 2); assert.equal(manual.parsed, 1);
+      assert.equal(manual.manualEncodingFiles, 2); assert.equal(manual.gb18030Files, 0);
+      assert.deepEqual(manual.encodings, { gbk: 2, utf8: 1 });
+      const result = await connection.send("query", { method: "workspace/symbol", params: { query: "sparse1" }, openUris: [] });
+      assert.equal(result.result[0].location.range.cInsightSource.encoding, "gbk");
+    } finally { await connection.stop(); }
+    for (const snapshotKey of ["manual", "new-rules"]) {
+      const warm = client();
+      try {
+        const { stats } = await warm.send("initialize", { assets, ...sync, snapshotKey });
+        assert.equal(stats.available, snapshotKey === "manual");
+        if (!stats.available) continue;
+        assert.equal(stats.manualEncodingFiles, 2);
+        const restore = await warm.send("sync", { ...sync, mode: "incremental", files: [files[1]], snapshotKey: "single" });
+        assert.equal(restore.stats.manualEncodingFiles, 1);
+        assert.equal(restore.stats.checked, 1);
+      } finally { await warm.stop(); }
+    }
+  });
+
   it("keeps UTF-16 positions, incremental metadata and skip reasons for mixed encodings", async () => {
     const text = "/* 中文𠀀 */ int ci_value;\r\n/* 中文𠀀 */ void use(void) { ci_value++; }\r\n";
     const files = [];

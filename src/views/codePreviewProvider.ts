@@ -14,7 +14,7 @@ import type { PreviewSessionState } from "../session/workspaceSession";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import { sameDefinitionLocation } from "../utils/definitionLocation";
 import { showEditorLocation } from "../utils/editorNavigation";
-import { assertSourceLocation } from "../utils/sourceLocationGuard";
+import { assertSourceLocation, openSourceDocument, SourceEncodingMismatch } from "../utils/sourceLocationGuard";
 import { sourceProof } from "../builtin/sourceProvenance";
 import {
   expandPreviewRange,
@@ -225,7 +225,12 @@ export class CodePreviewProvider
       }
       return;
     }
-    await this.applyLocation(location, mode, title, "context", candidates);
+    try {
+      await this.applyLocation(location, mode, title, "context", candidates);
+    } catch (error) {
+      // Cursor-driven previews have no command UI to handle a rejected navigation.
+      if (!(error instanceof SourceEncodingMismatch)) throw error;
+    }
   }
 
   private async applyLocation(
@@ -238,7 +243,7 @@ export class CodePreviewProvider
     this.pickerCancellation?.cancel();
     const generation = ++this.shared.locationGeneration;
     if (sourceProof(location.range) || (source === "interaction" && candidates)) {
-      const document = await vscode.workspace.openTextDocument(location.uri);
+      const document = await openSourceDocument(location.uri, location.range);
       if (generation !== this.shared.locationGeneration || (source === "context" && !this.acceptsContextUpdates)) return;
       assertSourceLocation(document, location.range);
     }
@@ -537,9 +542,8 @@ export class CodePreviewProvider
       case "openCurrent":
         if (this.state) {
           this.ownership.claimInteraction();
-          const document = await vscode.workspace.openTextDocument(
-            this.state.location.uri,
-          );
+          const document = await openSourceDocument(this.state.location.uri, this.state.location.range);
+          assertSourceLocation(document, this.state.location.range);
           this.clearGuard.arm();
           await openEditor(document, this.state.location.range.start);
         }
@@ -752,7 +756,7 @@ export class CodePreviewProvider
     }
     const { location } = this.state;
     try {
-      const document = await vscode.workspace.openTextDocument(location.uri);
+      const document = await openSourceDocument(location.uri, location.range);
       const config = vscode.workspace.getConfiguration("cInsight.codePreview");
       const linesBefore = Math.max(
         0,

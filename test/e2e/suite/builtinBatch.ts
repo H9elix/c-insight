@@ -14,6 +14,8 @@ export async function verifyBatch(builtin: BuiltinService, views: ViewRegistry, 
   let choose: (items: vscode.QuickPickItem[]) => unknown;
   api.showQuickPick = async (items: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
     if (!options.canPickMany) {
+      if (action === "encoding" && items.some(row => row.label === "GBK")) return items.find(row => row.label === "GBK");
+      if (action === "encodings") return items.find(row => row.label === "Restore Automatic Detection");
       const option = items.find(item => (item as { op?: string }).op === action);
       assert(option, "Missing action: " + action);
       return option;
@@ -39,7 +41,8 @@ export async function verifyBatch(builtin: BuiltinService, views: ViewRegistry, 
   try {
     for (const dir of ["alpha", "beta"]) await vscode.workspace.fs.createDirectory(file(dir));
     const names = ["alpha/same.h", "beta/same.h", ...Array.from({ length: 99 }, (_, i) => "bad" + i + ".h")];
-    await Promise.all(names.map(name => vscode.workspace.fs.writeFile(file(name), Buffer.from([0x41, 0xff, 0x0a]))));
+    await Promise.all(names.map((name, i) => vscode.workspace.fs.writeFile(file(name),
+      i === 2 ? Buffer.from([0x41, 0xff, 0x0a]) : Buffer.from([0x2f, 0x2f, 0xd6, 0xd0, 0xce, 0xc4, 0x0a]))));
     await vscode.workspace.fs.writeFile(file("binary.h"), Buffer.from([0x41, 0x42, 0, 0, 0xff, 0x13, 0x61]));
     for (const n of [2, 3]) await vscode.workspace.fs.writeFile(file(n + ".c"), Buffer.from("/*" + "x".repeat(n * MiB) + "*/\n"));
     await builtin.refresh();
@@ -102,6 +105,19 @@ export async function verifyBatch(builtin: BuiltinService, views: ViewRegistry, 
     assert.equal(builtin.status.updateMode, "incremental");
     assert.equal(builtin.status.fullScans, scans);
     assert.match(summaries.at(-1)!, /104 still skipped/);
+    const start = performance.now();
+    await act("encoding", items => { assert.equal(items.length, 101); return items; });
+    assert.equal(builtin.fileEncodings.size, 101);
+    assert.equal(builtin.status.manualEncodingFiles, 100);
+    assert.match(summaries.at(-1)!, /100 indexed, 1 still skipped/);
+    assert.equal(builtin.status.updateMode, "incremental");
+    assert.equal(builtin.status.fullScans, scans);
+    assert.equal(color(), undefined, "An ignored encoding warning remains ignored after decoding fails");
+    console.log("CI-REG-064: 101 files across pages, 100 decoded and 1 rejected in " + Math.round(performance.now() - start) + " ms");
+    await act("encodings", items => { assert.equal(items.length, 101); return items; }, "encodings");
+    assert.equal(builtin.fileEncodings.size, 0);
+    assert.equal(builtin.status.skipReasons?.encoding, 101);
+    assert.equal(builtin.status.fullScans, scans);
     await act("allow", items => { assert.equal(items.length, 2); return items; });
     assert.equal(builtin.fileLimits.size, 0);
     assert.equal(builtin.status.fullScans, scans);

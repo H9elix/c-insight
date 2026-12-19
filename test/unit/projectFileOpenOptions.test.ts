@@ -30,7 +30,7 @@ function fixture() {
     vscode, "../configuration/configuration": {readConfiguration:()=>({navigationDoubleClickInterval:500})},
     "../ids":ids, "../utils/editorNavigation":{showEditorLocation:async (...args:any[])=>{opens.push(args);events.push("open");}},
     "../utils/treeLocationInteraction":{TreeLocationClickClassifier},
-    "../utils/sourceLocationGuard":{assertSourceLocation:()=>{}},
+    "../utils/sourceLocationGuard":{assertSourceLocation:()=>{},openSourceDocument:vscode.workspace.openTextDocument},
     "../projectFiles/projectFileOpenOptions":policy,
   });
   navigation.registerNavigationCommands((key:string, callback:(...args:any[])=>unknown)=>commands.set(key,callback), {},

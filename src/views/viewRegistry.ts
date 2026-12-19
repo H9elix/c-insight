@@ -2599,7 +2599,7 @@ export class ViewRegistry implements vscode.Disposable {
     const lines = await Promise.all(
       Array.from(
         { length: Math.max(0, finalLine - firstLine + 1) },
-        (_, offset) => this.sourceLines.line(uri, firstLine + offset),
+        (_, offset) => this.sourceLines.line(uri, firstLine + offset, caller.raw.range),
       ),
     );
     return findExplicitIndirectCalls(
@@ -2766,6 +2766,7 @@ export class ViewRegistry implements vscode.Disposable {
       const source = await this.sourceLines.line(
         node.location.uri,
         node.location.range.start.line,
+        node.location.range,
       );
       const line = source?.trim();
       if (line) {
@@ -2799,6 +2800,7 @@ export class ViewRegistry implements vscode.Disposable {
       const source = await this.sourceLines.line(
         node.location.uri,
         node.location.range.start.line,
+        node.location.range,
       );
       const line = source?.trim();
       if (line) {

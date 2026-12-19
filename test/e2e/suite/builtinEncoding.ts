@@ -90,10 +90,104 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     assert(builtin.status.guessedFiles! >= 2);
     await set("candidateGuessEncodings", ["utf8"]);
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 0, "Candidate-only change must recheck cached models");
+    await verifySparseEncoding(builtin, analysis, root, views);
     console.log("BUILTIN_INDEX_ENCODING: unopened GBK headers, disk macro callers/references, live encoding/guess/candidate changes and no bulk document opens passed.");
   } finally {
     for (let i = 0; i < keys.length; i++) await config.update(keys[i], originals[i], vscode.ConfigurationTarget.Workspace);
     await vscode.workspace.fs.delete(header); await vscode.workspace.fs.delete(source);
+    builtin.invalidate();
+  }
+}
+
+async function verifySparseEncoding(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri, views: ViewRegistry): Promise<void> {
+  const api = vscode.window as any;
+  const { showQuickPick, showErrorMessage, showInformationMessage, showWarningMessage } = api;
+  const config = vscode.workspace.getConfiguration("cInsight.builtin", root);
+  const key = "gb18030Fallback", previous = config.inspect(key)?.workspaceValue;
+  const ambiguous = vscode.Uri.joinPath(root, "sparse-a.h"), short = vscode.Uri.joinPath(root, "sparse-b.h");
+  const uris = [ambiguous, short].map(uri => uri.toString());
+  const bytes = ["注", "中文"].map((s, i) => iconv.encode(`/* ${s} */ int sparse_guard_${i};\n`, "gbk"));
+  const commands = () => views.status.getRoots().flatMap(node => node.children ?? []);
+  const errors: string[] = [];
+  let names: string[] = [], codec: string | undefined;
+  const act = async (entry: string, files: string[], encoding?: string) => {
+    names = files; codec = encoding;
+    await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
+    const command = commands().find(node => node.command?.arguments?.[0] === entry)?.command;
+    assert(command, entry);
+    await vscode.commands.executeCommand(command.command, ...command.arguments!);
+    assert.deepEqual(errors, []);
+  };
+  try {
+    await vscode.workspace.fs.writeFile(ambiguous, bytes[0]);
+    await vscode.workspace.fs.writeFile(short, bytes[1]);
+    await builtin.refresh();
+    assert.equal((await builtin.fileCoverage(uris))[0], "indexed");
+    assert.equal((await analysis.workspaceSymbols("sparse_guard_1")).length, 0);
+    const scans = builtin.status.fullScans;
+    api.showErrorMessage = (s: string) => { errors.push(s); };
+    api.showInformationMessage = () => Promise.resolve();
+    api.showQuickPick = (items: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
+      if (options.canPickMany) {
+        const selected = items.filter(item => names.some(name => item.label.endsWith(name)));
+        assert.equal(selected.length, names.length);
+        return selected;
+      }
+      return items.find(item => (item as {op?: string}).op === "encoding" || item.label === codec || item.label === "Set Index Encoding…");
+    };
+    await act("batch", ["sparse-b.h"]);
+    assert.equal(builtin.fileEncodings.size, 0, "cancel must not save a rule");
+    const group = commands().find(node => node.id === "builtin-skips")?.children?.find(node => node.id === "builtin-skips:encoding");
+    assert(group);
+    const single = (await views.status.getChildren(group)).find(row => row.label === "sparse-b.h")?.command;
+    assert(single);
+    codec = "GBK";
+    await vscode.commands.executeCommand(single.command, ...single.arguments!);
+    assert.equal(builtin.fileEncodings.get(uris[1]), "gbk");
+    await act("sources", ["sparse-a.h", "sparse-b.h"], "GBK");
+    assert.equal(builtin.status.manualEncodingFiles, 2);
+    assert.equal(builtin.status.fullScans, scans);
+    assert.deepEqual(await builtin.fileCoverage(uris), ["indexed", "indexed"]);
+    assert(!vscode.workspace.textDocuments.some(doc => uris.includes(doc.uri.toString())));
+    await act("encodings", ["sparse-a.h", "sparse-b.h"], "Restore Automatic Detection");
+    assert.equal(builtin.fileEncodings.size, 0);
+    assert.equal((await analysis.workspaceSymbols("sparse_guard_1")).length, 0);
+    await act("batch", ["sparse-b.h", "encoding-guard.h"], "GBK");
+    assert.equal(builtin.status.manualEncodingFiles, 2);
+    await act("encodings", ["sparse-b.h", "encoding-guard.h"], "Restore Automatic Detection");
+    await config.update(key, true, vscode.ConfigurationTarget.Workspace);
+    await builtin.refresh();
+    assert((builtin.status.gb18030Files ?? 0) >= 3);
+    const warnings: string[] = [];
+    api.showWarningMessage = (s: string) => { warnings.push(s); return Promise.resolve(); };
+    const symbol = (await analysis.workspaceSymbols("sparse_guard_1"))[0];
+    const location = { uri: short, range: analysis.toVsRange(symbol.location.range) };
+    const preview = views.preview.showLocation(location, "definition", symbol.name);
+    if ("encoding" in vscode.workspace.textDocuments[0]) {
+      await preview;
+      assert.equal(vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uris[1])?.getText(), iconv.decode(bytes[1], "gbk"));
+    } else {
+      await assert.rejects(preview, /Reopen the file with encoding GB18030/);
+      assert.equal(warnings.length, 1);
+    }
+    const existing = await vscode.workspace.openTextDocument(ambiguous);
+    const before = existing.getText();
+    assert(before.includes("ע"));
+    await act("sources", ["sparse-a.h"], "GBK");
+    const manual = (await analysis.workspaceSymbols("sparse_guard_0"))[0];
+    const target = { uri: ambiguous, range: analysis.toVsRange(manual.location.range) };
+    const count = warnings.length;
+    for (let n = 0; n < 2; n++) await assert.rejects(views.preview.showLocation(target, "definition"), /Reopen the file with encoding GBK/);
+    assert.equal(warnings.length, count + 1);
+    assert.equal(existing.getText(), before);
+    await act("encodings", ["sparse-a.h"], "Restore Automatic Detection");
+    assert.equal(vscode.workspace.getConfiguration("files", root).get("encoding"), "utf8");
+    assert(Buffer.from(await vscode.workspace.fs.readFile(short)).equals(bytes[1]));
+    console.log("CI-REG-064: sparse GBK fallback, manual/batch repair, cancellation, restoring automatic mode and preview passed.");
+  } finally {
+    Object.assign(api, { showQuickPick, showErrorMessage, showInformationMessage, showWarningMessage });
+    await config.update(key, previous, vscode.ConfigurationTarget.Workspace);
+    await vscode.workspace.fs.delete(short); await vscode.workspace.fs.delete(ambiguous);
     builtin.invalidate();
   }
 }

@@ -87,7 +87,7 @@ C Insight 使用 VS Code 官方本地化机制，界面语言自动跟随 VS Cod
 
 设置界面名称为“内置索引（Built-in Index）”。引擎仅接受 `clangd`、`microsoft`、`builtin`；旧值 `tree-sitter` 或其他无效值会提示错误，不会静默启动 clangd。运行中填入无效值时继续使用当前引擎，请修正后重新加载窗口。旧名称标记的浏览会话不恢复，书签仍独立保存。
 
-磁盘源码沿用资源级 `files.encoding`，启用 `files.autoGuessEncoding` 后按 `files.candidateGuessEncodings` 尝试识别，支持 UTF-8、GBK、GB18030、UTF-16 等，不要求先打开头文件。BOM 和 UTF-16 特征优先，猜测不确定时回退配置编码；已知 GBK 工程可设置 `"files.encoding": "gbk"` 并关闭自动猜测。编码设置变化会在下次查询核对已有模型，工程诊断提供编码分布、猜测/回退数量和分类跳过原因。解码不修改源码文件，具体规则及混合编码示例见内置索引指南。
+内置索引默认沿用资源级 `files.encoding` 和自动猜测设置。保留 UTF-8 作为新文件的默认编码时，可在混合工程中开启 `cInsight.builtin.gb18030Fallback`，让索引先校验 UTF-8，再尝试 GB18030。少量中文注释也能参与解码。具体规则见[内置索引指南](builtin-index.zh-CN.md#35-指定索引编码)。
 
 内置索引中，已识别的函数式宏以 `MACRO(...)` 直接调用时优先于同名局部变量；变量声明、普通读写及 `(MACRO)(...)` 形式的函数指针调用仍按变量作用域关联。该规则保持宏自身身份，不执行宏展开或条件分支求值。
 
@@ -1430,6 +1430,8 @@ C Insight 有两类查询。
 
 在“工程诊断 → 内置索引”选择“批量处理跳过的文件…”（Batch Process Skipped Files…），先选操作，再按文件名、路径或原因筛选，勾选多项或全选筛选结果后按回车。可跨页忽略或恢复警告、重试、复制绝对路径、分别放宽或撤销文件大小例外。多个大小例外只需确认一次，每个文件按自己的大小计算上限。管理忽略规则和大小例外时也可多选。
 
+解码失败时，单击文件选择“指定索引编码…”（Set Index Encoding…），或从批量处理中选择“指定所选文件的索引编码…”（Set Index Encoding for Selected Files…）。文件已入库但中文显示不对时，使用“为工程源码指定索引编码…”（Set Index Encoding for Project Sources…）。在“管理已指定的索引编码…”（Manage Index Encoding Overrides…）中可批量修改或选择“恢复自动判断”（Restore Automatic Detection）。规则按当前工作区和文件保存，选择后自动更新索引，不改写源码或新建文件的编码。
+
 单个文件过大时，可为它单独放宽上限或提高工作区上限。实际因预算不足遗漏文件时，可选择“查看索引预算建议”（Review Index Budget）并确认增大预算。仅接近或达到预算、没有遗漏时不告警。调高后自动更新索引。参见[内置索引的跳过原因、预算估算和例外管理](builtin-index.zh-CN.md#31-找到跳过的文件)。
 
 语法能力限制、二进制文件和已忽略的警告只作提示。手动更新或重建成功后显示普通完成通知。缓存异常或更新失败且仍能使用旧索引时，状态栏显示黄色警告；引擎不可用时显示红色。
@@ -1515,6 +1517,7 @@ clangd 模式下的可靠性判断依据：
 | 配置 | 类型 | 默认值 | 可用值/范围 | 含义 |
 | --- | --- | --- | --- | --- |
 | `cInsight.engine` | string | `"clangd"` | `"clangd"`、`"microsoft"`、`"builtin"` | 选择分析后端；修改后必须 Reload Window |
+| `cInsight.builtin.gb18030Fallback` | boolean | `false` | `true` / `false` | UTF-8 工程中先校验 UTF-8，失败再尝试 GB18030，替代索引自动猜测；可按文件夹配置 |
 | `cInsight.builtin.maximumFileSize` | integer | `2` | 1–16 | 内置索引单个磁盘文件字节数或缓冲区 UTF-8 大小上限，单位 MiB |
 | `cInsight.builtin.maximumIndexSize` | integer | `256` | 16–1024 | 内置索引序列化磁盘模型预算，单位 MiB；不是内存上限，跳过数量见工程诊断 |
 | `cInsight.builtin.exclude` | array | `["**/.git/**","**/node_modules/**"]` | glob 字符串数组 | 在 files.exclude 之外排除内置索引扫描文件，按各工作区根解释；下次查询生效 |

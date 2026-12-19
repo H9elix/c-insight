@@ -176,6 +176,7 @@
   "configuration.cInsight.engine.enumDescription.1": "通过 VS Code 公共提供程序命令使用已安装的 Microsoft C/C++ 扩展。",
   "configuration.cInsight.engine.enumItemLabel.2": "内置索引",
   "configuration.cInsight.engine.enumDescription.2": "使用随插件提供的 C/C++ 源码索引，无需外部语言服务。语法推导的关系可能有歧义，并包含未生效的条件分支。",
+  "configuration.cInsight.builtin.gb18030Fallback.description": "在 UTF-8 工程中，内置索引先验证 UTF-8，失败后尝试 GB18030（含常见 GBK 文件），不依赖编码猜测。不会修改新建文件的默认编码。",
   "configuration.cInsight.builtin.maximumFileSize.description": "内置索引允许的磁盘源文件字节数或缓冲区 UTF-8 大小上限，单位 MiB。源码解码遵循 files.encoding 和 files.autoGuessEncoding，跳过原因可在工程诊断中查看。",
   "configuration.cInsight.builtin.maximumIndexSize.description": "内置索引的序列化源码模型大小上限，单位 MiB。实际内存可能更大；超出预算的文件计为跳过。",
   "configuration.cInsight.builtin.exclude.description": "在 files.exclude 之外，排除内置索引文件的工作区相对 glob 模式。修改后在下次查询时生效。",

@@ -971,6 +971,7 @@ export class ReferenceExplorer implements vscode.Disposable {
       (await this.sourceLines.line(
         record.location.uri,
         record.location.range.start.line,
+        record.location.range,
       ));
     record.kind = classifyReference(
       record.location,
@@ -1075,6 +1076,7 @@ export class ReferenceExplorer implements vscode.Disposable {
           this.sourceLines.line(
             location.uri,
             location.range.start.line - offset,
+            location.range,
           ),
         ),
       );

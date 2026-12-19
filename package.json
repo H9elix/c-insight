@@ -2050,6 +2050,10 @@
           "default": "clangd",
           "description": "%configuration.cInsight.engine.description%"
         },
+        "cInsight.builtin.gb18030Fallback": {
+          "type": "boolean", "default": false, "scope": "resource",
+          "description": "%configuration.cInsight.builtin.gb18030Fallback.description%"
+        },
         "cInsight.builtin.maximumFileSize": {
           "type": "integer", "default": 2, "minimum": 1, "maximum": 16,
           "description": "%configuration.cInsight.builtin.maximumFileSize.description%"

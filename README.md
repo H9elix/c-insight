@@ -112,7 +112,7 @@ Run **C Insight: Getting Started** for a guided tour. The first time you open C/
 | --- | --- | --- |
 | managed clangd | Default engine with the complete C Insight protocol path | Recommended; use clangd 20 or newer for full Call Hierarchy support |
 | Microsoft C/C++ language service (cpptools) | Explicit opt-in through `cInsight.engine` | Useful when the project already relies on cpptools; performance and available evidence may differ |
-| Built-in Index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `builtin`; project-local caches; VS Code encoding settings support mixed UTF-8, GBK and other source | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
+| Built-in Index | Bundled C/C++ syntax-based index; set `cInsight.engine` to `builtin`; project-local caches; optional GB18030 fallback for mixed UTF-8/GBK projects and per-file index encoding overrides in Project Diagnostics | Browse without a compiler or compilation database; relationships may be ambiguous and include inactive branches |
 
 With Built-in Index, choose **Build Index** to start scanning a new project. If you defer, use the yellow **C Insight: No index built** status item to start later. You can browse files, inspect the current document's symbols and search text in the meantime.
 

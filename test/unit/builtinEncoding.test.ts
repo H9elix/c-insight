@@ -6,6 +6,39 @@ import { decodeSource, encodingFingerprint, SourceDecodingError } from "../../sr
 const text = "/* 中文注释：检查参数并返回错误，保留原始编码。 */\r\n#define CI_GUARD(v) (v)\r\nint run(void) { return CI_GUARD(1); }\r\n";
 const policy = (encoding: string, autoGuessEncoding = false, candidateGuessEncodings: string[] = []) => ({ encoding, autoGuessEncoding, candidateGuessEncodings });
 describe("Built-in Index source encoding", () => {
+  it("CI-REG-064: recovers sparse GBK beyond the sample without a permissive single-byte guess", () => {
+    const guessing = policy("utf8", true, ["utf8", "gb2312"]);
+    const mixed = { ...guessing, gb18030Fallback: true };
+    for (const comment of ["中", "中文", "中文测试输入文件解码", "a".repeat(65536) + "中文", "𠀀"]) {
+      const source = "/* " + comment + " */\n#define MY_GUARD(v) (v)\n";
+      const bytes = iconv.encode(source, "gb18030");
+      if (comment === "中文") assert.throws(() => decodeSource(bytes, guessing), SourceDecodingError);
+      for (const options of [mixed, { ...mixed, autoGuessEncoding: false }, { ...mixed, candidateGuessEncodings: [] }]) {
+        const decoded = decodeSource(bytes, options);
+        assert.equal(decoded.text, source);
+        assert.equal(decoded.origin, "gb18030");
+      }
+      assert.equal(decodeSource(Buffer.from(source), mixed).encoding, "utf8");
+    }
+    for (const bad of [[0xff], [0x81], [0x80], [0x41, 0, 0, 0x42], [0xef, 0xbb, 0xbf, 0xd6, 0xd0]]) {
+      assert.throws(() => decodeSource(Buffer.from(bad), mixed), SourceDecodingError);
+    }
+    assert.equal(decodeSource(iconv.encode(text, "utf16be", { addBOM: true }), mixed).origin, "bom");
+    assert.notEqual(encodingFingerprint(mixed), encodingFingerprint(guessing));
+  });
+  it("CI-REG-064: explicit codecs resolve ambiguous bytes, reject conflicts and never fall back", () => {
+    const mixed = { ...policy("utf8", true), gb18030Fallback: true };
+    const forced = { ...mixed, override: "gbk" };
+    const bytes = iconv.encode("/* 注 */", "gbk");
+    assert.equal(decodeSource(bytes, mixed).text, "/* ע */");
+    assert.equal(decodeSource(bytes, forced).text, "/* 注 */");
+    assert.equal(decodeSource(bytes, forced).origin, "manual");
+    assert.notEqual(encodingFingerprint(mixed), encodingFingerprint(forced));
+    assert.throws(() => decodeSource(iconv.encode(text, "utf8", { addBOM: true }), forced), /BOM/);
+    assert.throws(() => decodeSource(iconv.encode("𠀀", "gb18030"), forced), SourceDecodingError);
+    assert.throws(() => decodeSource(iconv.encode("中文", "gbk"), { ...mixed, override: "utf8" }), SourceDecodingError);
+    assert.throws(() => decodeSource(Buffer.from([1, 0, 0, 3]), forced), SourceDecodingError);
+  });
   it("decodes configured UTF-8, GBK, GB2312 and GB18030 without changing source or line endings", () => {
     for (const encoding of ["utf8", "gbk", "gb2312", "gb18030"]) {
       const bytes = iconv.encode(text, encoding), original = Buffer.from(bytes);

@@ -25,7 +25,7 @@ export function advice(reason: BuiltinSkipReason): string {
   switch (reason) {
     case "size": return vscode.l10n.t("Raise the file size limit or exclude generated files.");
     case "budget": return vscode.l10n.t("Increase the index budget or exclude unneeded sources.");
-    case "encoding": return vscode.l10n.t("Check files.encoding and encoding detection for this folder, then retry.");
+    case "encoding": return vscode.l10n.t("Set the index encoding for this file, or enable GB18030 fallback for mixed UTF-8 and GBK sources.");
     case "read": return vscode.l10n.t("Check that the file exists, is readable and is accessible on the extension host, then retry.");
     case "parse": return vscode.l10n.t("Check the source format and C Insight log, then retry.");
     case "binary": return vscode.l10n.t("Check whether this is a text source. Exclude binary data or restore the source and retry.");

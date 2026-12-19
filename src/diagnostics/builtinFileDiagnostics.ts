@@ -6,7 +6,7 @@ import { INTERNAL_COMMANDS } from "../ids";
 import { indexScopeId } from "../builtin/indexConsent";
 import { budgetAdvice, fileException, increaseLimit, type FileOption } from "./builtinLimitActions";
 import { advice, byteSize, modelUsage, reasonLabel, reasons } from "./builtinSkipLabels";
-import { runBatchFileAction } from "./builtinBatchActions";
+import { chooseIndexEncoding, pickEncodingFiles, runBatchFileAction } from "./builtinBatchActions";
 import { fileLimit, MiB, workspaceMaxMiB } from "../builtin/resourceLimits";
 import type { TreeNode } from "../views/treeNode";
 
@@ -60,6 +60,9 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
       id: SKIPS_ID + ":fix:" + (arg === "exclude" ? "budget" : arg), label, description, tooltip: description, icon: new vscode.ThemeIcon("settings-gear"),
       command: { title: label, command: INTERNAL_COMMANDS.BUILTIN_FILE_ACTION, arguments: [arg] },
     });
+    if (stats.files || stats.skipped) add(vscode.l10n.t("Set Index Encoding for Project Sources…"), "sources", "");
+    const overrides = service.fileEncodings.size;
+    if (overrides) add(vscode.l10n.t("Manage Index Encoding Overrides…"), "encodings", String(overrides));
     if (stats.budgetSkippedBytes) {
       const option = increaseLimit(service, "maximumIndexSize");
       add(option?.label ?? vscode.l10n.t("Check Index Exclusions"), option ? "budget" : "exclude", budget);
@@ -98,6 +101,7 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
 
 export async function runBuiltinFileAction(service: Service, arg: unknown): Promise<void> {
   const scope = indexScopeId();
+  if (arg === "sources" || arg === "encodings") return pickEncodingFiles(service, arg === "encodings");
   if (arg === "batch" || arg === "limits" || arg === "ignored") return runBatchFileAction(service, arg);
   if (arg === "exclude") { await vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude"); return; }
   if (arg === "budget" || arg === "size") {
@@ -113,7 +117,12 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
   const uri = vscode.Uri.parse(file.uri);
   const options: FileOption[] = [];
   const setting = (label: string, name: string) => options.push({ label, run: () => vscode.commands.executeCommand("workbench.action.openSettings", name) });
-  if (file.reason === "encoding") setting(vscode.l10n.t("Check File Encoding"), "files.encoding");
+  if (file.reason === "encoding") {
+    options.push({ label: vscode.l10n.t("Set Index Encoding…"), description: service.fileEncodings.get(file.uri)?.toUpperCase(),
+      run: () => chooseIndexEncoding(service, [{ uri: file.uri, reason: file.reason, ignored: action.reason === "ignored" }]) });
+    setting(vscode.l10n.t("Configure GB18030 Fallback"), "cInsight.builtin.gb18030Fallback");
+    setting(vscode.l10n.t("Check File Encoding"), "files.encoding");
+  }
   if (file.reason === "size" && file.size) {
     const limit = Math.ceil(file.size / MiB);
     options.push(fileException(service, file));

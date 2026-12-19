@@ -300,6 +300,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...builtinFileNodes(sourceIndex, this.analysis.indexDiagnostics),
               detail(vscode.l10n.t("Source encodings"), Object.entries(sourceIndex?.encodings ?? {}).map(([encoding, count]) => `${encoding}: ${count}`).join(", ") || "—", "symbol-text"),
               detail(vscode.l10n.t("Guessed / configured fallback"), `${sourceIndex?.guessedFiles ?? 0} / ${sourceIndex?.encodingFallbacks ?? 0}`, "info"),
+              detail(vscode.l10n.t("GB18030 fallback / manually decoded"), `${sourceIndex?.gb18030Files ?? 0} / ${sourceIndex?.manualEncodingFiles ?? 0}`, "info"),
               detail(vscode.l10n.t("Syntax recovery files"), String(sourceIndex?.parseErrorFiles ?? 0), "info"),
               detail(vscode.l10n.t("Update / checked files"), `${diagnosticLabel(sourceIndex?.progress?.operation ?? sourceIndex?.updateMode ?? "idle")} / ${checked ?? 0}`, "sync"),
               detail(vscode.l10n.t("Committed generation / available"), `${sourceIndex?.generation ?? 0} / ${sourceIndex?.available ? vscode.l10n.t("Yes") : vscode.l10n.t("No")}`, "database"),

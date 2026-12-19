@@ -25,12 +25,12 @@ let skipRevision = 0;
 const sortedSkips = new Map<string, BuiltinSkippedFile[]>();
 const ignoreKey = ({ uri, reason }: IgnoreRule) => reason + ":" + uri;
 let ignored = new Set<string>();
-let encodings: Record<string, number> = {}, encodingFallbacks = 0, guessedFiles = 0;
+let encodings: Record<string, number> = {}, encodingFallbacks = 0, guessedFiles = 0, gb18030Files = 0, manualEncodingFiles = 0;
 let diskBytes = 0, revision = 0, persistedRevision = -1, foreground = 0, epoch = 0, generation = 0;
 let stats = emptyBuiltinStats(), available = false;
 let cache = new SnapshotCache({}), cacheIdentity = "", initialized = false, assets = "";
 let builder: SourceBuilder | undefined;
-let key = "", maximumBytes = 128 * 1024 * 1024;
+let key = "", snapshotKey = "", maximumBytes = 128 * 1024 * 1024;
 const overlays = new Map<string, IndexedFile>(), overlaySizes = new Map<string, number>();
 const overlayDirty = new Map<string, boolean>();
 let overlayBytes = 0, pending: Promise<unknown> = Promise.resolve();
@@ -45,7 +45,7 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     if (busy) foreground++;
     try {
       const result = await handle(message.method, message.params);
-      const inspect = message.method === "skipPage" || message.method === "fileCoverage";
+      const inspect = ["skipPage", "fileCoverage", "indexedEncodings"].includes(message.method);
       parentPort?.postMessage({ id: message.id, result, stats: inspect ? undefined : stats, generation });
     }
     catch (error) {
@@ -57,7 +57,7 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     } finally { if (busy) foreground--; }
   };
   // A build awaits a different CPU thread. Queries and invalidation never queue behind it.
-  if (["query", "stats", "invalidate", "skipPage", "fileCoverage", "setIgnored"].includes(message.method)) void run();
+  if (["query", "stats", "invalidate", "skipPage", "fileCoverage", "indexedEncodings", "setIgnored"].includes(message.method)) void run();
   else pending = pending.then(run);
 });
 
@@ -72,7 +72,7 @@ async function handle(method: string, params: any): Promise<unknown> {
   if (method === "checkCache") {
     await configureCache(params);
     refreshStats();
-    return available && stats.cacheLoaded && key === params.key;
+    return available && stats.cacheLoaded && key === params.key && snapshotKey === (params.snapshotKey ?? params.key);
   }
   if (method === "documentOutline") {
     // A local outline must not populate disk models, overlays, snapshots or project statistics.
@@ -85,6 +85,7 @@ async function handle(method: string, params: any): Promise<unknown> {
   }
   if (method === "sync") return synchronize(params);
   if (method === "skipPage") return skipPage(params);
+  if (method === "indexedEncodings") return Array.from(disk, ([uri, entry]) => ({ uri, encoding: entry.encoding }));
   if (method === "fileCoverage") {
     return (params.uris as string[]).map(uri => {
       const file = skipped.get(uri);
@@ -129,7 +130,7 @@ async function handle(method: string, params: any): Promise<unknown> {
       }
       return context ? index.complete(file, context) : { items: [], incomplete: false };
     }
-    return tagSourceResult(index.query(params.method, params.params), index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method);
+    return tagSourceResult(index.query(params.method, params.params), index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method, disk);
   }
   if (method === "stats") return stats;
   throw new Error(`Unknown Built-in Index worker operation: ${method}`);
@@ -222,7 +223,7 @@ async function synchronize(params: any): Promise<unknown> {
   }
   current();
   checkMemory();
-  const changed = rebuild || key !== params.key || changes.size > 0 || !available;
+  const changed = rebuild || key !== params.key || snapshotKey !== (params.snapshotKey ?? params.key) || changes.size > 0 || !available;
   // Revalidate editor overlays against updated limits on the next query.
   if (key !== params.key) for (const uri of overlays.keys()) restoreOverlay(uri);
   for (const [uri, entry] of changes) {
@@ -240,13 +241,13 @@ async function synchronize(params: any): Promise<unknown> {
   diskBytes = bytes; skipped = nextSkipped;
   if (full) candidates = nextCandidates;
   else { for (const uri of params.deleted ?? []) candidates.delete(uri); for (const file of files) candidates.set(file.uri, file); }
-  key = params.key; available = true;
+  key = params.key; snapshotKey = params.snapshotKey ?? key; available = true;
   stats.updating = false; stats.reused = Math.max(0, disk.size - stats.parsed);
   stats.maximumFileSize = params.maximumFileSize;
   summarizeDisk();
   if (changed) { revision++; generation++; }
   refreshStats();
-  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved)) writer.schedule({ cache, key, revision, changed: revision !== persistedRevision });
+  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved)) writer.schedule({ cache, key: snapshotKey, revision, changed: revision !== persistedRevision });
   publishPersistence();
   if (changed) parentPort?.postMessage({ committed: generation, stats });
   return stats;
@@ -292,15 +293,17 @@ function countEncoding(entry: DiskEntry, delta: number): void {
   if (count) encodings[entry.encoding] = count; else delete encodings[entry.encoding];
   if (entry.fallback) encodingFallbacks += delta;
   if (entry.origin === "guess") guessedFiles += delta;
+  if (entry.origin === "gb18030") gb18030Files += delta;
+  if (entry.origin === "manual") manualEncodingFiles += delta;
 }
-function resetEncodingStats(): void { encodings = {}; encodingFallbacks = 0; guessedFiles = 0; }
+function resetEncodingStats(): void { encodings = {}; encodingFallbacks = guessedFiles = gb18030Files = manualEncodingFiles = 0; }
 function restoreOverlay(uri: string): void {
   const saved = disk.get(uri)?.model;
   if (saved) index.update(saved); else index.remove(uri);
   overlays.delete(uri); overlayBytes -= overlaySizes.get(uri) ?? 0; overlaySizes.delete(uri);
   overlayDirty.delete(uri);
 }
-function refreshStats(): void { Object.assign(stats, index.statistics, { state: available ? "ready" : stats.state, available, generation, encodings: { ...encodings }, encodingFallbacks, guessedFiles }); }
+function refreshStats(): void { Object.assign(stats, index.statistics, { state: available ? "ready" : stats.state, available, generation, encodings: { ...encodings }, encodingFallbacks, guessedFiles, gb18030Files, manualEncodingFiles }); }
 function publishPersistence(): void {
   const persistence = writer.state;
   Object.assign(stats, cache.status, { persistence, available, generation, cacheSaved: persistence === "idle" && persistedRevision === revision && cache.status.cacheSaved });
@@ -332,14 +335,14 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
     if (outcome === "upgraded") parentPort?.postMessage({ upgradedCache: cache.location.cacheFile });
   }
 }
-async function configureCache(params: BuiltinCacheLocation & { key?: string }): Promise<void> {
+async function configureCache(params: BuiltinCacheLocation & { key?: string; snapshotKey?: string }): Promise<void> {
   const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason]);
   if (identity === cacheIdentity) return;
   writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params);
   available = false; disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayDirty.clear(); overlayBytes = 0; diskBytes = 0;
   resetEncodingStats(); key = ""; stats = emptyBuiltinStats(); index.replace([]); revision++; persistedRevision = -1;
   summarizeDisk();
-  const saved = await cache.load(maximumBytes, params.key);
+  const saved = await cache.load(maximumBytes, params.snapshotKey ?? params.key);
   if (saved) {
     try {
       const decoded = (saved.files as Array<[string, Omit<DiskEntry, "model"> & { model: PackedFile }]>).map(([uri, entry]) => {
@@ -348,7 +351,8 @@ async function configureCache(params: BuiltinCacheLocation & { key?: string }): 
       });
       disk = new Map(decoded); diskBytes = decoded.reduce((bytes, [, entry]) => bytes + entry.modelBytes, 0);
       for (const [, entry] of decoded) countEncoding(entry, 1);
-      key = saved.key; stats.cacheLoaded = true; index.replace(decoded.map(([, entry]) => entry.model)); available = true; generation++;
+      key = params.key ?? saved.key; snapshotKey = saved.key;
+      stats.cacheLoaded = true; index.replace(decoded.map(([, entry]) => entry.model)); available = true; generation++;
       if (cache.status.cacheSaved) persistedRevision = revision;
     } catch { disk.clear(); diskBytes = 0; resetEncodingStats(); }
   }

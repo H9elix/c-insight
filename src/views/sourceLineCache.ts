@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { openSourceDocument } from "../utils/sourceLocationGuard";
 
 interface CacheEntry {
   text: string;
@@ -12,15 +13,17 @@ export class SourceLineCache implements vscode.Disposable {
     Promise<vscode.TextDocument>
   >();
   private readonly changeSubscription: vscode.Disposable;
+  private readonly closeSubscription: vscode.Disposable;
 
   constructor(private readonly maximumLines = 2_000) {
     this.changeSubscription = vscode.workspace.onDidChangeTextDocument(
       (event) => this.invalidate(event.document.uri),
     );
+    this.closeSubscription = vscode.workspace.onDidCloseTextDocument(doc => this.invalidate(doc.uri));
   }
 
-  async line(uri: vscode.Uri, line: number): Promise<string | undefined> {
-    const document = await this.document(uri);
+  async line(uri: vscode.Uri, line: number, range?: object): Promise<string | undefined> {
+    const document = await this.document(uri, range);
     if (line < 0 || line >= document.lineCount) {
       return undefined;
     }
@@ -50,15 +53,16 @@ export class SourceLineCache implements vscode.Disposable {
     this.entries.clear();
     this.documentRequests.clear();
     this.changeSubscription.dispose();
+    this.closeSubscription.dispose();
   }
 
-  private async document(uri: vscode.Uri): Promise<vscode.TextDocument> {
+  private async document(uri: vscode.Uri, range?: object): Promise<vscode.TextDocument> {
     const key = uri.toString();
     const existing = this.documentRequests.get(key);
     if (existing) {
       return existing;
     }
-    const request = Promise.resolve(vscode.workspace.openTextDocument(uri));
+    const request = Promise.resolve(openSourceDocument(uri, range));
     this.documentRequests.set(key, request);
     try {
       return await request;

@@ -251,6 +251,7 @@ export function renderProjectDiagnosticsText(
   if (report.sourceIndex?.generation !== undefined) lines.push(`Source index generation: ${report.sourceIndex.generation}; available ${Boolean(report.sourceIndex.available)}; updating ${Boolean(report.sourceIndex.updating)}; pending ${Boolean(report.sourceIndex.pendingChanges)}`);
   if (report.sourceIndex?.updateError) lines.push(`Source index update error: ${report.sourceIndex.updateError}`);
   if (report.sourceIndex?.encodings) lines.push(`Source encodings: ${Object.entries(report.sourceIndex.encodings).map(([encoding, count]) => `${encoding}=${count}`).join(", ")}; guessed ${report.sourceIndex.guessedFiles ?? 0}; configured fallback ${report.sourceIndex.encodingFallbacks ?? 0}`);
+  if (report.sourceIndex?.encodings) lines.push(`GB18030 fallback: ${report.sourceIndex.gb18030Files ?? 0}; manually decoded: ${report.sourceIndex.manualEncodingFiles ?? 0}`);
   if (report.sourceIndex?.skipReasons) lines.push(`Source index skips: ${Object.entries(report.sourceIndex.skipReasons).map(([reason, count]) => `${reason}=${count}`).join(", ") || "none"}`);
   if (report.sourceIndex?.cacheWarning) lines.push(`Source index cache warning: ${report.sourceIndex.cacheWarning}`);
   if (report.microsoftProvider) {

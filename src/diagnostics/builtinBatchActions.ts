@@ -1,13 +1,13 @@
 import * as vscode from "vscode";
 import type { AnalysisBackend } from "../builtin/builtinService";
 import { indexScopeId } from "../builtin/indexConsent";
-import { actionableSkips, activeCount, ignoredCount, SKIP_PAGE_SIZE, type BuiltinSkippedFile, type SkipGroup } from "../builtin/model";
+import { actionableSkips, activeCount, ignoredCount, INDEX_ENCODINGS, SKIP_PAGE_SIZE, type BuiltinSkippedFile, type IndexEncoding, type SkipGroup } from "../builtin/model";
 import { MiB } from "../builtin/resourceLimits";
 import { impact } from "./builtinLimitActions";
 import { byteSize, reasonLabel, reasons } from "./builtinSkipLabels";
 
 type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
-type Operation = "ignore" | "ignored" | "retry" | "allow" | "limits" | "copy";
+type Operation = "ignore" | "ignored" | "retry" | "allow" | "limits" | "copy" | "encoding";
 type FileOperation = Exclude<Operation, "ignored" | "limits">;
 interface Action extends vscode.QuickPickItem { op: Operation }
 interface Candidate extends vscode.QuickPickItem { file: BuiltinSkippedFile; ignored: boolean }
@@ -17,6 +17,7 @@ function title(op: Operation): string {
     case "ignore": return vscode.l10n.t("Ignore Selected Warnings");
     case "ignored": return vscode.l10n.t("Restore Selected Warnings");
     case "retry": return vscode.l10n.t("Retry Selected Files");
+    case "encoding": return vscode.l10n.t("Set Index Encoding for Selected Files…");
     case "allow": return vscode.l10n.t("Allow Larger Files Individually…");
     case "limits": return vscode.l10n.t("Remove File Size Exceptions…");
     case "copy": return vscode.l10n.t("Copy Selected File Paths");
@@ -31,6 +32,7 @@ function actions(service: Service): Action[] {
   };
   add("ignore", actionableSkips(stats));
   add("ignored", service.ignored.length);
+  add("encoding", stats.skipReasons?.encoding ?? 0);
   add("retry", stats.skipped);
   add("allow", stats.skipReasons?.size ?? 0);
   add("limits", service.fileLimits.size);
@@ -73,8 +75,9 @@ function candidate(file: BuiltinSkippedFile, ignored: boolean, op: FileOperation
 async function candidates(service: Service, op: FileOperation): Promise<Candidate[]> {
   const stats = service.status, revision = stats.skipRevision!;
   checkRevision(service, revision);
-  const groups: SkipGroup[] = op === "allow" ? ["size"] : reasons.filter(reason => op !== "ignore" || reason !== "binary");
-  if (op !== "ignore" && (op !== "allow" || stats.ignoredReasons?.size)) groups.push("ignored");
+  const specific = op === "allow" ? "size" : op === "encoding" ? "encoding" : undefined;
+  const groups: SkipGroup[] = specific ? [specific] : reasons.filter(reason => op !== "ignore" || reason !== "binary");
+  if (op !== "ignore" && (!specific || stats.ignoredReasons?.[specific])) groups.push("ignored");
   const count = (group: SkipGroup) => group === "ignored" ? ignoredCount(stats) : activeCount(stats, group);
   const load = async (token?: vscode.CancellationToken) => {
     const rows: Candidate[] = [];
@@ -84,6 +87,7 @@ async function candidates(service: Service, op: FileOperation): Promise<Candidat
         const page = await service.skipPage({ revision, reason, offset });
         checkRevision(service, revision);
         for (const file of page) {
+          if (specific && file.reason !== specific) continue;
           if (op === "allow" && (file.reason !== "size" || !file.size)) continue;
           rows.push(candidate(file, reason === "ignored", op));
         }
@@ -113,6 +117,72 @@ async function coverageSummary(service: Service, scope: string, uris: string[], 
   void vscode.window.showInformationMessage(vscode.l10n.t("Selected files: {indexed} indexed, {skipped} still skipped, {stale} no longer applicable.", {
     indexed, skipped, stale: stale + result.length - indexed - skipped,
   }));
+}
+
+type EncodingTarget = { uri: string; reason?: BuiltinSkippedFile["reason"]; ignored?: boolean; managed?: boolean };
+const encodingNames: Record<IndexEncoding, string> = {
+  gbk: "GBK", gb18030: "GB18030", gb2312: "GB2312", utf8: "UTF-8",
+  utf16le: "UTF-16 LE", utf16be: "UTF-16 BE", big5: "Big5", shiftjis: "Shift JIS",
+};
+
+/** Only enumerate metadata on explicit request, never open documents to populate a picker. */
+export async function pickEncodingFiles(service: Service, manage: boolean): Promise<void> {
+  const scope = indexScopeId();
+  if (!scope || !service.status.available) return;
+  const rules = service.fileEncodings, revision = service.status.skipRevision;
+  const rows: (vscode.QuickPickItem & EncodingTarget)[] = [];
+  if (manage) {
+    for (const [uri, encoding] of rules) rows.push({ label: pathLabel(uri), uri, managed: true, description: encodingNames[encoding] });
+  } else {
+    for (const { uri, encoding } of await service.indexedEncodings()) {
+      rows.push({ label: pathLabel(uri), uri, description: encoding.toUpperCase() });
+    }
+    for (const { file, ignored } of await candidates(service, "retry")) {
+      if (file.reason !== "binary") rows.push({ label: pathLabel(file.uri), uri: file.uri, reason: file.reason, ignored,
+        description: reasonLabel(file.reason) });
+    }
+  }
+  checkScope(scope);
+  checkRevision(service, revision);
+  rows.sort((a, b) => a.label.localeCompare(b.label));
+  if (!rows.length) return;
+  const selected = await vscode.window.showQuickPick(rows, {
+    title: manage ? vscode.l10n.t("Manage Index Encoding Overrides…") : vscode.l10n.t("Set Index Encoding for Project Sources…"),
+    canPickMany: true, matchOnDescription: true, placeHolder: vscode.l10n.t("Filter by file, path or encoding. Select one or more items."),
+  });
+  if (!selected?.length) return;
+  checkScope(scope);
+  await chooseIndexEncoding(service, selected, rules);
+}
+
+export async function chooseIndexEncoding(service: Service, selected: EncodingTarget[], rules = service.fileEncodings): Promise<void> {
+  const scope = indexScopeId();
+  if (!scope || !service.status.available) return;
+  const choices: (vscode.QuickPickItem & { encoding?: IndexEncoding })[] =
+    INDEX_ENCODINGS.map(encoding => ({ label: encodingNames[encoding], encoding }));
+  if (selected.some(row => rules.has(row.uri))) choices.unshift({ label: vscode.l10n.t("Restore Automatic Detection") });
+  const choice = await vscode.window.showQuickPick(choices, {
+    title: vscode.l10n.t("Index encoding · {count} file(s)", { count: selected.length }),
+    placeHolder: vscode.l10n.t("Remember in this workspace and update the index. Source files and VS Code settings will not change."),
+  });
+  if (!choice) return;
+  checkScope(scope);
+  const revision = service.status.skipRevision;
+  const states = await service.fileCoverage(selected.map(row => row.uri));
+  checkScope(scope);
+  checkRevision(service, revision);
+  const current = service.fileEncodings;
+  const valid = selected.filter(({ uri, reason, ignored, managed }, i) => {
+    if (rules.get(uri) !== current.get(uri) || (!choice.encoding && !current.has(uri))) return false;
+    if (managed && !choice.encoding) return true; // Allow removal of rules for deleted files.
+    if (!vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(uri))) return false;
+    const state = states[i];
+    if (managed) return state === "indexed" || (typeof state === "object" && state.reason !== "binary");
+    return reason ? typeof state === "object" && state.reason === reason && state.ignored === ignored : state === "indexed";
+  }).map(row => row.uri);
+  if (!valid.length) return notify("encoding", 0, selected.length);
+  await service.setFileEncodings(valid, choice.encoding);
+  await coverageSummary(service, scope, valid, selected.length - valid.length);
 }
 
 async function restoreWarnings(service: Service, scope: string): Promise<void> {
@@ -173,6 +243,9 @@ export async function runBatchFileAction(service: Service, entry: "batch" | "ign
   const selected = await pick(op, rows);
   if (!selected?.length) return;
   checkScope(scope);
+  if (op === "encoding") return chooseIndexEncoding(service, selected.map(row => ({
+    uri: row.file.uri, reason: row.file.reason, ignored: row.ignored,
+  })));
   if (op === "allow" && !await confirmLimits(selected)) return;
   checkScope(scope);
 

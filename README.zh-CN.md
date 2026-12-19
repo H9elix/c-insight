@@ -111,7 +111,7 @@ VS Code 本身已经支持移动、归组和手动调整视图尺寸。组合视
 | --- | --- | --- |
 | 托管 clangd | 默认引擎，使用完整的 C Insight 协议路径 | 推荐；完整调用层次建议使用 clangd 20 或更高版本 |
 | Microsoft C/C++ language service (cpptools) | 通过 `cInsight.engine` 明确选择后启用 | 适合已经依赖 cpptools 的工程；性能和可用证据可能与 clangd 不同 |
-| 内置索引 | 设置 `cInsight.engine` 为 `builtin`，使用随包提供的 C/C++ 语法模块，缓存集中存入工程的 `.c-insight/index/`；沿用 VS Code 编码设置，支持 UTF-8、GBK 等混合源码 | 无需编译器或编译数据库；关系可能有歧义，并包含未生效的条件分支，详见[使用说明](docs/user/builtin-index.zh-CN.md) |
+| 内置索引 | 设置 `cInsight.engine` 为 `builtin`，使用随包提供的 C/C++ 语法模块，缓存集中存入工程的 `.c-insight/index/`；UTF-8 与 GBK 混合工程可开启 GB18030 回退，也可在工程诊断中批量指定索引编码 | 无需编译器或编译数据库；关系可能有歧义，并包含未生效的条件分支，详见[使用说明](docs/user/builtin-index.zh-CN.md) |
 
 使用内置索引时，选择“建立索引”才开始扫描新工程。也可暂缓建立，先浏览工程文件、查看当前文档符号或搜索文本，之后单击黄色的 **C Insight: 未建立索引** 状态栏继续。
 

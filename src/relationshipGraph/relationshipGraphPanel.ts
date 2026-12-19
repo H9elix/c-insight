@@ -3,6 +3,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { writeExportWithinBudget } from "../utils/exportWriter";
 import { showEditorLocation } from "../utils/editorNavigation";
+import { openSourceDocument } from "../utils/sourceLocationGuard";
 import { copySourceProof, sourceProof } from "../builtin/sourceProvenance";
 import {
   DocumentSymbol,
@@ -539,7 +540,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
     if (!(await this.locationAvailable(nodeId, location.uri))) {
       return;
     }
-    const document = await vscode.workspace.openTextDocument(location.uri);
+    const document = await openSourceDocument(location.uri, location.range);
     await showEditorLocation(document, location.range, {
       preview: false,
       revealType: vscode.TextEditorRevealType.InCenterIfOutsideViewport,
