@@ -1,6 +1,6 @@
 # C Insight User Guide
 
-This guide applies to C Insight `0.25.7`. Start with the sixteen functional views, then use the layout, shared-interaction, update and configuration sections as needed. Source, issues and releases are at [github.com/H9elix/c-insight](https://github.com/H9elix/c-insight).
+This guide applies to C Insight `0.25.8`. Start with the sixteen functional views, then use the layout, shared-interaction, update and configuration sections as needed. Source, issues and releases are at [github.com/H9elix/c-insight](https://github.com/H9elix/c-insight).
 
 Reading guide:
 
@@ -24,7 +24,13 @@ On first use without an explicit engine, opening C/C++ source or requesting anal
 
 Use VS Code 1.95 or newer. Managed clangd is the default engine; clangd 20 or newer is recommended for complete Call Hierarchy support. Microsoft mode requires Microsoft C/C++ in the same extension host. For WSL, SSH and containers, install C Insight and the engine where the source lives. Provide a real compile_commands.json whenever possible.
 
-Set `cInsight.engine` to `builtin` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview highlights C/C++ with bundled TextMate grammars, including in WSL and SSH sessions. Native editor completion and compiler diagnostics are not supplied by this backend.
+Set `cInsight.engine` to `builtin` and reload to use the bundled C/C++ source index without installing a compiler, language server or npm. It provides basic symbols, definitions, declarations, references and source-derived call relationships. Both conditional branches can be included; macro expansion, overload/template semantics and Type Hierarchy are not provided. Code Preview highlights C/C++ with bundled TextMate grammars, including in WSL and SSH sessions. The index does not provide compiler diagnostics or semantic tokens.
+
+Outline, breadcrumbs and Go to Symbol in Editor (Ctrl+Shift+O) work on the current document even before you build a project index. After indexing, Ctrl+click a symbol to navigate, use Alt+F12 to peek, or right-click to go to a declaration, find references or show Call Hierarchy. VS Code chooses how to present multiple definitions. The C Insight F12 shortcut opens the first definition. Hover shows the signature; highlights follow the same symbol in the current file without distinguishing reads from writes. Ctrl+T searches up to 1,000 workspace symbol results per query. Incoming call relationships include callback registrations; outgoing results show call expressions.
+
+Type an identifier or press Ctrl+Space to complete names. The first 200 suggestions prioritize visible locals and parameters, then current-file and project names. Type more characters to narrow the list. Members after `.`, `->` or an indexed expression such as `table[i].` use declared types. Simple C++ `::` qualifiers are supported. Suggestions show a signature and source file and insert only the name.
+
+If a known external clangd or Microsoft C/C++ service is active and enabled in any workspace folder, native editor integration pauses for the workspace. Check **Project Diagnostics → Native editor features** for the reason. C Insight's own views continue using the built-in index. Disabling the conflicting service restores the native providers; ignoring the notification only hides the reminder.
 
 The Settings label is **Built-in Index** and its JSON value is `builtin`. Only `clangd`, `microsoft` and `builtin` are accepted. An old `tree-sitter` value or another invalid value produces an error instead of starting clangd. If changed to an invalid value while running, the active engine remains in use; correct the setting and Reload Window. C Insight does not rewrite settings. Old engine-tagged browsing sessions are not restored; bookmarks retain their independent storage.
 

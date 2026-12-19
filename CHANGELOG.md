@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.8
 
 - Built-in Index supports native definition and declaration navigation, references, signature hovers, scoped highlights, Outline, breadcrumbs, workspace symbols and call hierarchy in C/C++ editors.
 - Complete visible names, members and simple C++ qualifiers with automatic suggestions or Ctrl+Space. Native editor integration yields to active clangd or Microsoft C/C++ language services while C Insight views keep their own index.
