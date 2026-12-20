@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.10
+
+- In UTF-8 projects, enable `cInsight.builtin.gb18030Fallback` to let Built-in Index try GB18030 when UTF-8 validation fails. GBK sources with just a few Chinese characters can be indexed while new files stay UTF-8.
+- Set the index encoding for one or more files in Project Diagnostics, including skipped files and files already in the index. The workspace remembers each choice. Change it or restore automatic detection at any time.
+- Code Preview and navigation use the indexed encoding when opening a file on supported VS Code versions. Already open documents keep their contents, with a warning if the encoding and text disagree.
+
 ## 0.25.9
 
 - In Callers, expand a local variable or parameter’s definition to see who calls its enclosing function. Each use has its own row. The definition remains available even when the variable is unused.
