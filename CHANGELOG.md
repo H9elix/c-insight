@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.11
+
+- Switch Callers and Callees between a vertical list and a horizontal tree from each view’s title bar. Each direction remembers its own layout across sessions, including in combined views.
+- Follow branches from left to right. Repeated calls have separate nodes with line numbers. Click a node to preview the source, double-click to open it, or use the + and − buttons to expand and collapse branches.
+- Drag empty space to pan or hold Shift while scrolling to move horizontally. Filtering keeps the path to each match visible. Switching layouts preserves the selection and expanded branches without querying the engine again.
+
 ## 0.25.10
 
 - In UTF-8 projects, enable `cInsight.builtin.gb18030Fallback` to let Built-in Index try GB18030 when UTF-8 validation fails. GBK sources with just a few Chinese characters can be indexed while new files stay UTF-8.

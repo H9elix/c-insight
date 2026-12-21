@@ -1,6 +1,6 @@
 # C Insight 中文开发者手册
 
-本文面向准备阅读、修改、测试或发布 C Insight 的开发者，内容与 `0.25.10` 源码结构对应。公开仓库为 `https://github.com/H9elix/c-insight`。用户操作和配置参数请查看 `docs/user/user-guide.zh-CN.md`；交叉工具链边界请查看 `docs/user/cross-compilation.zh-CN.md`；历史规划与延期事项请查看 `docs/planning/roadmap.md`。完整分类见 `docs/README.md`。
+本文面向准备阅读、修改、测试或发布 C Insight 的开发者，内容与 `0.25.11` 源码结构对应。公开仓库为 `https://github.com/H9elix/c-insight`。用户操作和配置参数请查看 `docs/user/user-guide.zh-CN.md`；交叉工具链边界请查看 `docs/user/cross-compilation.zh-CN.md`；历史规划与延期事项请查看 `docs/planning/roadmap.md`。完整分类见 `docs/README.md`。
 
 ## 1. 技术栈与运行边界
 
@@ -177,6 +177,7 @@ AnalysisService（调度、计时、统一结果）
 | `resultTreeModel.ts` | 自绘树的纯状态模型：稳定节点标识、展开、懒加载投影、定位、全部折叠与异步结果代次。 |
 | `resultTreeView.ts` | 现有树数据与 Webview 的宿主适配，校验导航、展开、可见节点描述和右键动作，保留层次展开事件与定位接口。 |
 | `resultTreeWebview.ts` | 共享树的虚拟滚动、名称单/双击、独立箭头、键盘、ARIA、右键菜单、本地筛选与消息解析。 |
+| `horizontalCallLayout.ts`、`horizontalCallClient.ts` | 调用者和被调用者的横向分叉树：按层布局、可视区域裁剪、连线绘制和拖动平移。 |
 | `resultTreeFollowController.ts` / `resultTreeFollowModel.ts` | 文档符号和工程文件共用的焦点、锁定、菜单交互、成功打开清空、条件跟随、输入修订号与异步动作所有权；不拥有符号查询或文件扫描。 |
 | `viewRegistry.ts` | 上下文（Context）、文档符号（Document Symbols）、调用者（Callers）/被调用者（Callees）的协调与展示；连接各独立 Explorer。它不是引用（References）固定（Pin）或 VS Code 资源的所有者。 |
 | `treeNode.ts` | 通用树节点结构、状态节点和 `MutableTreeProvider`；为带源码位置的普通节点绑定统一激活命令和窗口作用域。 |
