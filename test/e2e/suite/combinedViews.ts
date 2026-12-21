@@ -15,7 +15,7 @@ import { verifyFilterFirst } from "./filterFirst";
 interface Pane {role: string; visible: boolean; generation: number; acknowledged?: number}
 interface Surface {slot: number; ready: boolean; visible: boolean; panes: Pane[]}
 interface Row {id: string; label: string; expanded: boolean; expandable: boolean; uri?: string}
-interface Browser {hovered: number; panes: Array<{role: string; generation: number; width: number; height: number; filter?: string; theme?: string; iconFont?:string; collapsed: boolean}>}
+interface Browser {hovered: number; panes: Array<{role: string; generation: number; width: number; height: number; filter?: string; theme?: string; iconFont?:string; collapsed: boolean; horizontalTree?: boolean; branches?: boolean}>}
 const browser = (slot: number, action?: unknown) => vscode.commands.executeCommand<Browser>("cInsight.test.combinedBrowser", slot, action) as Promise<Browser>;
 const state = async () => await vscode.commands.executeCommand<Surface[]>("cInsight.test.combinedState") ?? [];
 async function wait<T>(query: () => Promise<T | undefined>, reason: string): Promise<T> {
@@ -127,6 +127,25 @@ export async function run(): Promise<void> {
     const base = await browser(1);
     assert(base.panes.every(pane=>pane.theme?.trim()),`Theme variables must reach nested documents: ${JSON.stringify(base.panes.map(pane=>({role:pane.role,theme:pane.theme})))}`);
     assert(base.panes.find(pane=>pane.role==="callers")?.iconFont?.includes("codicon"),"Nested result-tree icon CSS must load");
+    assert(!base.panes.some(pane => pane.horizontalTree));
+    await browser(1, {action:"toggleCallLayout", role:"callers"});
+    const horizontal = await wait(async () => {
+      const current = await browser(1);
+      return current.panes.some(pane => pane.role === "callers" && pane.branches) ? current : undefined;
+    }, "Callers toolbar did not render horizontal branches");
+    assert(!horizontal.panes.some(pane => pane.role !== "callers" && pane.horizontalTree));
+    assert.deepEqual(horizontal.panes.map(p => p.generation), base.panes.map(p => p.generation));
+    assert((await tree(1, "callers"))?.find(row => row.id === root.id)?.expanded);
+    assert.equal((await tree(2, "callers"))?.find(row => row.id === secondRoot.id)?.expanded, false);
+    await vscode.commands.executeCommand("cInsight.callees.toggleLayout");
+    await wait(async () => (await browser(1)).panes.filter(p => p.horizontalTree).length === 2 ? true : undefined,
+      "Callees did not toggle independently");
+    await vscode.commands.executeCommand("cInsight.callers.toggleLayout");
+    await vscode.commands.executeCommand("cInsight.callees.toggleLayout");
+    await wait(async () => (await browser(1)).panes.every(p => !p.horizontalTree) ? true : undefined,
+      "Call views did not return to vertical lists");
+    assert.equal(await requestCount(), countBeforeHover, "Layout switches must not submit semantic requests");
+    console.log("CALL_LAYOUT: toolbar, independent modes, retained expansion and no new semantic requests passed.");
     await browser(1, {action:"hover",role:"callers",x:100});
     await new Promise(resolve=>setTimeout(resolve,500));
     const enlarged = await browser(1);

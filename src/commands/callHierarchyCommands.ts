@@ -36,6 +36,8 @@ export function registerCallHierarchyCommands(
     views.showExpandedMacroTargetCallers(),
   );
 
+  register(COMMANDS.CALLERS_TOGGLE_LAYOUT, () => views.toggleCallLayout(VIEWS.CALLERS));
+  register(COMMANDS.CALLEES_TOGGLE_LAYOUT, () => views.toggleCallLayout(VIEWS.CALLEES));
   register("cInsight.callers.expandToDepth", () => views.promptExpandCallHierarchy("incoming"));
   register("cInsight.callees.expandToDepth", () => views.promptExpandCallHierarchy("outgoing"));
   register("cInsight.callHierarchy.stopExpansion", () => views.stopCallExpansion());

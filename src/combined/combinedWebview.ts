@@ -356,6 +356,7 @@ window.addEventListener('message',event=>{
     }
     else if(message.action==='leave')document.body.dispatchEvent(new MouseEvent('mouseleave'));
     else if(message.action==='collapse')item?.element.querySelector('button').click();
+    else if(message.action==='toggleCallLayout')item?.actions.querySelector('.codicon-type-hierarchy')?.click();
     else if(message.action==='filter'){
       const input=item?.iframe.contentDocument.getElementById('filter');if(input){input.value=message.value;input.dispatchEvent(new Event('input'));}
     }
@@ -418,6 +419,7 @@ window.addEventListener('message',event=>{
     const child=item.iframe.contentDocument,icon=child?.querySelector('.codicon'),scroll=child?.querySelector('.code,#tree,#results');
     return {role,generation:item.generation,collapsed:item.element.classList.contains('collapsed'),left:item.element.getBoundingClientRect().left,top:item.element.getBoundingClientRect().top,width:item.element.clientWidth,height:item.element.clientHeight,filter:child?.getElementById('filter')?.value,theme:item.iframe.contentWindow?.getComputedStyle(child.body).getPropertyValue('--vscode-foreground'),iconFont:icon?item.iframe.contentWindow.getComputedStyle(icon).fontFamily:undefined,
       headerButton:rectangle(item.element.querySelector('header button:last-child')),embeddedButton:child?.querySelector('[data-ci-hover-pause] button')?rectangle(child.querySelector('[data-ci-hover-pause] button')):undefined,
+      horizontalTree:!!child?.querySelector('#tree.horizontal'),branches:!!child?.querySelector('#tree.horizontal #canvas svg path'),
       searchQuery:role==='textSearch'?child?.getElementById('query')?.value:undefined,
       searchChecked:role==='textSearch'?child?.querySelectorAll('.match input:checked').length:undefined,
       searchOpen:role==='textSearch'?child?.querySelector('details')?.open:undefined,

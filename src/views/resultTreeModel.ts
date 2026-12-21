@@ -5,6 +5,8 @@ export interface ResultTreeDescription {
   description?: string;
   filterText?: string;
   tooltip?: string;
+  callLine?: number;
+  callHint?: string;
   icon?: string;
   iconColor?: string;
   highlights?: readonly (readonly [number, number])[];

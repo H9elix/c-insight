@@ -489,6 +489,8 @@ Change 引用（Reference） Scope 提供：
 
 ### 3.4 调用者（Callers）
 
+想从左向右追踪调用链时，在标题栏选择“切换调用者布局”，改用[横向分叉树](#horizontal-call-tree)。
+
 #### 3.4.1 根节点与准确调用位置
 
 调用者列出所选符号的使用位置。例如，`int value = target();` 写在函数 `run` 内时，`target` 的调用者是 `run`，不是局部变量 `value`；静态局部变量也按所属函数归类。全局回调表 `ops = { .fn = target }` 中的引用则归到 `ops`。
@@ -547,6 +549,8 @@ Microsoft 引用回退结果会显示“基于引用（References-based）”提
 <a id="45-被调用者callees"></a>
 
 ### 3.5 被调用者（Callees）
+
+标题栏的“切换被调用者布局”可独立切换到[横向分叉树](#horizontal-call-tree)。
 
 #### 3.5.1 传出调用与源码定位
 
@@ -1084,6 +1088,18 @@ VS Code 本身支持拖动视图、归组和手动调整布局。组合视图在
 - 包含 Mermaid fenced code block 的 Markdown `.md`
 
 导出不会触发隐藏的自动展开。
+
+<a id="horizontal-call-tree"></a>
+
+#### 5.2.6 横向分叉树（Horizontal Tree）
+
+调用者（Callers）和被调用者（Callees）默认使用纵向列表。点击相应视图标题栏的布局按钮，或从命令面板运行“C Insight：切换调用者布局”或“C Insight：切换被调用者布局”。扩展分别记住两个方向的选择，同一方向的独立视图与组合视图（Combined View）共享布局偏好。
+
+横向分叉树将根节点放在左侧，每展开一级就向右多显示一列。节点中的 `:行号` 对应实际跳转位置，悬停可查看文件路径和位置详情。例如，`add` 在第 12、25 行各调用了一次 `report`，树中会保留两个 `add` 节点，从第一个节点可继续追踪谁调用了 `add`。
+
+- 单击节点在代码预览（Code Preview）中查看源码，双击或按 Enter 在编辑器中打开。使用节点右侧的 `+`、`−` 或左右方向键展开和折叠。
+- 拖动画布空白处可平移，滚轮上下滚动，Shift + 滚轮左右滚动。筛选时保留匹配节点的上级路径。
+- 再次切换可回到纵向列表。切换保留已展开分支和选中节点，不重新查询调用关系。
 
 <a id="type-hierarchy-tools"></a>
 
@@ -2051,6 +2067,8 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 打开编辑器中的引用列表 | `cInsight.references.openList` | 命令面板 |
 | 展开所有引用分组 | `cInsight.references.expandAll` | 命令面板 |
 | 折叠所有引用分组 | `cInsight.references.collapseAll` | 命令面板 |
+| 切换调用者布局（纵向列表 / 横向分叉树） | `cInsight.callers.toggleLayout` | 命令面板；调用者标题栏 |
+| 切换被调用者布局（纵向列表 / 横向分叉树） | `cInsight.callees.toggleLayout` | 命令面板；被调用者标题栏 |
 | 按深度展开调用者 | `cInsight.callers.expandToDepth` | 命令面板；调用者标题栏 |
 | 按深度展开被调用者 | `cInsight.callees.expandToDepth` | 命令面板；被调用者标题栏 |
 | 停止调用层次展开 | `cInsight.callHierarchy.stopExpansion` | 命令面板；调用者标题栏；被调用者标题栏 |

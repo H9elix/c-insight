@@ -118,6 +118,7 @@ export async function activate(
     includeHierarchy,
     callRepository,
     context.extensionUri,
+    context.globalState,
     viewDiscovery.registerView,
   );
   const controller = new ContextController(

@@ -1,3 +1,5 @@
+import { horizontalCallClient, horizontalCallStyles } from "./horizontalCallClient";
+
 export type ResultTreeMessage =
   | { type: "ready" | "collapseAll" | "focus" }
   | { type: "interaction"; focused: boolean; inputRevision: number }
@@ -51,6 +53,7 @@ interface ResultTreeWebviewOptions {
   clearTitle?: string;
   noMatchesTitle?: string;
   trackInteraction?: boolean;
+  callTree?: boolean;
 }
 
 export function renderResultTreeWebview(options: ResultTreeWebviewOptions): string {
@@ -97,6 +100,7 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     #menu button { display: block; width: 100%; padding: 5px 9px; text-align: left; color: inherit; }
     #menu button:hover, #menu button:focus { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
     @media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none !important; } }
+    ${options.callTree ? horizontalCallStyles : ""}
   </style></head><body>
   <div id="toolbar" data-ci-hover-pause data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
     <div id="filter-box" class="${options.persistentFilter ? "persistent" : ""}">
@@ -110,7 +114,7 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
   <div id="status" hidden role="status"></div>
   <div id="tree" role="tree" tabindex="0" aria-label="${escape(options.label)}" data-expand-label="${escape(options.expandTitle)}" data-collapse-label="${escape(options.collapseNodeTitle)}"><div id="canvas"></div></div>
   <div id="menu" role="menu" hidden></div>
-  <script nonce="${escape(options.nonce)}">${resultTreeClientScript}</script>
+  <script nonce="${escape(options.nonce)}">${options.callTree ? horizontalCallClient : ""}${resultTreeClientScript}</script>
   </body></html>`;
 }
 
@@ -119,6 +123,8 @@ export const resultTreeClientScript = String.raw`
   const vscode = acquireVsCodeApi();
   const tree = document.getElementById('tree');
   const canvas = document.getElementById('canvas');
+  const callTree = typeof createHorizontalTree === 'function';
+  let branches, filteredBranches, horizontal = false, previousListTop = 0;
   const filter = document.getElementById('filter');
   const menu = document.getElementById('menu');
   const persistentFilter = document.getElementById('toolbar')?.dataset.persistentFilter === 'true';
@@ -196,13 +202,30 @@ export const resultTreeClientScript = String.raw`
     tree.addEventListener('wheel', () => cancelResizeFollow(false), {passive:true});
     tree.addEventListener('scrollend', () => { resizeMotion = false; persist(); });
   }
-  function persist() { vscode.setState({ selected, scrollTop: tree.scrollTop }); }
+  function persist() { vscode.setState({ selected, scrollTop: horizontal ? previousListTop : tree.scrollTop }); }
+  function applyLayout(value) {
+    if (!callTree || horizontal === value) return;
+    pendingClick = undefined;
+    hideMenu();
+    horizontal = value;
+    tree.classList.toggle('horizontal', horizontal);
+    if (horizontal) {
+      branches ??= createHorizontalTree(tree, canvas);
+      previousListTop = restoreScroll || tree.scrollTop;
+      restoreScroll = 0;
+    } else {
+      branches.reset();
+      restoreScroll = previousListTop;
+    }
+    tree.scrollTop = 0;
+  }
   function hideMenu() { menu.hidden = true; menu.replaceChildren(); menuRow = undefined; }
   function focusRow(row, preview = false) {
     if (!row) return;
     selected = row.id;
     const index = visibleRows.indexOf(row);
-    if (index * rowHeight < tree.scrollTop) tree.scrollTop = index * rowHeight;
+    if (horizontal) branches.reveal(row.id, false);
+    else if (index * rowHeight < tree.scrollTop) tree.scrollTop = index * rowHeight;
     else if ((index + 1) * rowHeight > tree.scrollTop + tree.clientHeight) tree.scrollTop = (index + 1) * rowHeight - tree.clientHeight;
     tree.focus({ preventScroll: true });
     draw(); persist();
@@ -220,14 +243,14 @@ export const resultTreeClientScript = String.raw`
     }
     element.append(document.createTextNode(text.slice(position)));
   }
-  function matchingHierarchy(needle) {
-    const included = new Set(filterRows.filter(row => row.searchText.includes(needle)).map(row => row.id));
+  function matchingHierarchy(needle, source) {
+    const included = new Set(source.filter(row => row.searchText.includes(needle)).map(row => row.id));
     // Preorder data lets a reverse pass retain the full parent chain in O(n).
-    for (let i = filterRows.length - 1; i >= 0; i--) {
-      const row = filterRows[i];
+    for (let i = source.length - 1; i >= 0; i--) {
+      const row = source[i];
       if (included.has(row.id) && row.parent) included.add(row.parent);
     }
-    const matching = filterRows.filter(row => included.has(row.id));
+    const matching = source.filter(row => included.has(row.id));
     const parents = new Set(matching.map(row => row.parent));
     const hidden = new Set(), counts = new Map(), positions = new Map();
     const visible = [];
@@ -245,18 +268,28 @@ export const resultTreeClientScript = String.raw`
     });
   }
   function toggleExpansion(row, expanded) {
-    if (filterRows && filter.value) {
+    if ((filterRows || horizontal) && filter.value) {
       if (expanded) collapsedMatches.delete(row.id); else collapsedMatches.add(row.id);
+      filteredBranches = undefined;
       draw();
     } else post({ type: 'expand', id: row.id, expanded });
   }
   function draw() {
     scheduled = false;
     const needle = filter.value.toLocaleLowerCase();
-    visibleRows = needle && filterRows ? matchingHierarchy(needle) : rows.filter(row => !needle || row.searchText.includes(needle));
+    if (horizontal && needle) {
+      // Scrolling must not rebuild and remeasure the complete filtered tree.
+      if (filteredBranches?.source !== rows || filteredBranches.revision !== inputRevision) {
+        filteredBranches = { source: rows, revision: inputRevision, matches: matchingHierarchy(needle, rows) };
+      }
+      visibleRows = filteredBranches.matches;
+    } else {
+      filteredBranches = undefined;
+      visibleRows = !needle ? rows : filterRows ? matchingHierarchy(needle, filterRows) : rows.filter(row => row.searchText.includes(needle));
+    }
     if (clearFilter) clearFilter.hidden = !persistentFilter || !filter.value;
     if (empty) empty.hidden = !persistentFilter || !filter.value || visibleRows.length > 0;
-    canvas.style.height = (visibleRows.length * rowHeight) + 'px';
+    if (!horizontal) canvas.style.height = (visibleRows.length * rowHeight) + 'px';
     if (restoreScroll && rows.length) { tree.scrollTop = restoreScroll; restoreScroll = 0; }
     if (selectFirstMatchOnFilter && needle && (selectFilteredFirst ||
       (document.activeElement === filter && !visibleRows.some(row => row.id === selected && row.navigable && row.searchText.includes(needle))))) {
@@ -275,16 +308,23 @@ export const resultTreeClientScript = String.raw`
     const end = Math.min(visibleRows.length, begin + Math.ceil(tree.clientHeight / rowHeight) + 21);
     const fragment = document.createDocumentFragment();
     const resolveIds = [];
-    for (let index = begin; index < end; index++) {
+    const inView = horizontal ? branches.draw(visibleRows, selected, fragment) : undefined;
+    let selectedIndex = -1;
+    for (let slot = 0; slot < (inView ? inView.length : end - begin); slot++) {
+      const index = inView ? inView[slot] : begin + slot;
       const data = visibleRows[index];
+      if (data.id === selected) selectedIndex = index;
       if (data.resolutionToken && !resolved.has(data.resolutionToken)) {
         resolved.add(data.resolutionToken); resolveIds.push(data.id);
       }
       const row = document.createElement('div');
       row.className = 'row' + (selected === data.id ? ' selected' : '');
       row.dataset.id = data.id; row.dataset.navigable = String(data.navigable);
-      row.id = 'row-' + index; row.style.top = (index * rowHeight) + 'px';
-      row.style.paddingLeft = (data.depth * 16 + 4) + 'px';
+      row.id = 'row-' + index;
+      if (!horizontal) {
+        row.style.top = (index * rowHeight) + 'px';
+        row.style.paddingLeft = (data.depth * 16 + 4) + 'px';
+      }
       row.title = [data.tooltip || data.label, data.error].filter(Boolean).join('\n');
       row.setAttribute('role', 'treeitem');
       row.setAttribute('aria-level', String(data.depth + 1));
@@ -309,14 +349,14 @@ export const resultTreeClientScript = String.raw`
       labelContents(label, data.label, data.highlights);
       const description = document.createElement('span'); description.className = 'description' + (data.error ? ' error' : '');
       description.textContent = data.error || data.description || '';
+      if (horizontal) branches.decorate(index, data, row, twistie, description);
       row.append(twistie, icon, label, description); fragment.append(row);
     }
     canvas.replaceChildren(fragment);
-    const selectedIndex = visibleRows.findIndex(row => row.id === selected);
-    if (selectedIndex >= begin && selectedIndex < end) tree.setAttribute('aria-activedescendant', 'row-' + selectedIndex);
+    if (selectedIndex >= 0) tree.setAttribute('aria-activedescendant', 'row-' + selectedIndex);
     else tree.removeAttribute('aria-activedescendant');
     if (selectFirstMatchOnFilter) {
-      if (selectedIndex >= begin && selectedIndex < end) filter.setAttribute('aria-activedescendant', 'row-' + selectedIndex);
+      if (selectedIndex >= 0) filter.setAttribute('aria-activedescendant', 'row-' + selectedIndex);
       else filter.removeAttribute('aria-activedescendant');
     }
     if (resolveIds.length) post({ type: 'resolve', ids: resolveIds.slice(0, 400) });
@@ -346,6 +386,7 @@ export const resultTreeClientScript = String.raw`
     if (row.navigable || row.actionable) post({ type: 'activate', id: row.id, intent: open ? 'open' : 'preview' });
     // Keep DOM under the pointer until the full click sequence has finished.
     for (const element of canvas.children) {
+      if (!element.dataset.id) continue;
       element.classList.toggle('selected', element.dataset.id === selected);
       element.setAttribute('aria-selected', String(element.dataset.id === selected));
       if (element.dataset.id === selected) tree.setAttribute('aria-activedescendant', element.id);
@@ -412,7 +453,11 @@ export const resultTreeClientScript = String.raw`
   document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) hideMenu(); });
   document.getElementById('collapse').addEventListener('click', () => {
     pendingClick = undefined;
-    if (filterRows && filter.value) { for (const row of filterRows) collapsedMatches.add(row.id); draw(); }
+    if ((filterRows || horizontal) && filter.value) {
+      for (const row of filterRows || rows) collapsedMatches.add(row.id);
+      filteredBranches = undefined;
+      draw();
+    }
     else post({ type: 'collapseAll' });
   });
   document.getElementById('filter-toggle').addEventListener('click', () => { pendingClick = undefined; filter.hidden = !filter.hidden; if (!filter.hidden) filter.focus(); else { filter.value = ''; draw(); } });
@@ -445,15 +490,27 @@ export const resultTreeClientScript = String.raw`
   window.addEventListener('message', event => {
     const message = event.data;
     if (message?.type === 'state') {
+      applyLayout(!!message.horizontal);
       rows = message.rows.map(row => ({ ...row, searchText: (row.filterText ?? (row.label + ' ' + (row.description || ''))).toLocaleLowerCase() })); interval = message.doubleClickInterval || 500;
       filterRows = Array.isArray(message.filterRows) ? message.filterRows.map(row => ({ ...row, searchText: (row.filterText ?? row.label).toLocaleLowerCase() })) : undefined;
       if (collapsedMatches.size) {
-        const validIds = new Set((filterRows || []).map(row => row.id));
+        const validIds = new Set((filterRows || rows).map(row => row.id));
         for (const id of collapsedMatches) if (!validIds.has(id)) collapsedMatches.delete(id);
       }
       if (status) { status.textContent = message.status || ''; status.hidden = !message.status; }
       if (selected && !rows.some(row => row.id === selected) && !filterRows?.some(row => row.id === selected)) { selected = undefined; pendingClick = undefined; }
       draw();
+    } else if (message?.type === 'callLayout' && callTree) {
+      applyLayout(!!message.horizontal);
+      draw();
+      if (!horizontal && selected) {
+        const index = visibleRows.findIndex(row => row.id === selected);
+        if (index >= 0 && (index * rowHeight < tree.scrollTop || (index+1)*rowHeight > tree.scrollTop + tree.clientHeight)) {
+          tree.scrollTop = Math.max(0, index * rowHeight - tree.clientHeight / 2);
+          draw();
+        }
+      }
+      persist();
     } else if (message?.type === 'reveal') {
       cancelResizeFollow();
       if (filterRows && filter.value && !message.focus && !message.select) return;
@@ -464,7 +521,8 @@ export const resultTreeClientScript = String.raw`
       const index = visibleRows.indexOf(row);
       if (index < 0) return;
       if (message.select) selected = row.id;
-      tree.scrollTop = Math.max(0, index * rowHeight - tree.clientHeight / 2);
+      if (horizontal) branches.reveal(row.id, true);
+      else tree.scrollTop = Math.max(0, index * rowHeight - tree.clientHeight / 2);
       if (message.focus) tree.focus({ preventScroll: true });
       draw(); persist();
     } else if (message?.type === 'autoFollowPolicy' && trackInteraction) {
@@ -507,12 +565,18 @@ export const resultTreeClientScript = String.raw`
         draw(); persist();
       } else cancelResizeFollow();
     } else if (message?.type === 'patch') {
+      filteredBranches = undefined;
+      let resized = false;
       for (const patch of message.rows || []) {
         const index = rows.findIndex(row => row.id === patch.id);
+        // Source-line tooltips arrive as rows scroll into view. They do not change geometry.
+        if (horizontal && index >= 0 && (rows[index].label !== patch.label ||
+            rows[index].callLine !== patch.callLine || rows[index].expandable !== patch.expandable)) resized = true;
         if (index >= 0) rows[index] = { ...patch, searchText: (patch.filterText ?? (patch.label + ' ' + (patch.description || ''))).toLocaleLowerCase() };
         const filterIndex = filterRows?.findIndex(row => row.id === patch.id) ?? -1;
         if (filterIndex >= 0) filterRows[filterIndex] = { ...patch, searchText: (patch.filterText ?? patch.label).toLocaleLowerCase() };
       }
+      if (resized) rows = rows.slice();
       draw();
     } else if (message?.type === 'status' && status) {
       status.textContent = message.status || ''; status.hidden = !message.status;

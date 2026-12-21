@@ -21,6 +21,8 @@ export interface ResultTreeView extends vscode.Disposable {
 interface ResultTreeAction { command: string; label: string }
 
 export interface ResultTreeOptions {
+  /** Shared by the independent view and all its combined panes, unlike scroll or expansion. */
+  callLayout?: { horizontal: boolean };
   persistentFilter?: boolean;
   selectFirstMatchOnFilter?: boolean;
   filterTitle?: string;
@@ -137,6 +139,18 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
 
   allPresentations(): readonly WebviewResultTree[] { return [this, ...this.presentations]; }
 
+  toggleCallLayout(): boolean {
+    const layout = this.options.callLayout;
+    if (!layout) throw new Error("Not a call hierarchy view");
+    layout.horizontal = !layout.horizontal;
+    for (const pane of this.allPresentations()) {
+      if (pane.ready && pane.visible) {
+        void pane.view?.webview.postMessage({ type: "callLayout", horizontal: layout.horizontal });
+      }
+    }
+    return layout.horizontal;
+  }
+
   prefer(presentation: WebviewResultTree): void {
     if (presentation === this || this.presentations.has(presentation)) this.preferredPresentation = presentation;
   }
@@ -166,6 +180,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       selectFirstMatchOnFilter: this.options.selectFirstMatchOnFilter,
       hideCollapseAll: this.options.hideCollapseAll,
       trackInteraction: this.options.trackInteraction,
+      callTree: !!this.options.callLayout,
       clearTitle: this.options.clearTitle ?? vscode.l10n.t("Clear file filter"),
       noMatchesTitle: this.options.noMatchesTitle ?? vscode.l10n.t("No matching files"),
       expandTitle: vscode.l10n.t("Expand"),
@@ -288,6 +303,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
 
   private describe(node: TreeNode): ResultTreeDescription {
     const label = node.label.replace(/\r?\n/g, " ");
+    const callLocation = this.options.callLayout && node.location;
     const state = node.collapsibleState ?? (node.children || node.loadChildren
       ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     let resolutionToken = this.resolutionTokens.get(node);
@@ -304,6 +320,10 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       description: node.description?.replace(/\r?\n/g, " "),
       filterText: node.filterText,
       tooltip: typeof node.tooltip === "string" ? node.tooltip : node.tooltip?.value,
+      callLine: callLocation ? callLocation.range.start.line + 1 : undefined,
+      callHint: callLocation ? [node.callNode?.raw.detail,
+        `${callLocation.uri.fsPath}:${callLocation.range.start.line + 1}`]
+        .filter(Boolean).join("\n") : undefined,
       icon: node.icon?.id, iconColor: node.icon?.color?.id,
       highlights: node.labelHighlights,
       expandable: state !== vscode.TreeItemCollapsibleState.None,
@@ -377,6 +397,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     if (!this.ready || !this.visible || this.disposed) return;
     void this.view?.webview.postMessage({
       type: "state", doubleClickInterval: readConfiguration().navigationDoubleClickInterval,
+      horizontal: this.options.callLayout?.horizontal,
       status: this.status,
       rows: this.model.snapshot().map(({ node, ...row }) => ({
         ...row, actions: this.actions(node),

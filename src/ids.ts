@@ -76,6 +76,8 @@ export const COMMANDS = {
   REFERENCES_OPEN_LIST: "cInsight.references.openList",
   REFERENCES_EXPAND_ALL: "cInsight.references.expandAll",
   REFERENCES_COLLAPSE_ALL: "cInsight.references.collapseAll",
+  CALLERS_TOGGLE_LAYOUT: "cInsight.callers.toggleLayout",
+  CALLEES_TOGGLE_LAYOUT: "cInsight.callees.toggleLayout",
   CALLERS_EXPAND_TO_DEPTH: "cInsight.callers.expandToDepth",
   CALLEES_EXPAND_TO_DEPTH: "cInsight.callees.expandToDepth",
   CALL_HIERARCHY_STOP_EXPANSION: "cInsight.callHierarchy.stopExpansion",

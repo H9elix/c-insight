@@ -180,6 +180,14 @@ export class ViewRegistry implements vscode.Disposable {
     return this.lifecycle.isVisible(id);
   }
 
+  async toggleCallLayout(id: typeof VIEWS.CALLERS | typeof VIEWS.CALLEES): Promise<void> {
+    const tree = this.lifecycle.get(id);
+    if (tree instanceof WebviewResultTree) {
+      const horizontal = tree.toggleCallLayout();
+      await this.layoutStorage.update(id + ".horizontal", horizontal);
+    }
+  }
+
   async focusView(id: ViewId): Promise<void> {
     const tree = this.lifecycle.get(id);
     if (tree?.focus) await tree.focus();
@@ -217,6 +225,7 @@ export class ViewRegistry implements vscode.Disposable {
     includeHierarchy: IncludeHierarchyExplorer,
     private readonly callRepository: CallHierarchyRepository,
     extensionUri: vscode.Uri,
+    private readonly layoutStorage: vscode.Memento,
     registerView?: ViewRegistrar,
   ) {
     this.lifecycle = new ViewLifecycle(extensionUri, registerView);
@@ -265,7 +274,9 @@ export class ViewRegistry implements vscode.Disposable {
           filterTitle: vscode.l10n.t("Filter symbols by name"),
           clearTitle: vscode.l10n.t("Clear symbol filter"),
           noMatchesTitle: vscode.l10n.t("No matching symbols"),
-        } : undefined);
+        } : id === VIEWS.CALLERS || id === VIEWS.CALLEES
+          ? { callLayout: { horizontal: layoutStorage.get<boolean>(id + ".horizontal", false) } }
+          : undefined);
       if (id === VIEWS.SYMBOLS && treeView instanceof WebviewResultTree) {
         this.documentSymbolFollow = new ResultTreeFollowController(treeView, {
           target: opened => this.documentSymbolFollowTarget(opened),

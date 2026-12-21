@@ -604,6 +604,16 @@
         "title": "%command.cInsight.references.collapseAll.title%"
       },
       {
+        "command": "cInsight.callers.toggleLayout",
+        "title": "%command.cInsight.callers.toggleLayout.title%",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "cInsight.callees.toggleLayout",
+        "title": "%command.cInsight.callees.toggleLayout.title%",
+        "icon": "$(type-hierarchy)"
+      },
+      {
         "command": "cInsight.callers.expandToDepth",
         "title": "%command.cInsight.callers.expandToDepth.title%",
         "icon": "$(expand-all)"
@@ -999,6 +1009,16 @@
           "command": "cInsight.unpinReferences",
           "when": "view == cInsight.references && cInsight.referencesPinned",
           "group": "navigation@4"
+        },
+        {
+          "command": "cInsight.callers.toggleLayout",
+          "when": "view == cInsight.callers",
+          "group": "navigation@0.2"
+        },
+        {
+          "command": "cInsight.callees.toggleLayout",
+          "when": "view == cInsight.callees",
+          "group": "navigation@0.2"
         },
         {
           "command": "cInsight.pinCallHierarchy",

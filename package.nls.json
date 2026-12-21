@@ -112,6 +112,8 @@
   "command.cInsight.references.openList.title": "C Insight: Open Reference List in Editor",
   "command.cInsight.references.expandAll.title": "C Insight: Expand All Reference Groups",
   "command.cInsight.references.collapseAll.title": "C Insight: Collapse All Reference Groups",
+  "command.cInsight.callers.toggleLayout.title": "C Insight: Toggle Callers Layout (Vertical List / Horizontal Tree)",
+  "command.cInsight.callees.toggleLayout.title": "C Insight: Toggle Callees Layout (Vertical List / Horizontal Tree)",
   "command.cInsight.callers.expandToDepth.title": "C Insight: Expand Callers to Depth",
   "command.cInsight.callees.expandToDepth.title": "C Insight: Expand Callees to Depth",
   "command.cInsight.callHierarchy.stopExpansion.title": "C Insight: Stop Call Hierarchy Expansion",

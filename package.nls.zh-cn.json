@@ -112,6 +112,8 @@
   "command.cInsight.references.openList.title": "C Insight：打开编辑器中的引用列表",
   "command.cInsight.references.expandAll.title": "C Insight：展开所有引用分组",
   "command.cInsight.references.collapseAll.title": "C Insight：折叠所有引用分组",
+  "command.cInsight.callers.toggleLayout.title": "C Insight：切换调用者布局（纵向列表 / 横向分叉树）",
+  "command.cInsight.callees.toggleLayout.title": "C Insight：切换被调用者布局（纵向列表 / 横向分叉树）",
   "command.cInsight.callers.expandToDepth.title": "C Insight：按深度展开调用者",
   "command.cInsight.callees.expandToDepth.title": "C Insight：按深度展开被调用者",
   "command.cInsight.callHierarchy.stopExpansion.title": "C Insight：停止调用层次展开",

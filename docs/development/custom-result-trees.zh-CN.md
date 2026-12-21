@@ -40,6 +40,7 @@
 - `resultTreeModel.ts`：不依赖 VS Code 的展开状态、稳定行 ID、懒加载投影、定位和过时代次丢弃。
 - `resultTreeView.ts`：将现有 `MutableTreeProvider` 接到 Webview，校验消息及节点菜单动作，桥接展开事件、可见性与源码导航。
 - `resultTreeWebview.ts`：独立点击处理、虚拟滚动、键盘导航、ARIA 树角色、上下文菜单及本地筛选；动态文本仅通过 DOM 文本属性输出。
+- `horizontalCallLayout.ts`、`horizontalCallClient.ts`：把调用者和被调用者的同一份树快照按层分列、按叶节点分配纵向空间，只绘制可见区域附近的节点和直角连线。布局命令通过 `callLayout` 消息切换绘制方式，按方向写入 `globalState`，不重建树模型。每个显示实例独立维护选中项、滚动和展开状态。
 - `viewLifecycle.ts`：统一注册和释放上述视图，视图 ID 及原有标题栏命令保持一致。
 - `utils/editorNavigation.ts`：打开编辑器时直接指定目标光标；结果树、代码预览、显式打开和关系图共用该路径，由 VS Code 管理原生导航历史。
 - `treeNode.ts`：保留业务节点并合并同一节点的并发子项加载，防止程序化展开与 UI 刷新重复查询。

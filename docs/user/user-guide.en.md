@@ -502,6 +502,10 @@ After opening source from a result tree, Code Preview, Go to Definition or Relat
 
 ### 5.2 Call Hierarchy operations
 
+Callers and Callees start as vertical lists. Use **Toggle Callers Layout** or **Toggle Callees Layout** in the view title bar or Command Palette to switch to a horizontal tree. Each direction remembers its own layout across sessions and shares that preference with its Combined View panes. Switching preserves selection and expanded branches without querying the engine again.
+
+The root sits on the left. Each new level branches to the right. A node's line number marks its navigation target; hover for the file path and details. Click to preview, double-click or press Enter to open, and use the `+`/`−` controls or arrow keys to expand and collapse. Drag empty space to pan, scroll vertically with the wheel, or hold Shift to scroll horizontally. Filtering keeps the ancestors of matching nodes visible.
+
 Callers and Callees automatically expand the root's first level by default. Only a visible direction is automatically queried; explicit Show Incoming Calls and Show Outgoing Calls commands remain direction-specific. Set `cInsight.callHierarchy.defaultDepth` to `0` to keep new roots collapsed. Expanding a node displays every returned call site directly as a source-ordered row: two calls from `add` appear as two `add` rows and three calls from `main` appear as three `main` rows. Callers first prepend every independent declaration of the function being expanded. Those declarations are loaded and cached only when that semantic node is expanded; they are searchable and navigable but do not participate in call depth, paths, budgets, sessions, or semantic exports. Only the earliest call occurrence of each semantic caller or callee can lazily load the next level.
 
 Callers and Callees share one pin state. A pin blocks automatic target replacement, while explicit queries, expansion, loaded-node search, bounded caller/callee path search and exports remain available. Exports read loaded semantic relationships; declarations do not consume call budgets or become call edges.
@@ -702,6 +706,8 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Open Reference List in Editor | `cInsight.references.openList` | Command Palette |
 | Expand All Reference Groups | `cInsight.references.expandAll` | Command Palette |
 | Collapse All Reference Groups | `cInsight.references.collapseAll` | Command Palette |
+| Toggle Callers Layout (Vertical List / Horizontal Tree) | `cInsight.callers.toggleLayout` | Command Palette; Callers title |
+| Toggle Callees Layout (Vertical List / Horizontal Tree) | `cInsight.callees.toggleLayout` | Command Palette; Callees title |
 | Expand Callers to Depth | `cInsight.callers.expandToDepth` | Command Palette; Callers title |
 | Expand Callees to Depth | `cInsight.callees.expandToDepth` | Command Palette; Callees title |
 | Stop Call Hierarchy Expansion | `cInsight.callHierarchy.stopExpansion` | Command Palette; Callers title; Callees title |

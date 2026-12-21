@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runInNewContext } from "node:vm";
 import { resultTreeClientScript } from "../../src/views/resultTreeWebview";
+import { horizontalCallClient } from "../../src/views/horizontalCallClient";
 
 /** A small event/DOM harness; executes the shipped browser handlers, not copied logic. */
 class Element {
@@ -16,6 +17,8 @@ class Element {
   value = "";
   hidden = false;
   scrollTop = 0;
+  scrollLeft = 0;
+  clientWidth = 600;
   clientHeight = 240;
   offsetWidth = 160;
   offsetHeight = 40;
@@ -24,6 +27,7 @@ class Element {
   onFocus?: () => void;
   scrollCalls: Array<{top:number;behavior:string}> = [];
   constructor(readonly tag = "div") {}
+  getContext(): null { return null; }
   classList = {
     contains: (name: string): boolean => this.className.split(" ").includes(name),
     toggle: (name: string, enabled: boolean): void => {
@@ -52,7 +56,7 @@ class Element {
   get firstElementChild(): Element | undefined { return this.children[0]; }
 }
 
-function harness(persistentFilter = false, trackInteraction = false, selectFirstMatch = false, deferFrames = false) {
+function harness(persistentFilter = false, trackInteraction = false, selectFirstMatch = false, deferFrames = false, callTree = false) {
   const elements = new Map(["tree", "canvas", "filter", "menu", "collapse", "filter-toggle", "toolbar", "filter-clear", "empty", "status"]
     .map((id) => [id, new Element()]));
   elements.get("toolbar")!.dataset.persistentFilter = String(persistentFilter);
@@ -71,14 +75,16 @@ function harness(persistentFilter = false, trackInteraction = false, selectFirst
   let now = 1_000;
   let resizeCallback: (() => void) | undefined, nextTimer = 0;
   const timers = new Map<number, () => void>();
-  runInNewContext(resultTreeClientScript, {
+  runInNewContext((callTree ? horizontalCallClient : "") + resultTreeClientScript, {
     Element, Date: { now: () => now },
+    getComputedStyle: () => ({fontWeight:"400", fontSize:"13px", fontFamily:"sans-serif"}),
     acquireVsCodeApi: () => ({ postMessage: (value: unknown) => messages.push(value), getState: () => ({}), setState: () => undefined }),
     document: {
       get activeElement() { return activeElement; },
       body: new Element("body"),
       getElementById: (id: string) => elements.get(id),
       createElement: (tag: string) => new Element(tag),
+      createElementNS: (_ns: string, tag: string) => new Element(tag),
       createDocumentFragment: () => new Element("fragment"),
       createTextNode: (text: string) => Object.assign(new Element("text"), { textContent: text }),
       hasFocus: () => documentFocused,
@@ -128,6 +134,48 @@ function harness(persistentFilter = false, trackInteraction = false, selectFirst
 }
 
 describe("custom result tree browser interaction", () => {
+  it("switches call layouts locally and keeps navigation separate from expanding and filtering", () => {
+    const h = harness(false, false, false, false, true);
+    const tree = h.elements.get("tree")!, canvas = h.elements.get("canvas")!;
+    const items = () => canvas.children.filter(el => el.classList.contains("row"));
+    const rows = [
+      {id:"root",label:"report",callLine:3,depth:0,expandable:true,expanded:true},
+      {id:"first",label:"add",callLine:12,depth:1,parent:"root",expandable:true},
+      {id:"second",label:"add",callLine:25,depth:1,parent:"root"},
+      {id:"third",label:"main",callLine:36,depth:1,parent:"root"},
+    ].map(row => ({...row,navigable:true}));
+    h.receive({type:"state",rows});
+    h.dispatch("click",items()[2]);
+    h.messages.length = 0;
+    h.receive({type:"callLayout",horizontal:true});
+    assert(tree.classList.contains("horizontal"));
+    assert.equal(canvas.children[0].tag, "svg");
+    assert.equal(items()[2].children[3].textContent, ":25");
+    assert.equal(items()[2].attributes["aria-selected"], "true");
+    assert.equal(h.messages.length, 0);
+    h.dispatch("click",items()[1]);
+    h.dispatch("click",items()[1],{detail:2});
+    assert.deepEqual(h.messages.map(m => m.intent), ["preview","open"]);
+    h.dispatch("click",items()[1].children[0]);
+    assert.equal(h.messages.at(-1).type,"expand");
+    assert.equal(h.messages.at(-1).id,"first");
+    h.messages.length = 0;
+    h.input("add");
+    assert.deepEqual(items().map(el=>el.dataset.id), ["root","first","second"]);
+    h.dispatch("click",items()[0].children[0]);
+    assert.equal(items().length, 1);
+    h.dispatch("keydown",tree,{key:"ArrowRight"});
+    assert.equal(items().length, 3);
+    h.input("");
+    h.dispatch("keydown",tree,{key:"ArrowLeft"});
+    assert.equal(h.messages.length, 1);
+    assert.equal(h.messages[0].expanded, false);
+    h.receive({type:"callLayout",horizontal:false});
+    assert.equal(items()[0].attributes["aria-selected"], "true");
+    assert.equal(canvas.children[0].tag, "div");
+    assert.equal(h.messages.length, 1);
+  });
+
   it("selects the first filtered result without stealing input focus or activating it", () => {
     const h = harness(true, true, true); h.state(false, 10);
     h.dispatch("click", h.elements.get("canvas")!.children[5]);
