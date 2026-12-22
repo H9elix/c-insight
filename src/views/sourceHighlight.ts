@@ -1,3 +1,5 @@
+import type { SyntaxSpan } from "./previewTextMateWorker";
+
 export function highlightCppLine(line: string): string {
   const tokenPattern =
     /(\/\/.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:alignas|alignof|auto|bool|break|case|catch|char|class|const|constexpr|continue|default|delete|do|double|else|enum|explicit|extern|false|float|for|friend|if|inline|int|long|namespace|new|nullptr|operator|override|private|protected|public|return|short|signed|sizeof|static|struct|switch|template|this|throw|true|try|typedef|typename|union|unsigned|using|virtual|void|volatile|while)\b|\b\d+(?:\.\d+)?\b)/g;
@@ -153,6 +155,40 @@ export function highlightSemanticLine(
     output += segment;
   }
   return output || " ";
+}
+
+export function renderSyntaxLine(source: string, spans: readonly SyntaxSpan[], targetStart: number, targetEnd: number,
+  tokens: readonly SemanticTokenSpan[] = []): string {
+  const boundaries = new Set([0, source.length]);
+  for (const span of spans) {
+    boundaries.add(span.start);
+    boundaries.add(span.end);
+  }
+  for (const token of tokens) {
+    boundaries.add(Math.min(token.start, source.length));
+    boundaries.add(Math.min(token.start + token.length, source.length));
+  }
+  boundaries.add(Math.min(targetStart, source.length));
+  boundaries.add(Math.min(targetEnd, source.length));
+  const positions = [...boundaries].sort((a, b) => a - b);
+  let cursor = 0, semantic = 0;
+  let html = "";
+  for (let index = 1; index < positions.length; index++) {
+    const start = positions[index - 1];
+    const end = positions[index];
+    while (cursor < spans.length && spans[cursor].end <= start) cursor++;
+    const span = spans[cursor];
+    while (semantic < tokens.length && tokens[semantic].start + tokens[semantic].length <= start) semantic++;
+    const token = tokens[semantic];
+    let segment = escapeHtml(source.slice(start, end));
+    const syntax = span && span.start <= start ? span.category : undefined;
+    if (token && token.start <= start && syntax !== "comment" && syntax !== "string") {
+      segment = `<span class="${semanticTokenClasses(token)}">${segment}</span>`;
+    } else if (syntax) segment = `<span class="syn-${syntax}">${segment}</span>`;
+    if (targetStart <= start && end <= targetEnd) segment = `<mark class="target-symbol">${segment}</mark>`;
+    html += segment;
+  }
+  return html || " ";
 }
 
 function semanticTokenClasses(token: SemanticTokenSpan): string {

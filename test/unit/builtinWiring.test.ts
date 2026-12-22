@@ -38,7 +38,9 @@ describe("standalone source-index integration contracts", () => {
     assert.match(reliabilityStatusPresentation(english, result, initialIndexProgress(false)).tooltip, /Memory only/);
   });
   it("guards external semantic-token requests and packages only required WASM assets", () => {
-    assert.match(readFileSync("src/views/codePreviewProvider.ts", "utf8"), /analysisEngine === "builtin"\) return undefined/);
+    const preview = readFileSync("src/views/codePreviewProvider.ts", "utf8");
+    assert.match(preview, /analysisEngine === "builtin"\) \{\s*const colors = this.analysis.builtinColors/);
+    assert.match(preview, /return data && decodeSemanticTokens\(data, builtinLegend/);
     const assets = readFileSync("scripts/copy-tree-sitter-assets.mjs", "utf8");
     assert.match(assets, /web-tree-sitter\.wasm/); assert.match(assets, /tree-sitter-cpp\.wasm/);
     assert.doesNotMatch(assets, /debug|\.node|\.tgz/);

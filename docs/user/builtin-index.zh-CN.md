@@ -34,7 +34,7 @@ C Insight 随包提供 Tree-sitter WASM 运行库和 C/C++ 语法模块。使用
 - 局部变量（含静态局部变量）的初始化归到所属函数，全局回调表初始化归到表变量。查询局部变量或形参时，调用者先显示可展开的“所属函数 · 定义”，再列出使用位置。指定初始化中的 `.fn` 按结构体类型、数组和嵌套字段路径查找；无法确定类型时不会退回同名形参。
 - 源码宏保持原始名称；查询别名宏不会自动切换成展开函数的全部调用。对已识别的函数式宏，直接写出的 `MACRO(...)` 优先关联宏定义，不被同名局部变量遮蔽；变量声明、普通读写和 `(MACRO)(...)` 形式的函数指针调用仍按原有作用域关联。
 
-代码预览使用随包提供的 C/C++ TextMate 语法，支持 WSL 和 SSH 远程开发。通过 `cInsight.codePreview.colorScheme` 选择色板，通过 `cInsight.codePreview.tokenColors` 覆盖单个类别。内置索引不提供编译诊断或类型层次（Type Hierarchy）。
+代码预览使用随包提供的 C/C++ TextMate 语法，支持 WSL 和 SSH 远程开发。开启 `cInsight.codePreview.semanticHighlighting`（默认开启）后，首屏和滚动加载的代码都会叠加内置索引的符号分类。索引未就绪或等待超过 `semanticTokenTimeout`（内置索引最多等待 250 毫秒）时保留语法着色。通过 `cInsight.codePreview.colorScheme` 选择色板，通过 `cInsight.codePreview.tokenColors` 覆盖单个类别。内置索引不提供编译诊断或类型层次（Type Hierarchy）。
 
 建库后，编辑器按索引中的声明和作用域提供语义着色（Semantic Highlighting）。例如 `int add(int n) { int x = n; return x + n; }` 中，两处使用的 `n` 都是形参（`parameter`），`x` 是局部变量（`variable`）。颜色由主题和 `editor.semanticTokenColorCustomizations` 决定，开关沿用 `editor.semanticHighlighting.enabled`。无法确定类别时保留语法着色。
 

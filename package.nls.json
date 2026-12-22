@@ -198,7 +198,7 @@
   "configuration.cInsight.navigation.doubleClickInterval.description": "Maximum interval in milliseconds between two activations of the same source-location tree result for opening it in the editor.",
   "configuration.cInsight.codePreview.linesBefore.description": "Number of source lines displayed before the Code Preview target.",
   "configuration.cInsight.codePreview.linesAfter.description": "Number of source lines displayed after the Code Preview target.",
-  "configuration.cInsight.codePreview.semanticHighlighting.description": "Use the active VS Code semantic token provider to color symbols in Code Preview, with lexical highlighting as a fallback.",
+  "configuration.cInsight.codePreview.semanticHighlighting.description": "Color symbols in Code Preview using the built-in index or the active VS Code semantic token provider. Syntax highlighting remains available when off.",
   "configuration.cInsight.codePreview.colorScheme.description": "Code Preview colors: keep the current theme mapping or use a fixed dark/light palette. Affects only the preview source area, not the editor or query engine.",
   "configuration.cInsight.codePreview.colorScheme.theme": "Use public VS Code theme colors (existing behavior).",
   "configuration.cInsight.codePreview.colorScheme.fixedDark": "Fixed dark source background and token colors, independent of the active theme.",

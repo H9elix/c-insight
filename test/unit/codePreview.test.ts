@@ -6,9 +6,22 @@ import {
   highlightCppLine,
   highlightSemanticLine,
   highlightTarget,
+  renderSyntaxLine,
 } from "../../src/views/sourceHighlight";
 
 describe("code preview highlighting", () => {
+  it("overlays builtin roles on syntax while protecting strings, comments and the target", () => {
+    const html = renderSyntaxLine('int x = "x"; // <x>', [
+      {start: 0, end: 3, category: "keyword"}, {start: 4, end: 5, category: "variable"},
+      {start: 8, end: 11, category: "string"}, {start: 13, end: 19, category: "comment"},
+    ], 4, 5, [4, 9, 17].map(start => ({line: 0, start, length: 1, type: "parameter", modifiers: ["readonly"]})));
+    assert.match(html, /syn-keyword">int/);
+    assert.match(html, /<mark class="target-symbol"><span class="sem sem-parameter sem-navigable sem-mod-readonly">x<\/span><\/mark>/);
+    assert.equal(html.match(/sem-parameter/g)?.length, 1);
+    assert.match(html, /syn-string/);
+    assert.match(html, /syn-comment/);
+    assert.doesNotMatch(html, /<x>/);
+  });
   it("escapes source text before rendering", () => {
     const html = highlightCppLine("if (left < right && value > 0) return;");
     assert.equal(html.includes("&lt;"), true);

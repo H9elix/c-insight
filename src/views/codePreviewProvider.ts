@@ -1,4 +1,5 @@
 import { PreviewTextMate } from "./previewTextMate";
+import { builtinLegend } from "../builtin/semanticTokens";
 import type { SyntaxSpan } from "./previewTextMateWorker";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
@@ -27,6 +28,7 @@ import {
   decodeSemanticTokens,
   highlightCppLine,
   highlightSemanticLine,
+  renderSyntaxLine,
   highlightTarget,
   SemanticTokenSpan,
 } from "./sourceHighlight";
@@ -103,6 +105,7 @@ export class CodePreviewProvider
   private set definitionCancellation(value: vscode.CancellationTokenSource | undefined) { this.shared.definitionCancellation = value; }
   private documentChangeTimer?: NodeJS.Timeout;
   private renderGeneration = 0;
+  private colorRequest?: vscode.CancellationTokenSource;
   private disposed = false;
   private loadingMore = false;
   private colorWarning?: string;
@@ -477,6 +480,7 @@ export class CodePreviewProvider
     if (this.disposed) return;
     this.disposed = true;
     this.renderGeneration += 1;
+    this.colorRequest?.cancel();
     if (!this.owner || this.shared.definitionOwner === this) this.cancelDefinition();
     this.presentations.forEach(view => view.dispose()); this.presentations.clear();
     if (this.documentChangeTimer) {
@@ -746,6 +750,7 @@ export class CodePreviewProvider
 
   private async render(): Promise<void> {
     const generation = ++this.renderGeneration;
+    this.colorRequest?.cancel();
     if (!this.view?.visible) {
       return;
     }
@@ -808,12 +813,11 @@ export class CodePreviewProvider
         true,
       );
       const engine = this.analysis.analysisEngine;
-      const tokens = semanticHighlighting && engine !== "builtin"
-        ? await this.semanticTokensFor(document, startLine, endLine)
-        : undefined;
       const version = document.version;
-      const syntax = engine === "builtin"
-        ? await this.syntax.highlight(document, startLine, endLine) : undefined;
+      const [tokens, syntax] = await Promise.all([
+        semanticHighlighting ? this.semanticTokensFor(document, startLine, endLine) : undefined,
+        engine === "builtin" ? this.syntax.highlight(document, startLine, endLine) : undefined,
+      ]);
       if (generation !== this.renderGeneration || !this.view ||
         (engine === "builtin" && (document.version !== version || this.analysis.analysisEngine !== engine))) {
         return;
@@ -894,18 +898,12 @@ export class CodePreviewProvider
         true,
       );
       const engine = this.analysis.analysisEngine;
-      const tokens = semanticHighlighting && engine !== "builtin"
-        ? await this.semanticTokensFor(
-            rendered.document,
-            expansion.addedStartLine,
-            expansion.addedEndLine,
-          )
-        : undefined;
       const generation = this.renderGeneration;
       const version = rendered.document.version;
-      const syntax = engine === "builtin"
-        ? await this.syntax.highlight(rendered.document, expansion.addedStartLine, expansion.addedEndLine)
-        : undefined;
+      const [tokens, syntax] = await Promise.all([
+        semanticHighlighting ? this.semanticTokensFor(rendered.document, expansion.addedStartLine, expansion.addedEndLine) : undefined,
+        engine === "builtin" ? this.syntax.highlight(rendered.document, expansion.addedStartLine, expansion.addedEndLine) : undefined,
+      ]);
       if (
         this.rendered !== rendered ||
         !this.view ||
@@ -914,14 +912,15 @@ export class CodePreviewProvider
       ) {
         return;
       }
+      const current = this.renderGeneration === generation && rendered.document.version === version &&
+        this.analysis.analysisEngine === engine;
       const html = renderSourceLines(
         rendered.document,
         expansion.addedStartLine,
         expansion.addedEndLine,
         this.state.location.range,
-        tokens,
-        this.renderGeneration === generation && rendered.document.version === version &&
-          this.analysis.analysisEngine === engine ? syntax : undefined,
+        current ? tokens : undefined,
+        current ? syntax : undefined,
       );
       rendered.startLine = expansion.startLine;
       rendered.endLine = expansion.endLine;
@@ -956,7 +955,24 @@ export class CodePreviewProvider
     startLine: number,
     endLine: number,
   ): Promise<Map<number, SemanticTokenSpan[]> | undefined> {
-    if (this.analysis.awaitingEngine || this.analysis.analysisEngine === "builtin") return undefined;
+    if (this.analysis.awaitingEngine) return undefined;
+    if (this.analysis.analysisEngine === "builtin") {
+      const colors = this.analysis.builtinColors;
+      if (!colors) return undefined;
+      const range = new vscode.Range(document.lineAt(startLine).range.start, document.lineAt(endLine).range.end);
+      const timeout = vscode.workspace.getConfiguration("cInsight.codePreview").get<number>("semanticTokenTimeout", 1_500);
+      const request = this.colorRequest = new vscode.CancellationTokenSource();
+      try {
+        const data = await settleWithin(colors.tokens(document, range, request.token), Math.min(timeout, 250));
+        return data && decodeSemanticTokens(data, builtinLegend, startLine, endLine);
+      } catch {
+        return undefined;
+      } finally {
+        if (this.colorRequest === request) this.colorRequest = undefined;
+        request.cancel();
+        request.dispose();
+      }
+    }
     const key = `${document.uri.toString()}\0${document.version}`;
     let entry = this.semanticTokens.get(key);
     if (entry) {
@@ -1125,7 +1141,7 @@ function highlightPreviewLine(
     const targetStart = line === range.start.line ? range.start.character : 0;
     const targetEnd = line === range.end.line ? range.end.character : source.length;
     const marked = line >= range.start.line && line <= range.end.line;
-    return renderSyntaxLine(source, syntax, marked ? targetStart : 0, marked ? targetEnd : 0);
+    return renderSyntaxLine(source, syntax, marked ? targetStart : 0, marked ? targetEnd : 0, semanticTokens);
   }
   if (semanticTokens) {
     const target =
@@ -1144,30 +1160,6 @@ function highlightPreviewLine(
   const start = line === range.start.line ? range.start.character : 0;
   const end = line === range.end.line ? range.end.character : source.length;
   return highlightTarget(source, start, end);
-}
-
-function renderSyntaxLine(source: string, spans: readonly SyntaxSpan[], targetStart: number, targetEnd: number): string {
-  const boundaries = new Set([0, source.length]);
-  for (const span of spans) {
-    boundaries.add(span.start);
-    boundaries.add(span.end);
-  }
-  boundaries.add(Math.min(targetStart, source.length));
-  boundaries.add(Math.min(targetEnd, source.length));
-  const positions = [...boundaries].sort((a, b) => a - b);
-  let cursor = 0;
-  let html = "";
-  for (let index = 1; index < positions.length; index++) {
-    const start = positions[index - 1];
-    const end = positions[index];
-    while (cursor < spans.length && spans[cursor].end <= start) cursor++;
-    const span = spans[cursor];
-    let segment = escapeHtml(source.slice(start, end));
-    if (span && span.start <= start) segment = `<span class="syn-${span.category}">${segment}</span>`;
-    if (targetStart <= start && end <= targetEnd) segment = `<mark class="target-symbol">${segment}</mark>`;
-    html += segment;
-  }
-  return html || " ";
 }
 
 async function requestSemanticTokens(
