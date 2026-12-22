@@ -4,7 +4,7 @@ import { SymbolFact, UseFact, type IndexedFile, type IndexedOccurrence, type Ind
 // match the selectors used by clangd themes; identities remain syntax-derived.
 export const builtinLegend = {
   tokenTypes: ["namespace", "type", "class", "struct", "enum", "enumMember", "function", "method", "variable", "parameter", "property", "macro"],
-  tokenModifiers: ["declaration", "definition", "functionScope", "fileScope", "globalScope", "classScope"],
+  tokenModifiers: ["declaration", "definition", "functionScope", "fileScope", "globalScope", "classScope", "static", "readonly"],
 };
 const type = Object.fromEntries(builtinLegend.tokenTypes.map((name, i) => [name, i]));
 const mod = Object.fromEntries(builtinLegend.tokenModifiers.map((name, i) => [name, 1 << i]));
@@ -15,8 +15,10 @@ const kinds: Record<number, number> = {
 function identity(symbol: IndexedSymbol) {
   const facts = symbol.facts ?? 0;
   const kind = facts & SymbolFact.Parameter ? type.parameter : facts & SymbolFact.Method ? type.method : kinds[symbol.kind];
-  const flags = symbol.local ? mod.functionScope : kind === type.property || kind === type.method
+  let flags = symbol.local ? mod.functionScope : kind === type.property || kind === type.method
     ? mod.classScope : symbol.fileLocal ? mod.fileScope : mod.globalScope;
+  if (facts & SymbolFact.Static) flags |= mod.static;
+  if (facts & SymbolFact.Readonly) flags |= mod.readonly;
   return { kind, flags };
 }
 
@@ -24,8 +26,11 @@ function reference(use: IndexedOccurrence, resolve: (use: IndexedOccurrence) => 
   if ((use.facts ?? 0) & UseFact.PrototypeParameter) {
     return { kind: type.parameter, flags: mod.declaration | mod.functionScope };
   }
-  const candidates = resolve(use);
-  if (!candidates.length) return;
+  const member = (use.facts ?? 0) & UseFact.Member;
+  // A receiver such as get_table()[i] may have an unknown type. Do not
+  // borrow a same-name local's color or claim a method solely from "()".
+  const candidates = member && !use.member && !use.initializer ? [] : resolve(use);
+  if (!candidates.length) return member && !use.call ? { kind: type.property, flags: mod.classScope } : undefined;
   const common = identity(candidates[0]);
   for (let i = 1; i < candidates.length; i++) {
     const other = identity(candidates[i]);

@@ -15,7 +15,8 @@ function declaratorName(node: Node | null): Node | undefined {
   if (names.has(node.type)) return node;
   if (node.type === "qualified_identifier") return declaratorName(node.childForFieldName("name"));
   return declaratorName(node.childForFieldName("declarator")) ??
-    (node.type === "parenthesized_declarator" ? declaratorName(node.namedChildren[0] ?? null) : undefined);
+    (node.type === "parenthesized_declarator" || node.type === "reference_declarator"
+      ? declaratorName(node.namedChildren.at(-1) ?? null) : undefined);
 }
 function isFunction(name: Node, declaration: Node): boolean {
   for (let node = name.parent; node && node.id !== declaration.id; node = node.parent) {
@@ -24,6 +25,18 @@ function isFunction(name: Node, declaration: Node): boolean {
   }
   return false;
 }
+// The pointer closest to the name qualifies the pointer itself. A const
+// pointee is not evidence that the variable cannot be reassigned.
+function isReadonly(name: Node, declaration: Node): boolean {
+  const qualified = (node: Node, keyword: string) =>
+    node.namedChildren.some(child => child?.type === "type_qualifier" && child.text === keyword);
+  if (qualified(declaration, "constexpr")) return true;
+  for (let part = name.parent; part && part.id !== declaration.id; part = part.parent) {
+    if (part.type === "pointer_declarator") return qualified(part, "const");
+  }
+  return qualified(declaration, "const");
+}
+
 function typeName(node: Node | null): string | undefined {
   if (!node) return undefined;
   if (tags[node.type]) return node.childForFieldName("name")?.text ?? `@anonymous:${node.startIndex}`;
@@ -179,6 +192,14 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       scope, container, definition, local, facts: 0, fileLocal: !container && /\bstatic\b/.test(node.text.slice(0, Math.max(0, name.startIndex - node.startIndex))),
       typeName: declaredType, signature: node.text.split(/\{|\n/, 1)[0].trim().slice(0, 1000) };
     if (kind === 14 && node.type.startsWith("preproc_")) symbol.signature = node.text.trim().slice(0, 2000);
+    if ([6, 8, 12, 13].includes(kind)) {
+      if (node.namedChildren.some(child => child?.type === "storage_class_specifier" && child.text === "static")) {
+        symbol.facts = SymbolFact.Static;
+      }
+      if ((kind === 8 || kind === 13) && isReadonly(name, node)) {
+        symbol.facts = (symbol.facts ?? 0) | SymbolFact.Readonly;
+      }
+    }
     symbols.push(symbol); symbolMap.set(symbol.id, symbol); definitions.add(name.startIndex);
     return symbol;
   }
@@ -215,7 +236,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
         nextScope = `macro:${node.startIndex}`;
         scopes.push({ id: nextScope, parent: fileScope, start: node.startIndex, end: node.endIndex }); scopeNodes.set(node.id, nextScope);
         for (const parameter of node.childForFieldName("parameters")?.namedChildren ?? []) {
-          if (parameter.type === "identifier") add(parameter, parameter, 13, nextScope, undefined, true, true);
+          if (parameter.type === "identifier") add(parameter, parameter, 13, nextScope, undefined, true, true).facts = SymbolFact.Parameter;
         }
       }
     } else if (node.type === "enumerator") {
@@ -239,8 +260,8 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
         const kind = alias ? 26 : fn ? 12 : node.type === "field_declaration" ? 8 : 13;
         const symbol = add(name, node, kind, scope, container, !fn && !/\bextern\b/.test(node.text), local || node.type.includes("parameter"), typeName(node.childForFieldName("type")));
         if (alias) symbol.definition = true;
-        if (parameter) symbol.facts = SymbolFact.Parameter;
-        if (fn && node.type === "field_declaration") symbol.facts = SymbolFact.Method;
+        if (parameter) symbol.facts = (symbol.facts ?? 0) | SymbolFact.Parameter;
+        if (fn && node.type === "field_declaration") symbol.facts = (symbol.facts ?? 0) | SymbolFact.Method;
         // Local initializers execute in their containing function (including static locals).
         if (!local && declarator?.type === "init_declarator") ownerNodes.set(declarator.id, symbol.id);
       }
@@ -265,7 +286,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       let expression = field ? parent : node;
       if (expression.parent?.type === "qualified_identifier") expression = expression.parent;
       occurrences.push({ name: node.text, range: rangeOf(node), start: node.startIndex, scope, owner,
-        facts: prototypes.has(node.startIndex) ? UseFact.PrototypeParameter : 0,
+        facts: prototypes.has(node.startIndex) ? UseFact.PrototypeParameter : field || parent?.type === "field_designator" ? UseFact.Member : 0,
         call: expression.parent?.type === "call_expression" && expression.parent.childForFieldName("function")?.id === expression.id,
         member: field ? memberChain(parent.childForFieldName("argument")) : undefined,
         initializer: parent?.type === "field_designator" ? initializerPath(parent) : undefined,
@@ -274,11 +295,17 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       // Replacement text is opaque in the grammar; retain spelling references,
       // never pretend that these are expanded semantic calls.
       const masked = node.text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, value => value.replace(/[^\n]/g, " "));
+      let line = node.startPosition.row, lineStart = -node.startPosition.column, previous = 0;
+      const params = new Set(node.parent?.childForFieldName("parameters")?.namedChildren.map(p => p.text));
       for (const match of masked.matchAll(/\b[A-Za-z_]\w*\b/g)) {
-        const prefix = node.text.slice(0, match.index), lines = prefix.split("\n");
-        const line = node.startPosition.row + lines.length - 1;
-        const character = lines.length === 1 ? node.startPosition.column + match.index : lines.at(-1)!.length;
-        occurrences.push({ name: match[0], facts: 0, range: { start: { line, character }, end: { line, character: character + match[0].length } }, start: node.startIndex + match.index, scope, owner, call: false });
+        const gap = masked.slice(previous, match.index);
+        for (let i = gap.indexOf("\n"); i !== -1; i = gap.indexOf("\n", i + 1)) {
+          line++; lineStart = previous + i + 1;
+        }
+        previous = match.index + match[0].length;
+        const character = match.index - lineStart;
+        const facts = !params.has(match[0]) && /(?:->|\.)\s*$/.test(gap) ? UseFact.Member : 0;
+        occurrences.push({ name: match[0], facts, range: { start: { line, character }, end: { line, character: character + match[0].length } }, start: node.startIndex + match.index, scope, owner, call: false });
       }
     }
     if (node.type !== "preproc_arg") {

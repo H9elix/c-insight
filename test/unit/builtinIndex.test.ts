@@ -53,6 +53,30 @@ function colors(source: string, extension = "c", extra: Record<string, string> =
 }
 
 describe("Built-in Index token identities", () => {
+  for (const lang of ["c", "cpp"]) {
+    it("identifies qualifiers and macro parameters without confusing pointee const in " + lang, () => {
+      const { named } = colors(`#define READ(p) ((p)->x + (p)->x)
+        static int global; struct Item { int x; };
+        void test(const struct Item *p, int x) {
+          static int n; const int width = 0, *ptr = &width;
+          const int *const fixed = &width; int *const *outer;
+          n = READ(p) + global + p[0].x + get()[0].x + x + *fixed;
+        }`, lang);
+      for (const word of ["width", "fixed"]) assert(named(word).every(t => t.modifiers.includes("readonly")));
+      for (const word of ["p", "ptr", "outer"]) assert(named(word).every(t => !t.modifiers.includes("readonly")));
+      for (const word of ["global", "n"]) assert(named(word).every(t => t.modifiers.includes("static")));
+      assert.equal(named("p").length, 6);
+      assert(named("p").every(t => t.type === "parameter"));
+      assert.deepEqual(named("READ").map(t => t.type), ["macro", "macro"]);
+      assert.deepEqual(named("x").map(t => t.type), ["property", "property", "property", "parameter", "property", "property", "parameter"]);
+    });
+  }
+  it("recognizes C++ reference parameters and their local aliases", () => {
+    const { named } = colors("int f(const int &input) { const int &r = input; return r; }", "cpp");
+    assert.deepEqual(named("input").map(t => t.type), ["parameter", "parameter"]);
+    assert.deepEqual(named("r").map(t => t.type), ["variable", "variable"]);
+    assert(named("input").every(t => t.modifiers.includes("readonly")));
+  });
   for (const language of ["c", "cpp"]) {
     it("separates parameter and local scopes in " + language, () => {
       const sample = "int n;\nint f(int n);\nint f(int n) {\n  int x = n; { int n = x; x = n; }\n  /* 中文😀 */ return x + n;\n}";

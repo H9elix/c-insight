@@ -8,9 +8,12 @@ export interface IndexedScope { id: string; parent?: string; start: number; end:
 export enum SymbolFact {
   Parameter = 1,
   Method = 2,
+  Static = 4,
+  Readonly = 8,
 }
 export enum UseFact {
   PrototypeParameter = 1,
+  Member = 2,
 }
 export interface IndexedSymbol {
   id: string; name: string; qualifiedName: string; kind: number;

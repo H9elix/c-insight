@@ -38,6 +38,8 @@ C Insight 随包提供 Tree-sitter WASM 运行库和 C/C++ 语法模块。使用
 
 建库后，编辑器按索引中的声明和作用域提供语义着色（Semantic Highlighting）。例如 `int add(int n) { int x = n; return x + n; }` 中，两处使用的 `n` 都是形参（`parameter`），`x` 是局部变量（`variable`）。颜色由主题和 `editor.semanticTokenColorCustomizations` 决定，开关沿用 `editor.semanticHighlighting.enabled`。无法确定类别时保留语法着色。
 
+可用 `variable.functionScope`、`variable.fileScope` 和 `variable.globalScope` 区分局部、文件内和全局变量，`static` 标记静态声明。只读（`readonly`）针对变量本身：`Frame *const p` 中的 `p` 只读，`const Frame *p` 中只读的是指向的对象。宏名使用 `macro`，宏形参使用 `parameter`。
+
 ### 2.1 编辑器导航
 
 在受支持的 C/C++ 文件中，VS Code 的大纲（Outline）、面包屑（Breadcrumbs）和转到文件中的符号（Ctrl+Shift+O）共用当前文档的符号层级，即使暂缓建立工程索引也能使用。建立索引后，可直接在编辑器中操作：
