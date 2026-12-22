@@ -10,10 +10,13 @@ export enum SymbolFact {
   Method = 2,
   Static = 4,
   Readonly = 8,
+  FunctionPointer = 16,
 }
 export enum UseFact {
   PrototypeParameter = 1,
   Member = 2,
+  Modification = 4,
+  WrappedCallee = 8,
 }
 export interface IndexedSymbol {
   id: string; name: string; qualifiedName: string; kind: number;

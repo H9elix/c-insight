@@ -18,12 +18,38 @@ function declaratorName(node: Node | null): Node | undefined {
     (node.type === "parenthesized_declarator" || node.type === "reference_declarator"
       ? declaratorName(node.namedChildren.at(-1) ?? null) : undefined);
 }
-function isFunction(name: Node, declaration: Node): boolean {
+function callableForm(name: Node, declaration: Node): "function" | "pointer" | undefined {
+  let pointer = false;
   for (let node = name.parent; node && node.id !== declaration.id; node = node.parent) {
-    if (node.type === "pointer_declarator" || node.type === "reference_declarator") return false;
-    if (node.type === "function_declarator") return true;
+    if (node.type === "pointer_declarator") pointer = true;
+    if (node.type === "reference_declarator") return;
+    if (node.type === "function_declarator") return pointer ? "pointer" : "function";
   }
-  return false;
+  return undefined;
+}
+
+function callbackAlias(type: Node | null): boolean {
+  const fn = type?.childForFieldName("declarator");
+  return fn?.type === "abstract_function_declarator" &&
+    fn.childForFieldName("declarator")?.namedChildren[0]?.type === "abstract_pointer_declarator";
+}
+
+function expressionFacts(expression: Node): number {
+  let parent = expression.parent;
+  if (parent?.type === "call_expression") return 0; // Already stored in occurrence.call
+  // Parentheses preserve the assignment target; a dereference changes it.
+  let dereferenced = false;
+  while (parent?.type === "parenthesized_expression" ||
+    (parent?.type === "pointer_expression" && parent.childForFieldName("operator")?.text === "*")) {
+    if (parent.type === "pointer_expression") dereferenced = true;
+    expression = parent;
+    parent = expression.parent;
+  }
+  if (parent?.type === "call_expression" && parent.childForFieldName("function")?.id === expression.id) return UseFact.WrappedCallee;
+  if (dereferenced) return 0;
+  if (parent?.type === "assignment_expression" && parent.childForFieldName("left")?.id === expression.id ||
+      parent?.type === "update_expression" && parent.childForFieldName("argument")?.id === expression.id) return UseFact.Modification;
+  return 0;
 }
 // The pointer closest to the name qualifies the pointer itself. A const
 // pointee is not evidence that the variable cannot be reassigned.
@@ -246,7 +272,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       const declarators = node.type === "alias_declaration" ? [node.childForFieldName("name")] : node.childrenForFieldName("declarator");
       for (const declarator of declarators) {
         const parameter = node.type.includes("parameter");
-        if (parameter && !local) {
+        if (parameter && (!local || declarations.has(node.parent?.parent?.parent?.type ?? ""))) {
           const name = declaratorName(declarator);
           if (name) prototypes.add(name.startIndex);
           continue;
@@ -256,10 +282,14 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
         const name = declaratorName(declarator);
         if (!name) continue;
         const alias = node.type === "type_definition" || node.type === "alias_declaration";
-        const fn = !alias && isFunction(name, node);
+        const form = callableForm(name, node);
+        const fn = !alias && form === "function";
         const kind = alias ? 26 : fn ? 12 : node.type === "field_declaration" ? 8 : 13;
         const symbol = add(name, node, kind, scope, container, !fn && !/\bextern\b/.test(node.text), local || node.type.includes("parameter"), typeName(node.childForFieldName("type")));
         if (alias) symbol.definition = true;
+        if (form === "pointer" || node.type === "alias_declaration" && callbackAlias(declaredType)) {
+          symbol.facts = (symbol.facts ?? 0) | SymbolFact.FunctionPointer;
+        }
         if (parameter) symbol.facts = (symbol.facts ?? 0) | SymbolFact.Parameter;
         if (fn && node.type === "field_declaration") symbol.facts = (symbol.facts ?? 0) | SymbolFact.Method;
         // Local initializers execute in their containing function (including static locals).
@@ -286,7 +316,8 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       let expression = field ? parent : node;
       if (expression.parent?.type === "qualified_identifier") expression = expression.parent;
       occurrences.push({ name: node.text, range: rangeOf(node), start: node.startIndex, scope, owner,
-        facts: prototypes.has(node.startIndex) ? UseFact.PrototypeParameter : field || parent?.type === "field_designator" ? UseFact.Member : 0,
+        facts: prototypes.has(node.startIndex) ? UseFact.PrototypeParameter :
+          (field || parent?.type === "field_designator" ? UseFact.Member : 0) | expressionFacts(expression),
         call: expression.parent?.type === "call_expression" && expression.parent.childForFieldName("function")?.id === expression.id,
         member: field ? memberChain(parent.childForFieldName("argument")) : undefined,
         initializer: parent?.type === "field_designator" ? initializerPath(parent) : undefined,

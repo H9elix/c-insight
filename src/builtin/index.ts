@@ -282,7 +282,7 @@ export class BuiltinIndex {
 
   semanticTokens(uri: string, request: TokenRequest = {}): Uint32Array | undefined {
     const file = this.files.get(uri);
-    return file && classifyTokens(file, request, use => this.resolve(file, use));
+    return file && classifyTokens(file, request, use => this.resolve(file, use), name => this.symbolsNamed(name));
   }
 
   query(method: string, params: any): unknown {

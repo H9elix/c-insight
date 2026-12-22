@@ -40,6 +40,8 @@ C Insight 随包提供 Tree-sitter WASM 运行库和 C/C++ 语法模块。使用
 
 可用 `variable.functionScope`、`variable.fileScope` 和 `variable.globalScope` 区分局部、文件内和全局变量，`static` 标记静态声明。只读（`readonly`）针对变量本身：`Frame *const p` 中的 `p` 只读，`const Frame *p` 中只读的是指向的对象。宏名使用 `macro`，宏形参使用 `parameter`。
 
+函数指针保留变量、形参或成员的类别，另加 `functionPointer`，通过它调用时再加 `indirectCall`。例如 `ctx->run(n)` 中，若 `run` 声明为函数指针，可用 `property.indirectCall` 为调用点单独配色。赋值、复合赋值和自增自减的直接目标带有 `modification`，如 `x += n` 中的 `x`。写入 `*p` 不会把 `p` 标为被修改。
+
 ### 2.1 编辑器导航
 
 在受支持的 C/C++ 文件中，VS Code 的大纲（Outline）、面包屑（Breadcrumbs）和转到文件中的符号（Ctrl+Shift+O）共用当前文档的符号层级，即使暂缓建立工程索引也能使用。建立索引后，可直接在编辑器中操作：

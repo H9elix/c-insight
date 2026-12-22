@@ -54,6 +54,33 @@ function colors(source: string, extension = "c", extra: Record<string, string> =
 
 describe("Built-in Index token identities", () => {
   for (const lang of ["c", "cpp"]) {
+    it("separates pointer roles, indirect calls and write targets in " + lang, () => {
+      const { named } = colors(`struct Hooks { Handler run; int n; };
+        int *direct(int n) { return 0; }
+        int run(int (*cb)(int arg), struct Hooks *s, int *p, int arg) {
+          Handler next = cb; next = s->run;
+          s->n += arg; ++arg; (arg)--; *p = arg; p[arg] = 1;
+          direct(arg); return (*cb)(arg) + next(arg) + s->run(arg) + cb(arg);
+        }`, lang, { "decl.h": "typedef int (*Callback)(int); typedef Callback Handler;" });
+      const marked = (name: string, flag: string) => named(name).filter(t => t.modifiers.includes(flag));
+      assert.deepEqual(marked("cb", "indirectCall").map(t => t.type), ["parameter", "parameter"]);
+      assert.deepEqual(marked("next", "indirectCall").map(t => t.type), ["variable"]);
+      assert.deepEqual(marked("run", "indirectCall").map(t => t.type), ["property"]);
+      assert.equal(marked("direct", "functionPointer").length, 0);
+      assert.equal(marked("next", "functionPointer").length, 3);
+      assert.equal(marked("next", "modification").length, 1);
+      assert.equal(marked("arg", "modification").length, 2);
+      assert.equal(marked("n", "modification").length, 1);
+      for (const base of ["p", "s"]) assert.equal(marked(base, "modification").length, 0);
+      assert(named("arg").every(t => t.type === "parameter"));
+    });
+  }
+  it("limits callback prototype names to their own signature and supports C++ using", () => {
+    const { named } = colors("using Fn = int (*)(int); int arg; int f(int (*cb)(int arg), Fn g) { return g(arg); }", "cpp");
+    assert.deepEqual(named("arg").map(t => t.type), ["variable", "parameter", "variable"]);
+    assert(named("g")[1].modifiers.includes("indirectCall"));
+  });
+  for (const lang of ["c", "cpp"]) {
     it("identifies qualifiers and macro parameters without confusing pointee const in " + lang, () => {
       const { named } = colors(`#define READ(p) ((p)->x + (p)->x)
         static int global; struct Item { int x; };

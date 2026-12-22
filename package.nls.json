@@ -1,4 +1,6 @@
 {
+  "semantic.functionPointer": "Function pointer or function pointer type alias",
+  "semantic.indirectCall": "Call through a function pointer",
   "command.cInsight.gettingStarted.title": "C Insight: Getting Started",
   "command.cInsight.openUserGuide.title": "C Insight: Open User Guide",
   "walkthrough.title": "Get started with C Insight",

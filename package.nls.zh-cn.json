@@ -1,4 +1,6 @@
 {
+  "semantic.functionPointer": "函数指针或函数指针类型别名",
+  "semantic.indirectCall": "通过函数指针进行的间接调用",
   "command.cInsight.gettingStarted.title": "C Insight：入门指南",
   "command.cInsight.openUserGuide.title": "C Insight：打开用户手册",
   "walkthrough.title": "C Insight 入门指南",

@@ -186,6 +186,10 @@
     }
   },
   "contributes": {
+    "semanticTokenModifiers": [
+      { "id": "functionPointer", "description": "%semantic.functionPointer%" },
+      { "id": "indirectCall", "description": "%semantic.indirectCall%" }
+    ],
     "walkthroughs": [
       {
         "id": "gettingStarted",
