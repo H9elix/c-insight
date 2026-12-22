@@ -45,7 +45,8 @@ else parentPort?.on("message", (message: WorkerMessage) => {
     if (busy) foreground++;
     try {
       const result = await handle(message.method, message.params);
-      const inspect = ["skipPage", "fileCoverage", "indexedEncodings"].includes(message.method);
+      const inspect = ["skipPage", "fileCoverage", "indexedEncodings"].includes(message.method) ||
+        message.method === "query" && message.params.method === "textDocument/semanticTokens";
       parentPort?.postMessage({ id: message.id, result, stats: inspect ? undefined : stats, generation });
     }
     catch (error) {
@@ -116,6 +117,9 @@ async function handle(method: string, params: any): Promise<unknown> {
     for (const uri of overlays.keys()) if (!open.has(uri)) restoreOverlay(uri);
     const proof = params.params.item?.data?.cInsightSource;
     if (proof && proof.hash !== index.files.get(params.params.item.uri)?.hash) throw new Error("Source index item is stale; refresh the result before expanding it");
+    if (params.method === "textDocument/semanticTokens") {
+      return index.semanticTokens(params.params.textDocument.uri, params.params);
+    }
     refreshStats();
     if (params.method === "textDocument/completion") {
       const uri = params.params.textDocument.uri;

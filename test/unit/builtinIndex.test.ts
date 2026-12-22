@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { BuiltinParser } from "../../src/builtin/parser";
 import { BuiltinIndex } from "../../src/builtin/index";
+import { builtinLegend, type TokenRequest } from "../../src/builtin/semanticTokens";
+import { decodeSemanticTokens } from "../../src/views/sourceHighlight";
 import { packFile, unpackFile } from "../../src/builtin/codec";
 import type { IndexedFile, SourcePosition } from "../../src/builtin/model";
 
@@ -33,6 +35,44 @@ function fixture(files: Record<string, string>) {
   }) as any;
   return { index, models, query };
 }
+
+function colors(source: string, extension = "c", extra: Record<string, string> = {}) {
+  const file = "tokens." + extension;
+  const { index, models } = fixture({ ...extra, [file]: source });
+  const { uri } = models[file];
+  const lines = source.split("\n");
+  const read = (request?: TokenRequest) => {
+    const data = index.semanticTokens(uri, request)!;
+    return [...decodeSemanticTokens(data, builtinLegend, 0, lines.length).values()].flat()
+      .map(span => ({ ...span, text: lines[span.line].slice(span.start, span.start + span.length) }));
+  };
+  const original = read();
+  index.replace(Object.values(models).map(f => unpackFile(JSON.parse(JSON.stringify(packFile(f))))));
+  assert.deepEqual(read(), original, "warm snapshots must classify identically");
+  return { read, index, uri, named: (name: string) => original.filter(t => t.text === name) };
+}
+
+describe("Built-in Index token identities", () => {
+  for (const language of ["c", "cpp"]) {
+    it("separates parameter and local scopes in " + language, () => {
+      const sample = "int n;\nint f(int n);\nint f(int n) {\n  int x = n; { int n = x; x = n; }\n  /* 中文😀 */ return x + n;\n}";
+      const { named, read, index, uri } = colors(sample, language);
+      assert.deepEqual(named("n").map(t => t.type), ["variable", "parameter", "parameter", "parameter", "variable", "variable", "parameter"]);
+      assert(named("n")[0].modifiers.includes("globalScope"));
+      assert.deepEqual(named("f").map(t => t.modifiers.includes("definition")), [false, true]);
+      const range = { start: position(sample, "n", 6), end: { line: 5, character: 0 } };
+      assert.deepEqual(read({ range }), named("n").slice(-1));
+      assert.equal(index.semanticTokens(uri, { cancelled: Int32Array.of(1) }), undefined);
+    });
+  }
+  it("retains types, namespace, enum values and methods without inventing an ambiguous identity", () => {
+    const source = "namespace api { enum E { OK }; struct S { int id; int get() { return id; } }; }\nint read() { return unknown; }";
+    const { named } = colors(source, "cpp", {"a.h":"int unknown;", "b.h":"void unknown();"});
+    assert.deepEqual(["api", "E", "OK", "S", "id", "get"].map(n => named(n)[0].type),
+      ["namespace", "enum", "enumMember", "struct", "property", "method"]);
+    assert.deepEqual(named("unknown"), []);
+  });
+});
 
 function suggestions(source: string, extra: Record<string, string> = {}, path = "input.c") {
   const offset = source.indexOf("|");

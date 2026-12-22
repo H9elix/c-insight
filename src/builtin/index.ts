@@ -1,4 +1,5 @@
 import { CompletionIndex, type CompletionContext, type Suggestions } from "./completion";
+import { classifyTokens, type TokenRequest } from "./semanticTokens";
 import type { IndexedFile, IndexedOccurrence, IndexedSymbol, SourcePosition, SourceRange } from "./model";
 
 const callable = (symbol: IndexedSymbol): boolean => symbol.kind === 12 || symbol.kind === 6;
@@ -179,7 +180,6 @@ export class BuiltinIndex {
   }
 
   private lexical(file: IndexedFile, occurrence: Pick<IndexedOccurrence, "name" | "scope" | "start" | "qualifier">): IndexedSymbol[] {
-    const candidates = this.symbolsNamed(occurrence.name);
     const ancestors: string[] = [];
     let current: string | undefined = occurrence.scope;
     let scopes = this.scopeMaps.get(file);
@@ -192,7 +192,7 @@ export class BuiltinIndex {
     }
     const container = ancestors.map(scope => scopes.get(scope)?.container).find(Boolean);
     const namespace = container ? this.symbols.get(container)?.qualifiedName : undefined;
-    const global = candidates.filter(symbol => !symbol.local && (!symbol.fileLocal || symbol.uri === file.uri) &&
+    const global = this.symbolsNamed(occurrence.name).filter(symbol => !symbol.local && (!symbol.fileLocal || symbol.uri === file.uri) &&
       symbol.kind !== 8 && (!occurrence.qualifier || symbol.qualifiedName === `${occurrence.qualifier}::${occurrence.name}`));
     const qualified = namespace ? global.filter(symbol => symbol.qualifiedName === `${namespace}::${occurrence.name}`) : [];
     return (qualified.length ? qualified : global).flatMap(symbol => this.canonical(symbol));
@@ -278,6 +278,11 @@ export class BuiltinIndex {
       }
     }
     return result;
+  }
+
+  semanticTokens(uri: string, request: TokenRequest = {}): Uint32Array | undefined {
+    const file = this.files.get(uri);
+    return file && classifyTokens(file, request, use => this.resolve(file, use));
   }
 
   query(method: string, params: any): unknown {

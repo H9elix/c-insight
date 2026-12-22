@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { CompletionContext } from "./completion";
 import * as path from "node:path";
 import { Parser, Language, Edit, type Node, type Tree } from "web-tree-sitter";
+import { SymbolFact, UseFact } from "./model";
 import type { IndexedFile, IndexedOccurrence, IndexedScope, IndexedSymbol, SourceRange } from "./model";
 
 const names = new Set(["identifier", "field_identifier", "type_identifier", "namespace_identifier", "operator_name", "destructor_name"]);
@@ -163,6 +164,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
   const symbols: IndexedSymbol[] = [], scopes: IndexedScope[] = [];
   const scopeNodes = new Map<number, string>(), ownerNodes = new Map<number, string>();
   const definitions = new Set<number>();
+  const prototypes = new Set<number>();
   const symbolMap = new Map<string, IndexedSymbol>();
   const fileScope = "file";
   scopes.push({ id: fileScope, start: 0, end: text.length });
@@ -174,7 +176,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
     const qualifiedName = qualified.includes("::") ? qualified.trim().replace(/^[*&\s]+/, "") : parent ? `${parent.qualifiedName}::${name.text}` : name.text;
     const symbol: IndexedSymbol = { id: `${uri}#${name.startIndex}:${name.text}`, name: name.text, qualifiedName, kind, uri,
       range: rangeOf(node), selectionRange: rangeOf(name), start: node.startIndex, end: node.endIndex, nameStart: name.startIndex,
-      scope, container, definition, local, fileLocal: !container && /\bstatic\b/.test(node.text.slice(0, Math.max(0, name.startIndex - node.startIndex))),
+      scope, container, definition, local, facts: 0, fileLocal: !container && /\bstatic\b/.test(node.text.slice(0, Math.max(0, name.startIndex - node.startIndex))),
       typeName: declaredType, signature: node.text.split(/\{|\n/, 1)[0].trim().slice(0, 1000) };
     if (kind === 14 && node.type.startsWith("preproc_")) symbol.signature = node.text.trim().slice(0, 2000);
     symbols.push(symbol); symbolMap.set(symbol.id, symbol); definitions.add(name.startIndex);
@@ -222,7 +224,12 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
     } else if (declarations.has(node.type)) {
       const declarators = node.type === "alias_declaration" ? [node.childForFieldName("name")] : node.childrenForFieldName("declarator");
       for (const declarator of declarators) {
-        if (node.type.includes("parameter") && !local) continue;
+        const parameter = node.type.includes("parameter");
+        if (parameter && !local) {
+          const name = declaratorName(declarator);
+          if (name) prototypes.add(name.startIndex);
+          continue;
+        }
         const declaredType = node.childForFieldName("type");
         if (node.type === "type_definition" && declaredType && tags[declaredType.type] && declaredType.childForFieldName("body") && !declaredType.childForFieldName("name")) continue;
         const name = declaratorName(declarator);
@@ -232,6 +239,8 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
         const kind = alias ? 26 : fn ? 12 : node.type === "field_declaration" ? 8 : 13;
         const symbol = add(name, node, kind, scope, container, !fn && !/\bextern\b/.test(node.text), local || node.type.includes("parameter"), typeName(node.childForFieldName("type")));
         if (alias) symbol.definition = true;
+        if (parameter) symbol.facts = SymbolFact.Parameter;
+        if (fn && node.type === "field_declaration") symbol.facts = SymbolFact.Method;
         // Local initializers execute in their containing function (including static locals).
         if (!local && declarator?.type === "init_declarator") ownerNodes.set(declarator.id, symbol.id);
       }
@@ -256,6 +265,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       let expression = field ? parent : node;
       if (expression.parent?.type === "qualified_identifier") expression = expression.parent;
       occurrences.push({ name: node.text, range: rangeOf(node), start: node.startIndex, scope, owner,
+        facts: prototypes.has(node.startIndex) ? UseFact.PrototypeParameter : 0,
         call: expression.parent?.type === "call_expression" && expression.parent.childForFieldName("function")?.id === expression.id,
         member: field ? memberChain(parent.childForFieldName("argument")) : undefined,
         initializer: parent?.type === "field_designator" ? initializerPath(parent) : undefined,
@@ -268,7 +278,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
         const prefix = node.text.slice(0, match.index), lines = prefix.split("\n");
         const line = node.startPosition.row + lines.length - 1;
         const character = lines.length === 1 ? node.startPosition.column + match.index : lines.at(-1)!.length;
-        occurrences.push({ name: match[0], range: { start: { line, character }, end: { line, character: character + match[0].length } }, start: node.startIndex + match.index, scope, owner, call: false });
+        occurrences.push({ name: match[0], facts: 0, range: { start: { line, character }, end: { line, character: character + match[0].length } }, start: node.startIndex + match.index, scope, owner, call: false });
       }
     }
     if (node.type !== "preproc_arg") {

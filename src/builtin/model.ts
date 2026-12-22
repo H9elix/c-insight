@@ -4,14 +4,24 @@ import type { BuiltinProgress, BuiltinTimings } from "./indexProgress";
 export interface SourcePosition { line: number; character: number }
 export interface SourceRange { start: SourcePosition; end: SourcePosition }
 export interface IndexedScope { id: string; parent?: string; start: number; end: number; container?: string }
+/** Additional facts for presentation. Never change SymbolKind or navigation identity. */
+export enum SymbolFact {
+  Parameter = 1,
+  Method = 2,
+}
+export enum UseFact {
+  PrototypeParameter = 1,
+}
 export interface IndexedSymbol {
   id: string; name: string; qualifiedName: string; kind: number;
   uri: string; range: SourceRange; selectionRange: SourceRange;
   start: number; end: number; nameStart: number; scope: string;
   container?: string; typeName?: string; definition: boolean;
   local: boolean; fileLocal: boolean; signature: string;
+  facts?: number;
 }
 export interface IndexedOccurrence {
+  facts?: number;
   name: string; range: SourceRange; start: number; scope: string;
   owner?: string; call: boolean; member?: string[]; qualifier?: string;
   /** [declared type, ...outer fields] for .field initializers. Empty means unknown, never lexical. */
@@ -68,4 +78,4 @@ export const emptyBuiltinStats = (): BuiltinIndexStats => ({
 });
 export const BUILTIN_EXTENSIONS = /\.(?:c|h|cc|cpp|cxx|hpp|hh|hxx|inl|inc)$/i;
 export const BUILTIN_GLOB = "**/*.{c,h,cc,cpp,cxx,hpp,hh,hxx,inl,inc,C,H,CPP,HPP}";
-export const BUILTIN_SCHEMA = "c-insight-builtin-v6-ownership-c0.24.1-cpp0.23.4";
+export const BUILTIN_SCHEMA = "c-insight-builtin-v7-tokens-c0.24.1-cpp0.23.4";

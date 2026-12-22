@@ -5,6 +5,7 @@ import type { SourceRange } from "./model";
 import type { CallNode, LocationResult } from "../models/types";
 import { BUILTIN_EXTENSIONS } from "./model";
 import { isBuiltinCachePath } from "./cachePolicy";
+import { builtinLegend } from "./semanticTokens";
 
 const selector: vscode.DocumentSelector = ["c", "cpp"].map(language => ({ scheme: "file", language }));
 const completionKind: Record<number, vscode.CompletionItemKind> = {
@@ -67,7 +68,20 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
     return item;
   };
   const pending = new WeakMap<vscode.TextDocument, symbol>();
+  const legend = new vscode.SemanticTokensLegend(builtinLegend.tokenTypes, builtinLegend.tokenModifiers);
+  const colors = (doc: vscode.TextDocument, token: vscode.CancellationToken, range?: vscode.Range) =>
+    run(doc, token, async () => {
+      const data = await analysis.builtinColors?.tokens(doc, range, token);
+      return data && new vscode.SemanticTokens(data);
+    });
   return [
+    vscode.languages.registerDocumentSemanticTokensProvider(selector, {
+      onDidChangeSemanticTokens: analysis.builtinColors?.onDidChange,
+      provideDocumentSemanticTokens: colors,
+    }, legend),
+    vscode.languages.registerDocumentRangeSemanticTokensProvider(selector, {
+      provideDocumentRangeSemanticTokens: (doc, range, token) => colors(doc, token, range),
+    }, legend),
     vscode.languages.registerCompletionItemProvider(selector, {
       provideCompletionItems: (doc, pos, token, context) => run(doc, token, async () => {
         const trigger = context.triggerCharacter;

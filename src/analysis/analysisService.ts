@@ -30,6 +30,7 @@ import {
 import { MicrosoftSemanticProvider } from "./microsoftSemanticProvider";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import type { AnalysisBackend } from "../builtin/builtinService";
+import { BuiltinColors } from "../builtin/builtinColors";
 import { COMMANDS } from "../ids";
 import { copySourceProof } from "../builtin/sourceProvenance";
 import { MacroEncodingFallback } from "../clangd/macroEncodingFallback";
@@ -101,6 +102,7 @@ export class AnalysisService {
   };
   private readonly methodTiming = new Map<string, MutableMethodTiming>();
 
+  readonly builtinColors?: BuiltinColors;
   constructor(
     private readonly manager: ClangdManager,
     private readonly output?: vscode.OutputChannel,
@@ -109,6 +111,7 @@ export class AnalysisService {
     context?: vscode.ExtensionContext,
     private readonly selection?: { pending: boolean; suggest(): void },
   ) {
+    if (engine === "builtin" && backend) this.builtinColors = new BuiltinColors(backend);
     if (engine === "clangd") this.macroEncoding = new MacroEncodingFallback(manager, {
       request: <T>(client: import("vscode-languageclient/node").LanguageClient, method: string, params: unknown, token: vscode.CancellationToken) =>
         this.scheduler.schedule(`macro-encoding:${method}:${JSON.stringify(params)}:token-${this.tokenId(token)}`, requestPriority(method), async () => {
@@ -121,7 +124,7 @@ export class AnalysisService {
   get onDidChangeMacroEncodingStatus() { return this.macroEncoding?.onDidChangeStatus; }
   macroEncodingIssue(uri: vscode.Uri | undefined): string | undefined { return this.macroEncoding?.issue(uri); }
   invalidateMacroEncoding(): void { this.macroEncoding?.invalidate(); }
-  dispose(): void { this.macroEncoding?.dispose(); }
+  dispose(): void { this.macroEncoding?.dispose(); this.builtinColors?.dispose(); }
 
   requestSchedulerStats(): RequestSchedulerStats {
     return this.scheduler.stats();
