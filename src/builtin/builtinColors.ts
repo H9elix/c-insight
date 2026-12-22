@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import type { AnalysisBackend } from "./builtinService";
 import { BUILTIN_EXTENSIONS } from "./model";
 import { isBuiltinCachePath } from "./cachePolicy";
+import { TokenLines } from "./semanticTokens";
 
 /** Shared by the native editor and preview. Never invoke another extension's provider. */
 export class BuiltinColors implements vscode.Disposable {
@@ -10,14 +11,26 @@ export class BuiltinColors implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [];
   private epoch = 0;
   private disposed = false;
-  private cache = new WeakMap<vscode.TextDocument, { version: number; data: Uint32Array }>();
+  private cache = new WeakMap<vscode.TextDocument, { version: number; tokens: TokenLines }>();
+  private refresh?: NodeJS.Immediate;
 
   constructor(private readonly backend: AnalysisBackend) {
     const invalidate = () => { this.epoch++; this.cache = new WeakMap(); };
-    if (backend.onDidInvalidate) this.subscriptions.push(backend.onDidInvalidate(invalidate));
-    if (backend.onDidCommit) this.subscriptions.push(backend.onDidCommit(() => {
+    const changed = () => {
       invalidate();
-      this.emitter.fire();
+      if (!this.refresh) this.refresh = setImmediate(() => {
+        this.refresh = undefined;
+        if (!this.disposed) this.emitter.fire();
+      });
+    };
+    if (backend.onDidInvalidate) this.subscriptions.push(backend.onDidInvalidate(invalidate));
+    if (backend.onDidCommit) this.subscriptions.push(backend.onDidCommit(changed));
+    // A warm snapshot can become available without a new index commit.
+    let available = Boolean(backend.status?.available);
+    if (backend.onDidChange) this.subscriptions.push(backend.onDidChange(status => {
+      if (Boolean(status.available) === available) return;
+      available = Boolean(status.available);
+      changed();
     }));
   }
 
@@ -28,8 +41,13 @@ export class BuiltinColors implements vscode.Disposable {
     const status = this.backend.status;
     if (!status?.available && status?.state !== "idle") return;
     const cached = this.cache.get(doc);
-    if (!range && cached?.version === version) return cached.data;
+    if (cached?.version === version) return range ? cached.tokens.slice(range) : cached.tokens.data.slice();
     const epoch = this.epoch;
+    if (!range) {
+      // Let an already queued visible-range request reach the worker first.
+      await new Promise<void>(resolve => setImmediate(resolve));
+      if (this.disposed || token.isCancellationRequested || doc.isClosed || doc.version !== version || epoch !== this.epoch) return;
+    }
     const cancelled = new Int32Array(new SharedArrayBuffer(4));
     const listener = token.onCancellationRequested(() => Atomics.store(cancelled, 0, 1));
     try {
@@ -40,7 +58,10 @@ export class BuiltinColors implements vscode.Disposable {
       }, token);
       if (this.disposed || epoch !== this.epoch || token.isCancellationRequested ||
         doc.isClosed || version !== doc.version || !(data instanceof Uint32Array)) return;
-      if (!range) this.cache.set(doc, { version, data });
+      // VS Code may transfer the returned buffer. Keep an independent, bounded copy.
+      if (!range && data.byteLength <= 1024 * 1024) {
+        this.cache.set(doc, { version, tokens: new TokenLines(data.slice()) });
+      }
       return data;
     } finally {
       listener.dispose();
@@ -49,6 +70,7 @@ export class BuiltinColors implements vscode.Disposable {
 
   dispose(): void {
     this.disposed = true;
+    if (this.refresh) clearImmediate(this.refresh);
     for (const subscription of this.subscriptions) subscription.dispose();
     this.emitter.dispose();
   }

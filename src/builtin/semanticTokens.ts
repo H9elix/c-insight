@@ -34,7 +34,13 @@ function reference(use: IndexedOccurrence, resolve: (use: IndexedOccurrence) => 
   const member = (use.facts ?? 0) & UseFact.Member;
   // A receiver such as get_table()[i] may have an unknown type. Do not
   // borrow a same-name local's color or claim a method solely from "()".
-  const candidates = member && !use.member && !use.initializer ? [] : resolve(use);
+  let candidates = member && !use.member && !use.initializer ? [] : resolve(use);
+  // C permits a tag and a typedef to share a spelling: struct Frame vs Frame.
+  if ((use.facts ?? 0) & UseFact.Tag) candidates = candidates.filter(s => [5, 10, 23].includes(s.kind));
+  if ((use.facts ?? 0) & UseFact.TypeName) {
+    candidates = candidates.filter(s => [5, 10, 23, 26].includes(s.kind));
+    if (candidates.some(s => s.kind === 26)) candidates = candidates.filter(s => s.kind === 26);
+  }
   if (!candidates.length && (!member || use.call)) return;
   const common = candidates.length ? identify(candidates[0]) : { kind: type.property, flags: mod.classScope };
   for (let i = 1; i < candidates.length; i++) {
@@ -52,6 +58,44 @@ function reference(use: IndexedOccurrence, resolve: (use: IndexedOccurrence) => 
 export interface TokenRequest {
   range?: SourceRange;
   cancelled?: Int32Array;
+}
+
+/** Line offsets let a preview reuse full-document tokens without walking the prefix.
+ * A sliced stream starts with absolute UTF-16 coordinates again. */
+export class TokenLines {
+  private readonly lines: Uint32Array;
+  constructor(readonly data: Uint32Array) {
+    this.lines = new Uint32Array(data.length / 5);
+    let line = 0;
+    for (let i = 0; i < this.lines.length; i++) this.lines[i] = line += data[5 * i];
+  }
+
+  slice(range: SourceRange): Uint32Array {
+    const { data, lines } = this;
+    let first = 0, last = lines.length;
+    while (first < last) {
+      const mid = (first + last) >>> 1;
+      if (lines[mid] < range.start.line) first = mid + 1;
+      else last = mid;
+    }
+    let column = 0;
+    while (lines[first] === range.start.line && column + data[5 * first + 1] < range.start.character) {
+      column += data[5 * first++ + 1];
+    }
+    if (first === lines.length || lines[first] > range.end.line) return new Uint32Array();
+    const start = (lines[first] === range.start.line ? column : 0) + data[5 * first + 1];
+    last = first;
+    while (last < lines.length && lines[last] <= range.end.line) {
+      const offset = 5 * last;
+      column = (data[offset] ? 0 : column) + data[offset + 1];
+      if (lines[last] === range.end.line && column + data[offset + 2] > range.end.character) break;
+      last++;
+    }
+    if (first === last) return new Uint32Array();
+    const slice = data.slice(5 * first, 5 * last);
+    slice[0] = lines[first]; slice[1] = start;
+    return slice;
+  }
 }
 
 /** Encode sorted UTF-16 ranges as the five-integer VS Code wire format. */
@@ -80,8 +124,22 @@ export function classifyTokens(file: IndexedFile, request: TokenRequest,
     callbacks.set(name, found);
     return found;
   }
-  const identify: Identity = symbol => identity(symbol, callbackType);
-  for (const symbol of file.symbols) {
+  const identify: Identity = symbol => {
+    const token = identity(symbol, callbackType);
+    if (token.kind === type.function && symbol.qualifiedName.includes("::")) {
+      const members = named(symbol.name).filter(s => s.qualifiedName === symbol.qualifiedName &&
+        (s.kind === 6 || ((s.facts ?? 0) & SymbolFact.Method)));
+      if (members.length) {
+        token.kind = type.method;
+        token.flags = mod.classScope;
+        if (members.every(m => (m.facts ?? 0) & SymbolFact.Static)) token.flags |= mod.static;
+      }
+    }
+    return token;
+  };
+  for (let i = 0; i < file.symbols.length; i++) {
+    if ((i & 127) === 0 && stopped()) return;
+    const symbol = file.symbols[i];
     const line = symbol.selectionRange.start.line;
     if (range && (line < range.start.line || line > range.end.line)) continue;
     const token = identify(symbol);

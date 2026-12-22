@@ -17,6 +17,8 @@ export enum UseFact {
   Member = 2,
   Modification = 4,
   WrappedCallee = 8,
+  TypeName = 16,
+  Tag = 32,
 }
 export interface IndexedSymbol {
   id: string; name: string; qualifiedName: string; kind: number;

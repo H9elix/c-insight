@@ -317,6 +317,7 @@ function extractFile(uri: string, text: string, language: IndexedFile["language"
       if (expression.parent?.type === "qualified_identifier") expression = expression.parent;
       occurrences.push({ name: node.text, range: rangeOf(node), start: node.startIndex, scope, owner,
         facts: prototypes.has(node.startIndex) ? UseFact.PrototypeParameter :
+          node.type === "type_identifier" ? (parent && tags[parent.type] ? UseFact.Tag : UseFact.TypeName) :
           (field || parent?.type === "field_designator" ? UseFact.Member : 0) | expressionFacts(expression),
         call: expression.parent?.type === "call_expression" && expression.parent.childForFieldName("function")?.id === expression.id,
         member: field ? memberChain(parent.childForFieldName("argument")) : undefined,

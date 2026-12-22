@@ -133,7 +133,7 @@ AnalysisService（调度、计时、统一结果）
 
 `gb18030Fallback` 在默认编码为 UTF-8 时用全文件严格验证和 GB18030 字节往返校验替代猜测。`builtinBatchActions.ts` 合并单选、多选及已入库文件的编码操作；`BuiltinService` 按工作区根和 URI 保存规则，单次增量更新选中文件。规则摘要进入磁盘快照兼容键，不改变运行中的工程范围键。工作线程按提交代次统计实际编码及来源，磁盘结果携带编码，内存覆盖层不沿用磁盘编码。`openSourceDocument` 只在首次打开目标时传入支持的编码；对既有文档复用缓冲区，保留位置指纹校验。
 
-`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/builtin-<工作区标识>.json.gz`，并提供内部文件排除规则。快照格式 `c-insight-builtin-v6-ownership-…` 保留编码元数据、下标后的成员链、初始化表达式归属与指定字段的类型路径。`memberChain` 沿 `subscript_expression.argument` 提取基座，下标表达式内部的标识符独立绑定。旧版 `v4-encoding`、`v5-subscript` 模型不进入查询表，成功替换匹配当前配置的旧快照后向当前工程发送升级提示；只读写当前命名空间，不探测、迁移或删除旧名称和扩展私有缓存。`SnapshotCache.save(changed, snapshot, current?)` 使用原子写入和代次保护；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，预览使用 TextMate 语法着色。底层 Tree-sitter 依赖和 WASM 技术名称不变，复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/builtin-index.zh-CN.md)。
+`cachePolicy.ts` 选择首个工程目录的 `.c-insight/index/builtin-<工作区标识>.json.gz`，并提供内部文件排除规则。快照格式 `c-insight-builtin-v6-ownership-…` 保留编码元数据、下标后的成员链、初始化表达式归属与指定字段的类型路径。`memberChain` 沿 `subscript_expression.argument` 提取基座，下标表达式内部的标识符独立绑定。旧版 `v4-encoding`、`v5-subscript` 模型不进入查询表，成功替换匹配当前配置的旧快照后向当前工程发送升级提示；只读写当前命名空间，不探测、迁移或删除旧名称和扩展私有缓存。`SnapshotCache.save(changed, snapshot, current?)` 使用原子写入和代次保护；未保存覆盖层不落盘。内置后端经 `AnalysisBackend` 接入，不调用外部提供程序，类型层次明确不可用，编辑器和代码预览共用 `semanticTokens.ts` 的符号类别与修饰符。`builtinColors.ts` 管理文档版本、取消、缓存切片和索引换代；预览在 TextMate 语法上叠加符号分类。底层 Tree-sitter 依赖和 WASM 技术名称不变，复制脚本仅打包三个运行资产。测试入口为 `builtinIndex`、`builtinEncoding`、`builtinScheduling`、`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 及 `npm run test:e2e:builtin`。`npm run benchmark:builtin:update -- --baseline <提交哈希>` 使用临时合成文件对照单文件保存；`npm run benchmark:builtin -- /path/to/source` 只读测量首次/暖恢复，前台就绪与持久化等待分开报告。配置和使用见[内置索引指南](../user/builtin-index.zh-CN.md)。
 
 引擎配置由纯模型 `analysisEngineModel.ts` 严格解析，只接受 `clangd`、`microsoft`、`builtin`。`analysisEngine.ts` 在激活及引擎设置变化时报告无效值；普通 `readConfiguration()` 不读取引擎，运行期诊断使用启动时已捕获的引擎，避免一次无效编辑破坏后台 UI。启动无效时不创建分析后端；运行期无效时保留当前引擎。会话解析拒绝旧 `tree-sitter` 标记，不将其丢弃后解释为默认 clangd。
 
@@ -183,7 +183,7 @@ AnalysisService（调度、计时、统一结果）
 | `treeNode.ts` | 通用树节点结构、状态节点和 `MutableTreeProvider`；为带源码位置的普通节点绑定统一激活命令和窗口作用域。 |
 | `codePreviewProvider.ts` | 代码预览 Webview、CSP、源码加载、语义着色、可点击符号、单/双击导航、历史、增量滚动、相同目标元数据更新、锁定（Lock）、滚动/指针交互与上下文代次的写入仲裁、编辑范围感知与 200 ms 重绘合并，以及源码 `<code>` 元素的宿主预格式样式重置。 |
 | `previewTextMate.ts`、`previewTextMateWorker.ts` | 内置索引的预览按需启动共享工作线程，使用随包提供的 C/C++ 语法和 Oniguruma WASM，缓存跨行状态并返回 UTF-16 着色区间。 |
-| `sourceHighlight.ts` | C/C++ 词法回退高亮、语义令牌（Semantic Tokens）解码、HTML 转义及精确目标范围叠加。 |
+| `sourceHighlight.ts` | C/C++ 词法回退高亮、语义令牌（Semantic Tokens）解码、与语法区间合并、HTML 转义及精确目标范围叠加。 |
 | `previewColors.ts` | 纯配色模型：主题变量/固定深浅预设、独立类别覆盖、严格六位颜色校验和样式生成；不访问 VS Code、源码或分析引擎。 |
 | `sourceLineCache.ts` | 引用和预览所需源码行的有界缓存。 |
 | `previewRange.ts` | 向上/向下加载、范围裁剪和恢复的纯算法。 |

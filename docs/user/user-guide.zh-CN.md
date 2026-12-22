@@ -1598,9 +1598,9 @@ clangd 模式下的可靠性判断依据：
 | `cInsight.codePreview.semanticHighlighting` | boolean | `true` | `true` / `false` | 控制三种引擎的预览语义着色，关闭后保留语法着色 |
 | `cInsight.codePreview.colorScheme` | string | `"theme"` | `"theme"`、`"fixed-dark"`、`"fixed-light"` | 跟随主题、固定深色或固定浅色；只改变预览源码配色 |
 | `cInsight.codePreview.tokenColors` | object | `{}` | 类别名到 `#RRGGBB` 字符串的映射 | 独立覆盖指定语义或词法类别的颜色；未指定类别使用所选预设 |
-| `cInsight.codePreview.semanticTokenTimeout` | number | `1500` | 100–10000 | 等待语义令牌的最长毫秒数；超时后立即使用词法高亮显示，不阻塞预览导航 |
-| `cInsight.codePreview.semanticTokenCacheSize` | number | `32` | 1–256 | 内存中最多保留的按文档及其版本区分的语义令牌结果数 |
-| `cInsight.codePreview.semanticTokenCacheMaximumMegabytes` | number | `16` | 1–256 | 已完成语义令牌缓存允许占用的近似总内存 MiB；与条目数限制同时生效 |
+| `cInsight.codePreview.semanticTokenTimeout` | number | `1500` | 100–10000 | 等待语义令牌的最长毫秒数；内置索引最多等待 250 ms，超时保留语法着色 |
+| `cInsight.codePreview.semanticTokenCacheSize` | number | `32` | 1–256 | clangd 和微软模式按文档版本缓存的语义令牌结果数上限 |
+| `cInsight.codePreview.semanticTokenCacheMaximumMegabytes` | number | `16` | 1–256 | clangd 和微软模式已完成语义令牌缓存的近似总内存上限（MiB），与条目数限制同时生效 |
 | `cInsight.codePreview.incrementalLoading` | boolean | `true` | `true` / `false` | 滚动到代码预览上下边缘时是否继续加载源码 |
 | `cInsight.codePreview.loadBatchLines` | number | `50` | 10–500 | 新目标显示前在上下各预读的源码行数，也是之后每次向上或向下增量加载的行数 |
 | `cInsight.codePreview.maximumLoadedLines` | number | `1000` | 50–10000 | 代码预览 DOM 同时保留的最大源码行数；超过后裁剪远离滚动方向的一端 |

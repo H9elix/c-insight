@@ -14,6 +14,7 @@ import { IndexConsent, indexScopeId } from "./indexConsent";
 import { SnapshotCache } from "./snapshotCache";
 
 export interface AnalysisBackend {
+  readonly onDidChange?: vscode.Event<BuiltinIndexStats>;
   readonly onDidCommit?: vscode.Event<number>;
   readonly onDidInvalidate?: vscode.Event<void>;
   readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog" | "ignored" | "setIgnored" |

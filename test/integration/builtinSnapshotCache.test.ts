@@ -44,7 +44,7 @@ describe("project-local snapshot persistence without legacy compatibility", () =
     assert(!(await readdir(join(location.projectRoot!, ".c-insight/index"))).some(file => file.endsWith(".tmp")));
     await cache.save(true, stream()); assert.equal(cache.status.cacheSaved, true); assert.equal(cache.status.cacheWarning, undefined);
   });
-  for (const legacy of ["v4-encoding", "v5-subscript"]) it(`replaces ${legacy} only after a successful rebuild (CI-REG-063)`, async () => {
+  for (const legacy of ["v4-encoding", "v5-subscript", "v6-ownership"]) it(`replaces ${legacy} only after a successful rebuild (CI-REG-063)`, async () => {
     const location = await fixture(legacy);
     await mkdir(join(location.projectRoot!, ".c-insight/index"), { recursive: true });
     const old = gzipSync(JSON.stringify({ schema: `c-insight-builtin-${legacy}-c0.24.1-cpp0.23.4`, key: "fixture", files: [] }));

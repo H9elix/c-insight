@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { BuiltinParser } from "../../src/builtin/parser";
 import { BuiltinIndex } from "../../src/builtin/index";
-import { builtinLegend, type TokenRequest } from "../../src/builtin/semanticTokens";
+import { builtinLegend, classifyTokens, TokenLines, type TokenRequest } from "../../src/builtin/semanticTokens";
 import { decodeSemanticTokens } from "../../src/views/sourceHighlight";
 import { packFile, unpackFile } from "../../src/builtin/codec";
 import type { IndexedFile, SourcePosition } from "../../src/builtin/model";
@@ -53,6 +53,34 @@ function colors(source: string, extension = "c", extra: Record<string, string> =
 }
 
 describe("Built-in Index token identities", () => {
+  it("resolves only the visible range and cooperatively stops long passes", () => {
+    const { models } = fixture({ "long.c": "int f(int x) {\n" + "x++;\n".repeat(2000) + "return x; }" });
+    let count = 0;
+    const cancelled = new Int32Array(new SharedArrayBuffer(4));
+    const resolve = () => { if (++count === 50) Atomics.store(cancelled, 0, 1); return []; };
+    classifyTokens(models["long.c"], { range: { start: { line: 1700, character: 0 },
+      end: { line: 1710, character: 1 } } }, resolve, () => []);
+    assert.equal(count, 11);
+    assert.equal(classifyTokens(models["long.c"], { cancelled }, resolve, () => []), undefined);
+    assert(count >= 50 && count < 180);
+  });
+  it("distinguishes tags from their C aliases and recognizes out-of-class definitions", () => {
+    const c = colors("typedef struct F {int x;} F; int f(F *x, struct F *y) { return x->x + y->x; }");
+    assert.deepEqual(c.named("F").map(t => t.type), ["struct", "type", "type", "struct"]);
+    const cpp = colors("struct S { static int get(); }; int S::get() { return 1; } int run() { return S::get(); }", "cpp");
+    assert.deepEqual(cpp.named("get").map(t => t.type), ["method", "method", "method"]);
+    assert(cpp.named("get").every(t => t.modifiers.includes("static")));
+  });
+  it("uses the same UTF-16 ranges from the cached stream and the live index", () => {
+    const { index, uri } = colors("int a, b, c;\n\nint sum() { return a + b + c; }\n");
+    const tokens = new TokenLines(index.semanticTokens(uri)!);
+    for (const line of [0, 1, 2, 3]) for (const character of [0, 4, 8, 20, 40]) {
+      for (const end of [{ line, character: character + 9 }, { line: 4, character: 0 }]) {
+        const range = { start: { line, character }, end };
+        assert.deepEqual(tokens.slice(range), index.semanticTokens(uri, { range }));
+      }
+    }
+  });
   for (const lang of ["c", "cpp"]) {
     it("separates pointer roles, indirect calls and write targets in " + lang, () => {
       const { named } = colors(`struct Hooks { Handler run; int n; };

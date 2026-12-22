@@ -61,6 +61,7 @@ export async function run(): Promise<void> {
   assert((await analysis.documentSymbols(main.uri)).some(symbol => symbol.name === "main"));
   assert.equal(startup.length, 0, "Local outlines must not start project progress");
   assert.equal(builtin.status.needsConsent, true);
+  assert(!await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", main.uri));
   assert.deepEqual(await vscode.commands.executeCommand("vscode.executeDefinitionProvider", main.uri, position), []);
   const unbuilt = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", main.uri, position.translate(0, 2));
   assert(!unbuilt.items.some(item => item.label === "report" && item.detail?.includes("api.")));
@@ -153,6 +154,9 @@ export async function run(): Promise<void> {
   const previewDeadline = Date.now() + 15000;
   while (!preview.view?.webview.html.includes("report") && Date.now() < previewDeadline) await new Promise(resolve => setTimeout(resolve, 50));
   assert(preview.view?.webview.html.includes("report"), "Real Code Preview must render the source");
+  const sourceHtml = preview.view?.webview.html ?? "";
+  assert(/class="sem sem-function [^"]*">report<\/span>/.test(sourceHtml), "Preview should color the report definition");
+  assert.equal(sourceHtml.match(/class="sem sem-parameter [^"]*">value<\/span>/g)?.length, 2);
   await verifyPreviewCandidates(views, analysis, root);
   const macro = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "macros.c"));
   const macroRoots = await callRepository.prepare(macro.uri, new vscode.Position(1, 9), undefined, { macroCallers: true });

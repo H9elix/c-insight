@@ -15,6 +15,15 @@
 
 打包检查另外核对源索引工作线程、三个 WASM 文件的头部与哈希、各平台原生搜索程序、目标元数据、相同公共载荷和完整校验和。
 
+### 2.1 编辑器与代码预览着色
+
+1. 在新工程暂缓建库，打开 C 文件，确认未产生工程索引。建立索引后执行“开发人员: 检查编辑器令牌和作用域”（Developer: Inspect Editor Tokens and Scopes）。
+2. 在 `int add(int n) { int x = n; return x + n; }` 上检查形参及其两处使用为 `parameter`，局部变量为 `variable.functionScope`。在内层块声明同名变量，检查块内外类别不同。删除该声明，未保存时应恢复形参类别。
+3. 在 `int call(int (*cb)(int), int n) { n++; return (*cb)(n); }` 上检查 `cb` 的 `functionPointer` 和调用点的 `indirectCall`，仅 `n++` 带 `modification`。
+4. 在代码预览向上、向下加载源码，检查参数、注释和字符串的颜色及目标标记。关闭 `cInsight.codePreview.semanticHighlighting` 后保留语法着色，编辑器仍可独立着色。激活外部语言服务，检查编辑器由外部服务接管，预览仍使用内置索引。
+
+自动回归：`builtinIndex` 比较索引冷暖结果和缓存跨行切片；`codePreview` 核对语法叠加与转义；`npm run test:e2e:builtin` 在真实扩展宿主检查建库权限、全文和指定范围、未保存的同名形参与字段、撤销修改后的失效，以及预览中的函数和形参。
+
 ## 3. FFmpeg 只读规模检查
 
 输入为本地 FFmpeg 工作副本，Git 基线 `468a743af1`，包含 4 项本地变动。测试不修改该工程，不提交其源码或日志；快照放入临时目录并在结束后清理。执行方式如下：

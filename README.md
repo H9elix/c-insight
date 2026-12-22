@@ -118,7 +118,7 @@ Run **C Insight: Getting Started** for a guided tour. The first time you open C/
 
 With Built-in Index, choose **Build Index** to start scanning a new project. If you defer, use the yellow **C Insight: No index built** status item to start later. You can browse files, inspect the current document's symbols and search text in the meantime.
 
-In the editor, use **F12** for definitions, **Shift+F12** for references and **Ctrl+Space** for suggestions, including members after `.`, `->` and simple C++ `::` qualifiers. Built-in Index also supplies hover signatures, current-file highlights, Outline, breadcrumbs, workspace symbols and Call Hierarchy. If an active clangd or Microsoft C/C++ language service handles the editor, C Insight pauses its native providers and keeps its own views on the built-in index.
+In the editor, use **F12** for definitions, **Shift+F12** for references and **Ctrl+Space** for suggestions, including members after `.`, `->` and simple C++ `::` qualifiers. Built-in Index distinguishes parameters, locals, fields, functions and macros in both the editor and Code Preview. It also supplies hover signatures, current-file highlights, Outline, breadcrumbs, workspace symbols and Call Hierarchy. If an active clangd or Microsoft C/C++ language service handles the editor, C Insight pauses its native providers and keeps its own views on the built-in index.
 
 During background updates the last committed index stays available. Updating or rebuilding retains your browsing results until the next query. **C Insight: Refresh** waits for fresh data and re-queries the current results.
 

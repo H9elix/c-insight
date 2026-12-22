@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { manageEditorProviders } from "../../../src/builtin/editorIntegration";
+import { decodeSemanticTokens } from "../../../src/views/sourceHighlight";
+
+async function nativeColors(doc: vscode.TextDocument, range?: vscode.Range) {
+  const legend = await vscode.commands.executeCommand<vscode.SemanticTokensLegend>("vscode.provideDocumentSemanticTokensLegend", doc.uri);
+  const tokens = range
+    ? await vscode.commands.executeCommand<vscode.SemanticTokens>("vscode.provideDocumentRangeSemanticTokens", doc.uri, range)
+    : await vscode.commands.executeCommand<vscode.SemanticTokens>("vscode.provideDocumentSemanticTokens", doc.uri);
+  assert(tokens?.data.length && legend.tokenModifiers.includes("indirectCall"));
+  return decodeSemanticTokens(tokens.data, legend, 0, doc.lineCount);
+}
 
 async function verifyRegistrationLifecycle(): Promise<void> {
   const guards: Array<() => boolean> = [], transitions: string[][] = [];
@@ -27,6 +37,11 @@ async function verifyRegistrationLifecycle(): Promise<void> {
 
 export async function verifyBuiltinEditor(doc: vscode.TextDocument, position: vscode.Position): Promise<void> {
   await verifyRegistrationLifecycle();
+  const full = await nativeColors(doc);
+  const visible = await nativeColors(doc, doc.lineAt(position.line).range);
+  assert.deepEqual([...visible.keys()], [position.line]);
+  assert.deepEqual(visible.get(position.line), full.get(position.line));
+  assert(full.get(position.line)?.some(t => t.start === position.character && t.type === "function"));
   const query = <T>(command: string) => vscode.commands.executeCommand<T[]>(command, doc.uri, position);
   const definitions = await query<vscode.Location>("vscode.executeDefinitionProvider");
   assert.equal(definitions.length, 1);
@@ -69,6 +84,10 @@ export async function verifyDirtyEditor(doc: vscode.TextDocument): Promise<void>
   assert(await vscode.workspace.applyEdit(edit));
   try {
     const field = doc.positionAt(start + source.indexOf(".cmd_id") + 1);
+    const spans = (await nativeColors(doc)).get(field.line)!;
+    const names = spans.filter(t => doc.lineAt(field.line).text.slice(t.start, t.start + t.length) === "cmd_id");
+    assert.deepEqual(names.map(t => t.type), ["parameter", "property", "parameter"]);
+    assert.deepEqual(names.map(t => t.modifiers.includes("modification")), [false, true, false]);
     const suggestions = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", doc.uri, field, ".");
     assert(suggestions.items.some(item => item.label === "cmd_id" && item.kind === vscode.CompletionItemKind.Field));
     const highlights = (position: vscode.Position) =>
@@ -82,5 +101,6 @@ export async function verifyDirtyEditor(doc: vscode.TextDocument): Promise<void>
     restore.delete(doc.uri, new vscode.Range(doc.positionAt(start), doc.positionAt(start + source.length)));
     assert(await vscode.workspace.applyEdit(restore));
   }
-  console.log("BUILTIN_NATIVE_DIRTY: subscripted member completion and field/parameter isolation passed.");
+  assert(!(await nativeColors(doc)).has(doc.positionAt(start).line + 2));
+  console.log("BUILTIN_NATIVE_DIRTY: semantic colors, subscripted member completion and field/parameter isolation passed.");
 }
