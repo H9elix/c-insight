@@ -1,6 +1,6 @@
 # C Insight 历史问题驱动测试指南
 
-本指南基于当前 `0.25.12` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `65` 条记录。
+本指南基于当前 `0.25.12` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `66` 条记录。
 
 本指南及案例库中的源码和测试链接面向 GitHub 或完整源码工作副本；从已安装扩展阅读时，请到项目仓库打开这些文件。
 
@@ -45,7 +45,7 @@
 | 内置索引编码和缓存策略 | 058–060、064–065 | `builtinEncoding`、`builtinWorker` 检查短 GBK 注释、手动覆盖、混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
 | 新用户引导和工程索引确认 | 006、041、059、063、065 | `gettingStarted`、`analysisEngineConfiguration`、`indexConsent` 及[引导宿主测试](../../test/e2e/suite/onboarding.ts)检查取消、保存范围、静默、首次建立与兼容快照；多根变化及普通刷新由内置索引宿主测试覆盖 |
 | 状态栏问题处理与引擎恢复 | 001、006、044、059、061 | `reliabilityStatusPresentation` 覆盖进度与故障并存；[中文提示测试](../../test/unit/analysisLocalization.test.ts)使用实际语言包核对悬停、问题数、缓存原因、微软配置及数据库通知操作。`npm run test:e2e:onboarding` 中的[状态栏宿主测试](../../test/e2e/suite/statusActions.ts)覆盖启动失败、修正路径、编译数据库异常、缺失微软扩展、通用入口和取消菜单。按[引导验收第 5 节](onboarding-smoke.zh-CN.md)检查真实文件选择器、中文界面及远程工作区 |
-| clangd 启动、客户端、日志 | 001–006 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
+| clangd 启动、客户端、日志 | 001–006、066 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery` 单测；协议集成和 clangd E2E |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038、063 | `builtinProgress` 检查进度节流与耗时，`builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
 | 内置索引进度与耗时 | 059、060 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel`、`reliabilityStatusPresentation` 覆盖进度、节流、完成时刻、耗时、报告和警告计数；内置宿主通过 `builtinEncoding`、`builtinLimits` 和 `builtinBatch` 检查跳过明细、警告忽略与恢复、跨页多选、合并重试、大小例外和预算调高；另测更新失败及恢复、短更新静默、重建与重绘隔离。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
@@ -191,6 +191,8 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 39. 内置索引原生编辑器（关联 CI-REG-006、059、063）：在未建库、已建库和外部语言服务启用时分别检查原生导航、当前文档统一高亮、补全和调用层次。用 `p[i].id = id` 确认字段和形参各自独立。检查冲突解除后恢复、过期结果丢弃，见[原生编辑器验收](builtin-index.zh-CN.md#15-原生编辑器)。
 
 40. 内置索引恢复（[CI-REG-065](historical-issues.zh-CN.md#ci-reg-065)）：保持工程和索引配置不变，确认快照已保存后连续重载两次，检查未变化模型的解析数为 0。移走测试快照，暂缓重建，检查刷新不启动扫描、状态栏可恢复重建、确认后只启动一次。
+
+41. 编译数据库变更提示（[CI-REG-066](historical-issues.zh-CN.md#ci-reg-066)）：在 clangd 工程中核对活动数据库路径，间隔两秒分别测试未保存编辑、只保存源码、改非活动库、只更新时间戳、原样写回、仅改 JSON 排版和实际修改编译宏。记录事件、内容摘要、通知次数及选择“稍后”后的引擎状态。前三项应无提示；时间戳、原样写回和排版变动的误报待修复。实际改宏应保留提示，并验证短时间连续写入只提示一次。
 
 ## 7. 新问题登记模板与维护流程
 
