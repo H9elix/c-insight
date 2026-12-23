@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.12
+
+- Built-in Index now colors C/C++ symbols by declaration and scope in the editor and Code Preview. Distinguish parameters, local variables, file-local variables, globals and members. Customize editor colors for function pointers, indirect calls and direct writes.
+- Code Preview shows syntax colors first, then adds symbol colors to visible code, including lines loaded as you scroll in either direction.
+- Fixed repeated parsing of unchanged files when reopening large projects. C Insight reuses compatible snapshots and checks for changes on demand.
+- If a previously indexed project has no usable snapshot, C Insight asks before rebuilding. Rebuild now, defer or switch engines. Document Symbols remains available while you wait, and you can start the rebuild from the yellow status bar item.
+
 ## 0.25.11
 
 - Switch Callers and Callees between a vertical list and a horizontal tree from each view’s title bar. Each direction remembers its own layout across sessions, including in combined views.

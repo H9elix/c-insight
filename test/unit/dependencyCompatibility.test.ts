@@ -46,13 +46,14 @@ async function clientMatcher(): Promise<(pattern: unknown, resource: { fsPath: s
 describe("security override dependency compatibility", () => {
   it("uses explicit consumer overrides compatible with npm 10 lock validation", () => {
     const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
-      overrides: Record<string, { minimatch?: string; glob?: string; "css-what"?: string }>;
+      overrides: Record<string, { minimatch?: string; glob?: string; "css-what"?: string; domutils?: string }>;
     };
     for (const consumer of ["vscode-languageclient", "@vscode/vsce", "@typescript-eslint/typescript-estree"]) {
       assert.equal(manifest.overrides[consumer]?.minimatch, "11.0.10", consumer);
     }
     assert.equal(manifest.overrides["@vscode/l10n-dev"]?.glob, "14.0.8");
     assert.equal(manifest.overrides["css-select"]?.["css-what"], "8.1.0");
+    assert.equal(manifest.overrides["css-select"]?.domutils, "4.1.2");
     assert.equal(Object.keys(manifest.overrides).some(key => key.startsWith("minimatch")), false);
   });
 
@@ -146,6 +147,7 @@ describe("security override dependency compatibility", () => {
     const root = parse('<main><p>Skip</p><p class="label">Open <strong>file</strong></p></main>');
     const label = root.querySelector("main > p.label");
     assert.ok(label);
+    assert.deepEqual(root.querySelectorAll("main > p").map(p => p.text), ["Skip", "Open file"]);
     assert.equal(NodeHtmlMarkdown.translate(label.outerHTML), "Open **file**");
   });
 

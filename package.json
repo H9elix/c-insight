@@ -2,7 +2,7 @@
   "name": "c-insight",
   "displayName": "C Insight",
   "description": "%extension.description%",
-  "version": "0.25.11",
+  "version": "0.25.12",
   "publisher": "H9elix",
   "author": {
     "name": "H9elix"
@@ -182,7 +182,8 @@
       "glob": "14.0.8"
     },
     "css-select": {
-      "css-what": "8.1.0"
+      "css-what": "8.1.0",
+      "domutils": "4.1.2"
     }
   },
   "contributes": {
