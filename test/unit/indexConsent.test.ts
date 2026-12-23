@@ -20,9 +20,11 @@ function fixture() {
     workspace: { get workspaceFolders() { return f.roots.map(uri => ({ uri })); },
       getConfiguration: () => ({ get: () => f.engine }) },
     l10n: { t: (s: string) => s },
-    window: { showInformationMessage: async (_: string, ...options: string[]) => {
+    window: { showInformationMessage: async (message: string, ...options: string[]) => {
       f.prompts++;
-      assert.deepEqual(options, ["Build Index", "Not Now", "Don't Ask Again for This Project", "Switch Analysis Engine…"]);
+      assert.deepEqual(options, message.includes("Rebuild the Built-in Index")
+        ? ["Rebuild Index", "Rebuild Later", "Switch Analysis Engine…"]
+        : ["Build Index", "Not Now", "Don't Ask Again for This Project", "Switch Analysis Engine…"]);
       return options[(await f.answer) ?? -1];
     } },
     commands: { executeCommand: (id: string) => commands.push(id) },
@@ -50,11 +52,43 @@ it("defers until reload, mutes only the current roots, and remembers a later man
   f.roots = []; assert(!f.open().required);
 });
 
-it("checks a compatible snapshot once and reuses approval after cache removal", async () => {
+it("checks a compatible snapshot once and asks again if it disappears (CI-REG-065)", async () => {
   const f = fixture(); f.valid = true;
   const gate = f.open(); gate.suggest(); await gate.check(); await settle();
   assert.equal(f.prompts, 0); assert.equal(f.probes, 1);
-  f.valid = false; assert(!f.open().required);
+  const warm = f.open();
+  await warm.check(true); await warm.check(true);
+  assert.equal(f.probes, 2); assert(!warm.required); assert.equal(f.prompts, 0);
+  f.valid = false;
+  for (const answer of [1, undefined, 0]) {
+    f.answer = answer;
+    const next = f.open();
+    await next.check(); assert(next.needsValidation);
+    await Promise.all([next.check(true), next.check(true)]);
+    assert(next.required && next.needsRebuild);
+    next.suggest(); await settle(); next.suggest(); await settle();
+  }
+  assert.equal(f.prompts, 3); assert.equal(f.probes, 5);
+  assert.deepEqual(f.commands, [ids.COMMANDS.BUILTIN_UPDATE_INDEX]);
+});
+
+it("ignores a rebuild answer superseded by manual indexing or a different scope", async () => {
+  for (const action of ["manual", "roots", "engine", "switch", "dispose"]) {
+    const f = fixture();
+    f.open().allow();
+    const gate = f.open();
+    let answer!: (n: number) => void;
+    f.answer = new Promise<number>(r => { answer = r; });
+    await gate.check(true); await settle();
+    assert.equal(f.prompts, 1);
+    if (action === "manual") { gate.allow(); assert(!gate.required && !gate.needsValidation); }
+    if (action === "roots") { f.roots = ["file:///other"]; gate.reset(); }
+    if (action === "engine") f.engine = "clangd";
+    if (action === "dispose") gate.dispose();
+    answer(action === "switch" ? 2 : 0);
+    await settle();
+    assert.deepEqual(f.commands, action === "switch" ? [ids.COMMANDS.SELECT_ENGINE] : []);
+  }
 });
 
 it("routes build and switch through commands, ignoring stale replies after root or engine changes", async () => {

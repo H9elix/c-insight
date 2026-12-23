@@ -65,7 +65,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     this.consent = new IndexConsent(context.workspaceState, async () => {
       const { location, key, snapshotKey } = this.indexScope();
       if (!await new SnapshotCache(location).exists()) return false;
-      await this.ensureInitialized(true);
+      await this.ensureInitialized(!this.consent.needsValidation);
       return Boolean(await this.send("checkCache", { ...location, key, snapshotKey }));
     }, output);
     this.subscriptions.push(this.consent);
@@ -94,7 +94,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   get status(): BuiltinIndexStats {
-    if (this.consent.required) return { ...emptyBuiltinStats(), available: false, fullScans: this.fullScans, needsConsent: true };
+    if (this.consent.required) return { ...emptyBuiltinStats(), available: false, fullScans: this.fullScans,
+      needsConsent: true, needsRebuild: this.consent.needsRebuild };
     if (this.failure) return { ...this.stats, workerFailed: true, state: "failed", available: false, progress: undefined, updating: false };
     return { ...this.stats, ...this.progress.snapshot, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
@@ -108,7 +109,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   async whenIdle(): Promise<void> {
-    if (this.consent.required) return;
+    if (this.consent.needsValidation) await this.consent.check(true);
+    if (this.consent.required || this.consent.needsValidation) return;
     await this.ensureInitialized(); if (this.buildError) throw this.buildError; await this.reconcile();
   }
   refresh(): Promise<void> { return this.maintain(false); }
@@ -204,6 +206,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   private maintain(rebuild: boolean): Promise<void> {
+    if (this.consent.needsValidation) return this.consent.check(true).then(() =>
+      this.consent.required ? undefined : this.maintain(rebuild));
     if (this.consent.required) return Promise.reject(new vscode.CancellationError());
     const epoch = this.journal.currentEpoch;
     if (this.maintenance?.epoch === epoch && (this.maintenance.rebuild || !rebuild)) return this.maintenance.promise;
@@ -226,8 +230,9 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   async request(method: string, params: any, token?: vscode.CancellationToken): Promise<unknown> {
     if (token?.isCancellationRequested) throw new vscode.CancellationError();
-    if (this.consent.required) {
-      await this.consent.check();
+    if (this.consent.required || this.consent.needsValidation) {
+      await this.observe(this.consent.check(true), token);
+      if (this.consent.needsValidation) throw new vscode.CancellationError();
       if (this.consent.required) {
         this.consent.suggest();
         if (method !== "textDocument/documentSymbol") throw new vscode.CancellationError();
@@ -325,7 +330,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   private async ensureIndexed(): Promise<void> {
     while (this.journal.pending || this.indexing) {
-      if (this.consent.required) return;
+      if (this.consent.required || this.consent.needsValidation) return;
       if (!this.indexing) {
         const batch = this.journal.take();
         const operation = batch.rebuild ? "rebuild" : !batch.full ? "incremental" : this.status.available ? "check" : "build";

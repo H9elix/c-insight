@@ -41,6 +41,7 @@ export interface IndexedFile {
 }
 export interface BuiltinIndexStats {
   needsConsent?: boolean;
+  needsRebuild?: boolean;
   workerFailed?: boolean;
   progress?: BuiltinProgress; timings?: BuiltinTimings;
   state: "idle" | "indexing" | "ready" | "failed";

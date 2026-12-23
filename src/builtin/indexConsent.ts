@@ -13,17 +13,21 @@ type Decision = "allow" | "mute";
 export class IndexConsent implements vscode.Disposable {
   private scope = indexScopeId();
   private decision: Decision | undefined;
+  private verified = false;
+  private pendingRebuild = false;
   private revision = 0;
   private prompted = new Set<string>();
   private probe?: Promise<void>;
   private disposed = false;
-  private readonly changed = new vscode.EventEmitter<"reset" | "existing" | Decision>();
+  private readonly changed = new vscode.EventEmitter<"reset" | "existing" | "rebuild" | Decision>();
   readonly onDidChange = this.changed.event;
 
   constructor(private readonly state: vscode.Memento, private readonly existingIndex: () => Promise<boolean>,
     private readonly log: vscode.OutputChannel) { this.decision = this.read(); }
 
-  get required(): boolean { return !!this.scope && this.decision !== "allow"; }
+  get required(): boolean { return !!this.scope && (this.decision !== "allow" || this.pendingRebuild); }
+  get needsValidation(): boolean { return this.decision === "allow" && !this.verified && !this.pendingRebuild; }
+  get needsRebuild(): boolean { return this.pendingRebuild; }
   private read(): Decision | undefined {
     return this.scope ? this.state.get<Decision>("builtinConsent." + this.scope) : undefined;
   }
@@ -32,44 +36,64 @@ export class IndexConsent implements vscode.Disposable {
     this.revision++;
     this.scope = indexScopeId();
     this.decision = this.read();
+    this.verified = this.pendingRebuild = false;
     this.probe = undefined;
     this.changed.fire("reset");
   }
 
-  allow(): void { if (this.required) this.remember("allow"); }
+  allow(): void { if (this.scope && !this.verified) this.remember("allow"); }
 
   private remember(decision: Decision, existing = false): void {
     if (!this.scope || this.disposed) return;
     this.revision++;
     this.decision = decision;
+    this.verified = decision === "allow";
+    this.pendingRebuild = false;
     void this.state.update("builtinConsent." + this.scope, decision).then(undefined, error =>
       this.log.appendLine("Could not persist index preference: " + String(error)));
     this.changed.fire(existing ? "existing" : decision);
   }
 
-  // On upgrade, validate the existing snapshot before treating it as a previous build.
-  async check(): Promise<void> {
-    if (!this.required || this.decision || this.disposed) return;
+  // Prior approval permits warm reuse, not silently starting over. Only probe
+  // an approved project on demand; activating an empty window stays lazy.
+  async check(demand = false): Promise<void> {
+    const initial = this.required && !this.decision;
+    if (this.disposed || (!initial && !(demand && this.needsValidation))) return;
     const revision = this.revision;
-    await (this.probe ??= this.existingIndex().then(valid => {
-      if (valid && revision === this.revision) this.remember("allow", true);
-    }).catch(error => this.log.appendLine("Could not check the existing index: " + String(error))));
+    await (this.probe ??= this.existingIndex().catch(error => {
+      this.log.appendLine("Could not check the existing index: " + String(error));
+      return false;
+    }).then(valid => {
+      if (this.disposed || revision !== this.revision) return;
+      if (valid && !this.decision) this.remember("allow", true);
+      else if (valid) this.verified = true;
+      else if (this.needsValidation) {
+        this.pendingRebuild = true;
+        this.changed.fire("rebuild");
+        this.suggest();
+      }
+    }));
   }
 
   suggest(): void {
-    if (!this.required || this.decision || !this.scope || this.prompted.has(this.scope) || this.disposed) return;
+    const prompt = (this.pendingRebuild ? "rebuild:" : "build:") + this.scope;
+    if (!this.required || this.decision === "mute" || !this.scope || this.prompted.has(prompt) || this.disposed) return;
     const revision = this.revision;
     void this.check().then(async () => {
-      if (this.disposed || revision !== this.revision || !this.scope || this.prompted.has(this.scope) ||
+      if (this.disposed || revision !== this.revision || !this.scope || this.prompted.has(prompt) ||
           vscode.workspace.getConfiguration("cInsight").get("engine") !== "builtin") return;
-      this.prompted.add(this.scope);
-      const build = vscode.l10n.t("Build Index");
-      const later = vscode.l10n.t("Not Now");
+      this.prompted.add(prompt);
+      const build = this.pendingRebuild ? vscode.l10n.t("Rebuild Index") : vscode.l10n.t("Build Index");
+      const later = this.pendingRebuild ? vscode.l10n.t("Rebuild Later") : vscode.l10n.t("Not Now");
       const mute = vscode.l10n.t("Don't Ask Again for This Project");
       const change = vscode.l10n.t("Switch Analysis Engine…");
-      const answer = await vscode.window.showInformationMessage(
-        vscode.l10n.t("C Insight: Build the Built-in Index for this project? Definitions, references and calls require an index. Large projects may take time and disk space."),
-        build, later, mute, change);
+      const answer = this.pendingRebuild
+        ? await vscode.window.showInformationMessage(
+          vscode.l10n.t("C Insight: The saved index is missing or incompatible. Rebuild the Built-in Index now? This will scan and parse the project's C/C++ files."),
+          build, later, change)
+        : await vscode.window.showInformationMessage(
+          vscode.l10n.t("C Insight: Build the Built-in Index for this project? Definitions, references and calls require an index. Large projects may take time and disk space."),
+          build, later, mute, change);
       if (this.disposed || revision !== this.revision || this.scope !== indexScopeId() ||
           vscode.workspace.getConfiguration("cInsight").get("engine") !== "builtin") return;
       if (answer === build) await vscode.commands.executeCommand(COMMANDS.BUILTIN_UPDATE_INDEX);

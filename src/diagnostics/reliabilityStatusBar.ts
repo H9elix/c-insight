@@ -31,9 +31,10 @@ export class ReliabilityStatusBar implements vscode.Disposable {
       return;
     }
     if (source?.needsConsent) {
-      this.item.text = vscode.l10n.t("C Insight: No index built");
+      this.item.text = source.needsRebuild ? vscode.l10n.t("C Insight: Rebuild needed") : vscode.l10n.t("C Insight: No index built");
       this.item.tooltip = [
-        vscode.l10n.t("Built-in Index"), vscode.l10n.t("No index has been built for this project."),
+        vscode.l10n.t("Built-in Index"), source.needsRebuild ? vscode.l10n.t("This project's index needs to be rebuilt.") :
+          vscode.l10n.t("No index has been built for this project."),
         vscode.l10n.t("Build an index to browse definitions, declarations, references, calls and workspace symbols."),
         vscode.l10n.t("Click to build an index or switch analysis engines."),
       ].join("\n\n");

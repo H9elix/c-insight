@@ -34,7 +34,9 @@ If a known external clangd or Microsoft C/C++ service is active and enabled in a
 
 The Settings label is **Built-in Index** and its JSON value is `builtin`. Only `clangd`, `microsoft` and `builtin` are accepted. An old `tree-sitter` value or another invalid value produces an error instead of starting clangd. If changed to an invalid value while running, the active engine remains in use; correct the setting and Reload Window. C Insight does not rewrite settings. Old engine-tagged browsing sessions are not restored; bookmarks retain their independent storage.
 
-For known element types, `p[i].id` and `ctrl->items[i].id` resolve to the same field when the elements share that field. In `p[i].id = id`, the field and a same-named parameter have separate references. Projects that have already approved indexing rebuild the old snapshot once and show a notification after the upgraded index is saved.
+For known element types, `p[i].id` and `ctrl->items[i].id` resolve to the same field when the elements share that field. In `p[i].id = id`, the field and a same-named parameter have separate references.
+
+When you reopen a project, the Built-in Index checks files on demand and reuses unchanged models. If a previously approved project has no usable snapshot, choose **Rebuild Index** to start scanning. Choose **Rebuild Later** or dismiss the notification to keep browsing local document symbols without a project scan. Click the yellow **C Insight: Rebuild needed** status item to rebuild or switch engines.
 
 For indexed function-like macros, a direct unqualified `MACRO(...)` invocation takes precedence over same-name local variables. Variable declarations, bare reads/writes and parenthesized function-pointer calls retain lexical binding. Macro identity is preserved rather than replaced by the expanded function. This rule uses existing index candidates; it does not evaluate include visibility, `#undef` or conditional branches.
 

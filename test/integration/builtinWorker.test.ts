@@ -339,6 +339,35 @@ describe("bundled Built-in Index worker and persistent index", () => {
     } finally { await connection.stop(); }
   });
 
+  it("CI-REG-065: restores a full model budget plus more than 1 MiB of metadata twice", async () => {
+    const source = path.join(temporary, "capacity.c"), cacheFile = path.join(temporary, "capacity.gz");
+    await writeFile(source, "int x;\n");
+    const files = Array.from({ length: 3200 }, (_, i) => ({
+      uri: "file:///fixture/" + "a".repeat(120) + String(i).padStart(4, "0") + ".c", path: source,
+    }));
+    const sync = { key: "capacity", maximumBytes: 16 * 1024 * 1024, maximumFileSize: 1024, files };
+    const cold = client();
+    try {
+      await cold.send("initialize", { assets, ...sync, cacheFile });
+      const first = await cold.send("sync", sync);
+      assert.equal(first.stats.parsed, files.length);
+      sync.maximumBytes = first.stats.modelBytes!;
+      assert((await cold.send("flush", {})).stats.cacheSaved);
+    } finally { await cold.stop(); }
+    const snapshot = await readFile(cacheFile);
+    assert(gunzipSync(snapshot).length > sync.maximumBytes + 1024 * 1024);
+    for (let pass = 0; pass < 2; pass++) {
+      const warm = client();
+      try {
+        assert((await warm.send("initialize", { assets, ...sync, cacheFile })).stats.cacheLoaded);
+        const { stats } = await warm.send("sync", sync);
+        assert.deepEqual([stats.checked, stats.parsed, stats.reused], [files.length, 0, files.length]);
+        await warm.send("flush", {});
+        assert.deepEqual(await readFile(cacheFile), snapshot);
+      } finally { await warm.stop(); }
+    }
+  });
+
   it("persists disk models, reuses warm snapshots, isolates dirty buffers and reconciles deletions", async () => {
     const source = path.join(temporary, "persistent.c"), cacheFile = path.join(temporary, "index.gz");
     const uri = pathToFileURL(source).href;

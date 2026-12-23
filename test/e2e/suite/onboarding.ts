@@ -21,6 +21,9 @@ export async function run(): Promise<void> {
   const { showQuickPick, showInformationMessage } = api;
   const lists: string[][] = [];
   let prompts = 0, reloads = 0, upgrades = 0;
+  let rebuilds = 0;
+  let confirmRebuild!: (action: string) => void;
+  const answer = new Promise<string>(resolve => { confirmRebuild = resolve; });
   api.showQuickPick = async (items: Promise<vscode.QuickPickItem[]>) => {
     const rows = await items;
     lists.push(rows.map(r => r.label));
@@ -35,6 +38,11 @@ export async function run(): Promise<void> {
   };
   api.showInformationMessage = async (message: string, ...actions: string[]) => {
     if (message.includes("Built-in Index has been upgraded")) upgrades++;
+    if (message.includes("Rebuild the Built-in Index now?")) {
+      rebuilds++;
+      assert.deepEqual(actions, ["Rebuild Index", "Rebuild Later", "Switch Analysis Engine…"]);
+      return phase === "reindex" ? answer : actions[1];
+    }
     if (message.includes("Build the Built-in Index")) { prompts++; return actions[phase === "defer" ? 2 : 1]; }
     if (message.includes("analysis engine changed")) reloads++;
     return undefined;
@@ -74,9 +82,25 @@ export async function run(): Promise<void> {
     } else {
       assert(builtin && !analysis.awaitingEngine);
       // Simulate the persisted workspace approval in the isolated test host.
-      if (phase === "reindex") builtin.consent.allow();
+      const rebuild = phase === "reindex" || phase === "defer-rebuild";
+      if (rebuild || phase === "upgrade") { builtin.consent.allow(); builtin.consent.reset(); }
       const editor = await open();
       assert((await analysis.documentSymbols(editor.document.uri)).length);
+      if (rebuild) {
+        await until(() => rebuilds === 1, "Missing rebuild notification");
+        await vscode.commands.executeCommand("cInsight.refresh");
+        await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", editor.document.uri);
+        await assert.rejects(analysis.workspaceSymbols("fill"), /cancel/i);
+        assert.equal(item.text, "C Insight: Rebuild needed");
+        assert.equal(builtin.status.fullScans, 0);
+        assert.equal(builtin.status.needsRebuild, true);
+        assert.equal(rebuilds, 1);
+        if (phase === "reindex") {
+          confirmRebuild("Rebuild Index");
+          await until(() => !!builtin.status.available, "Confirmed rebuild never started");
+          assert.equal(builtin.status.fullScans, 1);
+        }
+      }
       if (phase === "reindex" || phase === "upgrade") {
         assert(!analysis.needsSetup);
         const uri = vscode.Uri.joinPath(folder, "entry.c");
@@ -91,7 +115,7 @@ export async function run(): Promise<void> {
         await builtin.refresh();
         await builtin.flush();
         assert.equal(prompts, 0);
-      } else {
+      } else if (!rebuild) {
         assert.equal(item.text, "C Insight: No index built");
         assert.equal(views.callers.getRoots()[1]?.command?.command, "cInsight.builtin.updateIndex");
         await analysis.runSetupAction("cInsight.selectEngine.invalid");
@@ -123,6 +147,7 @@ export async function run(): Promise<void> {
       }
     }
     assert.equal(upgrades, phase === "reindex" ? 1 : 0);
+    assert.equal(rebuilds, phase === "reindex" || phase === "defer-rebuild" ? 1 : 0);
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     console.log("ONBOARDING:", phase, "passed");
   } finally {

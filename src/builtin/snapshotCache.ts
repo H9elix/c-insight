@@ -1,16 +1,14 @@
 import { createWriteStream } from "node:fs";
-import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { promisify } from "node:util";
-import { createGzip, gunzip } from "node:zlib";
+import { createGzip } from "node:zlib";
+import { readSnapshot, snapshotReadLimit, type Snapshot } from "./snapshotReader";
 import { BUILTIN_SCHEMA, type BuiltinIndexStats } from "./model";
 import { CACHE_WARNINGS, type BuiltinCacheLocation } from "./cachePolicy";
 
-const decompress = promisify(gunzip);
-interface Snapshot { schema: string; key: string; files: unknown[] }
 type CacheStatus = Pick<BuiltinIndexStats, "cacheMode" | "cacheFile" | "cacheWarning" | "cacheSaved">;
 
 /** Owns only the selected project snapshot and its unique temporary file. */
@@ -36,6 +34,7 @@ export class SnapshotCache {
   }
 
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
+    this.saved = false;
     this.upgradePending = false;
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }
@@ -78,15 +77,17 @@ export class SnapshotCache {
   private async read(file: string, maximumBytes: number, key?: string): Promise<Snapshot | undefined> {
     try {
       const info = await lstat(file);
-      if (!info.isFile() || info.size > maximumBytes + 1024 * 1024) return undefined;
-      const saved = JSON.parse((await decompress(await readFile(file), { maxOutputLength: maximumBytes + 1024 * 1024 })).toString("utf8"));
-      if (typeof saved.key !== "string" || !Array.isArray(saved.files) || (key !== undefined && saved.key !== key)) return undefined;
-      if (saved.schema === BUILTIN_SCHEMA) return saved;
-      // Old snapshots also lack the declaration and use facts needed for coloring.
-      this.upgradePending = saved.schema === "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4" ||
-        saved.schema === "c-insight-builtin-v5-subscript-c0.24.1-cpp0.23.4" ||
-        saved.schema === "c-insight-builtin-v6-ownership-c0.24.1-cpp0.23.4";
-    } catch { /* Missing, incompatible and damaged snapshots are rebuilt from source. */ }
+      if (!info.isFile() || info.size > snapshotReadLimit(maximumBytes)) return undefined;
+      return await readSnapshot(file, maximumBytes, (schema, savedKey) => {
+        if (key !== undefined && savedKey !== key) return false;
+        if (schema === BUILTIN_SCHEMA) return true;
+        // Check the header before attempting to decode any old model.
+        this.upgradePending = schema === "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4" ||
+          schema === "c-insight-builtin-v5-subscript-c0.24.1-cpp0.23.4" ||
+          schema === "c-insight-builtin-v6-ownership-c0.24.1-cpp0.23.4";
+        return false;
+      });
+    } catch { /* No reusable snapshot. The host asks before rebuilding. */ }
     return undefined;
   }
 

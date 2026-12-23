@@ -276,7 +276,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
         ),
       ], vscode.TreeItemCollapsibleState.Collapsed),
       group(
-        `${engineLabel}: ${sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : diagnosticLabel(state)}`,
+        `${engineLabel}: ${sourceIndex?.needsRebuild ? vscode.l10n.t("Rebuild needed") :
+          sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : diagnosticLabel(state)}`,
         state === "ready"
           ? "pass-filled"
           : state === "failed"

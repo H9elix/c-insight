@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex, documentOutline } from "./index";
-import { packFile, unpackFile, type PackedFile } from "./codec";
+import { packFile, unpackFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type IgnoreRule, type SkipGroup, type SkipPage } from "./model";
 import { fileURLToPath } from "node:url";
 import { basename } from "node:path";
@@ -349,10 +349,7 @@ async function configureCache(params: BuiltinCacheLocation & { key?: string; sna
   const saved = await cache.load(maximumBytes, params.snapshotKey ?? params.key);
   if (saved) {
     try {
-      const decoded = (saved.files as Array<[string, Omit<DiskEntry, "model"> & { model: PackedFile }]>).map(([uri, entry]) => {
-        const model = unpackFile(entry.model), modelBytes = entry.modelBytes ?? Buffer.byteLength(JSON.stringify(entry.model));
-        return [uri, { ...entry, model, modelBytes }] as const;
-      });
+      const decoded = saved.files;
       disk = new Map(decoded); diskBytes = decoded.reduce((bytes, [, entry]) => bytes + entry.modelBytes, 0);
       for (const [, entry] of decoded) countEncoding(entry, 1);
       key = params.key ?? saved.key; snapshotKey = saved.key;

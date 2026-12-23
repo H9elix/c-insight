@@ -168,8 +168,10 @@ export class AnalysisService {
     return this.awaitingEngine
       ? { message: vscode.l10n.t("Select an analysis engine to browse C/C++ symbols."),
         actions: [{ ...choose, label: vscode.l10n.t("Select Analysis Engine…") }] }
-      : { message: vscode.l10n.t("No index has been built for this project."),
-        actions: [{ label: vscode.l10n.t("Build Index"), command: COMMANDS.BUILTIN_UPDATE_INDEX }, choose] };
+      : { message: this.backend?.consent?.needsRebuild ? vscode.l10n.t("This project's index needs to be rebuilt.") :
+          vscode.l10n.t("No index has been built for this project."),
+        actions: [{ label: this.backend?.consent?.needsRebuild ? vscode.l10n.t("Rebuild Index") :
+          vscode.l10n.t("Build Index"), command: COMMANDS.BUILTIN_UPDATE_INDEX }, choose] };
   }
   async runSetupAction(command: unknown): Promise<void> {
     const action = this.setup?.actions.find(item => item.command === command);

@@ -142,7 +142,7 @@ function setupRows(context: SetupContext): Action[] {
   const source = analysis.sourceIndexStatus;
   if (source?.needsConsent) {
     group(vscode.l10n.t("Built-in Index"),
-      command("database", vscode.l10n.t("Build Index"), COMMANDS.BUILTIN_UPDATE_INDEX));
+      command("database", source.needsRebuild ? vscode.l10n.t("Rebuild Index") : vscode.l10n.t("Build Index"), COMMANDS.BUILTIN_UPDATE_INDEX));
   } else if (!analysis.awaitingEngine) {
     const health = source ? builtinReliability(vscode.l10n, source) : diagnostics.currentReliability;
     const problems = statusProblems(health);

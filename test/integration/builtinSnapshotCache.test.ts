@@ -21,6 +21,24 @@ async function fixture(name: string) {
 }
 
 describe("project-local snapshot persistence without legacy compatibility", () => {
+  it("CI-REG-065: bounds inflated data and measures actual models across escaped UTF-8 chunk boundaries", async () => {
+    const location = await fixture("transport");
+    await mkdir(join(location.projectRoot!, ".c-insight/index"), { recursive: true });
+    const key = '["\\"]]', uri = "file:///test.c";
+    const model = { uri, strings: ['中文😀[\\"]],'.repeat(9000)], symbols: [], occurrences: [], scopes: [] };
+    const budget = Buffer.byteLength(JSON.stringify(model));
+    const file = location.cacheFile!;
+    const valid = JSON.stringify({ schema: BUILTIN_SCHEMA, key, files: [[uri, { modelBytes: 1, model }]] });
+    await writeFile(file, gzipSync(valid));
+    const cache = new SnapshotCache(location);
+    assert.equal((await cache.load(budget, key))?.files[0][1].modelBytes, budget);
+    assert.equal(await cache.load(budget - 1, key), undefined);
+    assert.equal(cache.status.cacheSaved, false);
+    for (const malformed of [valid.slice(0, -1), valid.replace('"modelBytes":1', '"modelBytes":1,"extra":"' + "x".repeat(2 * maximum) + '"')]) {
+      await writeFile(file, gzipSync(malformed));
+      assert.equal(await cache.load(budget, key), undefined);
+    }
+  });
   it("ignores old project/private snapshots and preserves neighboring state", async () => {
     const location = await fixture("fresh"), privateFile = join(temporary, "tree-sitter-index.json.gz"), history = join(temporary, "history.json");
     const directory = join(location.projectRoot!, ".c-insight/index"); await mkdir(directory, { recursive: true });
