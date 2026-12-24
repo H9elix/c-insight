@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { access, constants, stat } from "node:fs/promises";
 import * as path from "node:path";
@@ -39,7 +40,7 @@ export class EngineSelection implements vscode.Disposable {
   private task?: Promise<void>;
   private reloadPending = false;
   private lastNotifiedEngine?: string;
-  constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
+  constructor(private readonly context: vscode.ExtensionContext, private readonly output: InsightLogger) {
     this.pending = needsEngineSelection(context);
     context.subscriptions.push(this, vscode.commands.registerCommand(COMMANDS.SELECT_ENGINE, () => this.select()));
   }
@@ -47,7 +48,7 @@ export class EngineSelection implements vscode.Disposable {
   remember(): void {
     if (!this.context.globalState.get(completed)) {
       void this.context.globalState.update(completed, true).then(undefined, error =>
-        this.output.appendLine("Could not remember engine selection: " + String(error)));
+        this.output.warn("Engine", "Could not remember engine selection", error));
     }
   }
 

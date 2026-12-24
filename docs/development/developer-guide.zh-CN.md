@@ -356,7 +356,10 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | `reliabilityStatusBar.ts` | 管理状态栏和悬停信息。`indexing` 标记让可见进度使用黄色背景，`severity` 决定点击和悬停提示：警告或错误指向 `cInsight.setup`，正常或仅索引时指向工程诊断。错误背景优先。 |
 | `projectDiagnosticsModel.ts` | 编译命令拆解、缺头文件识别、结构化报告、脱敏和文本输出。 |
 | `projectDiagnostics.ts` | 工程诊断（Project Diagnostics）树、VS Code diagnostics 收集、引擎状态、提供程序（Provider）证据及报告导出。 |
+| `logger.ts` | 统一扩展日志等级、延迟求值、调试操作编号和会话路径脱敏。 |
 | `runtimeDiagnostics.ts` | 进程内计数器和 gauges，包括调度、缓存、查询和图渲染指标；不上传遥测。 |
+
+扩展日志通过 `InsightLogger` 写入 C Insight 通道。一般事件用 `info`，降级和慢请求用 `warn`，失败用 `error`，取消和决策细节用 `debug`。用 `trace()` 返回的可选函数关联一次操作，用 `compact()` 汇总高频事件。耗时参数用回调延迟计算；路径先经过 `file()`，异常单独传参，只记录类型和错误码。禁止记录请求正文、命令、宏值及缓存键。语言客户端仍使用独立的 clangd 日志通道。
 
 内置索引的状态栏按实时批次判断运行状态，工程诊断和结果视图共用 `builtinReliability()` 的完整可靠性判断。`syntax-index` 仅作提示，`source-index-partial` 在存在未忽略的非二进制跳过项时计为一个警告。维护命令使用普通完成通知，引用和调用树继续按实际覆盖范围判断空结果文案。
 

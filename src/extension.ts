@@ -1,3 +1,4 @@
+import { InsightLogger, installLogger, logLevel } from "./diagnostics/logger";
 import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
 import { AnalysisService } from "./analysis/analysisService";
@@ -59,7 +60,14 @@ let builtinService: BuiltinService | undefined;
 export async function activate(
   context: vscode.ExtensionContext,
 ): Promise<void> {
-  const output = vscode.window.createOutputChannel("C Insight");
+  const channel = vscode.window.createOutputChannel("C Insight");
+  const readLogLevel = () => logLevel(vscode.workspace.getConfiguration("cInsight").get("logLevel"));
+  const output = new InsightLogger(channel, readLogLevel(),
+    () => vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? []);
+  installLogger(output);
+  context.subscriptions.push(channel, vscode.workspace.onDidChangeConfiguration(event => {
+    if (event.affectsConfiguration("cInsight.logLevel")) output.setLevel(readLogLevel());
+  }));
   const clangdOutput = vscode.window.createOutputChannel("C Insight: clangd", {
     log: true,
   });
@@ -69,7 +77,7 @@ export async function activate(
   try { engine = configuredAnalysisEngine(); }
   catch (error) {
     registerGettingStarted(context);
-    output.appendLine(String(error));
+    output.error("Engine", "Invalid engine setting", error);
     showInvalidAnalysisEngine(error);
     return;
   }
@@ -187,7 +195,7 @@ export async function activate(
         : undefined,
     }),
     onSnapshotLimited: (dropped, byteLength) => {
-      output.appendLine(
+      output.warn("Session",
         `Workspace session limited to ${byteLength} bytes; dropped: ${dropped.join(", ")}.`,
       );
     },
@@ -203,7 +211,7 @@ export async function activate(
     const compatible = sessionForAnalysisEngine(snapshot, engine);
     snapshot = compatible.snapshot;
     if (compatible.dropped.length > 0) {
-      output.appendLine(
+      output.warn("Session",
         `Workspace session engine changed; dropped semantic state: ${compatible.dropped.join(", ")}.`,
       );
     }
@@ -218,9 +226,7 @@ export async function activate(
       try {
         await action();
       } catch (error) {
-        output.appendLine(
-          `Workspace session ${label} failed: ${String(error)}`,
-        );
+        output.error("Session", `Workspace session ${label} failed`, error);
       }
     };
     await runStep("restoring navigation history", () => {
@@ -258,8 +264,8 @@ export async function activate(
       const call = snapshot.callHierarchy;
       const uri = vscode.Uri.parse(call.uri);
       if (!(await workspaceUriExists(uri))) {
-        output.appendLine(
-          `Workspace call hierarchy restore skipped: location is unavailable (${call.uri}).`,
+        output.warn("Session", () =>
+          `Workspace call hierarchy restore skipped: location is unavailable (${output.file(uri.fsPath)}).`,
         );
         return;
       }
@@ -278,8 +284,8 @@ export async function activate(
       }
       const uri = vscode.Uri.parse(snapshot.preview.uri);
       if (!(await workspaceUriExists(uri))) {
-        output.appendLine(
-          `Workspace Code Preview restore skipped: location is unavailable (${snapshot.preview.uri}).`,
+        output.warn("Session", () =>
+          `Workspace Code Preview restore skipped: location is unavailable (${output.file(uri.fsPath)}).`,
         );
         return;
       }
@@ -287,7 +293,7 @@ export async function activate(
     });
     await runStep("finalizing workspace session", () => undefined);
     if (token?.isCancellationRequested) {
-      output.appendLine("Workspace session restore cancelled; partial state retained.");
+      output.info("Session", "Workspace session restore cancelled; partial state retained.");
     }
     return true;
   };
@@ -448,9 +454,7 @@ export async function activate(
           await vscode.commands.executeCommand("workbench.action.reloadWindow");
         }
       })().catch((error: unknown) => {
-        output.appendLine(
-          `Compilation database refresh failed: ${String(error)}`,
-        );
+        output.error("CompilationDB", `Compilation database refresh failed`, error);
       });
     }, 750);
   };
@@ -954,7 +958,7 @@ export async function activate(
       ) {
         if (event.affectsConfiguration("cInsight.engine")) {
           try { configuredAnalysisEngine(); }
-          catch (error) { output.appendLine(String(error)); showInvalidAnalysisEngine(error, engine); return; }
+          catch (error) { output.error("Engine", "Invalid engine setting", error); showInvalidAnalysisEngine(error, engine); return; }
         }
         views.markResultsStale(vscode.l10n.t("the analysis configuration changed"));
         projectDiagnostics.invalidateCompilationDatabase();
@@ -963,7 +967,7 @@ export async function activate(
           selection.changed();
         } else if (engine === "clangd" && !selection.pending) {
           await manager?.restart().catch((error: unknown) => {
-            output.appendLine(`Configuration restart failed: ${String(error)}`);
+            output.error("Engine", `Configuration restart failed`, error);
           });
           controller.refresh();
         }
@@ -1045,7 +1049,7 @@ export async function activate(
     await projectDiagnostics.refresh();
     if (initialSession) {
       await restoreWithProgress(initialSession).catch((error: unknown) => {
-        output.appendLine(`Workspace session restore failed: ${String(error)}`);
+        output.error("Session", `Workspace session restore failed`, error);
       });
     }
     workspaceSession?.startAutosave();
@@ -1068,14 +1072,14 @@ export async function activate(
       // A corrected path or a manual retry can recover without reactivating the extension.
       const retry = manager.onDidStart(() => {
         retry.dispose();
-        void startBrowsing().catch(error => output.appendLine(`Failed to resume browsing: ${String(error)}`));
+        void startBrowsing().catch(error => output.error("Session", `Failed to resume browsing`, error));
       });
       context.subscriptions.push(retry);
     }
     if (engine === "microsoft") {
       manager.failExternalEngine();
     }
-    output.appendLine(`${engine} startup failed: ${String(error)}`);
+    output.error("Engine", `${engine} startup failed`, error);
     await projectDiagnostics.refresh();
     if (engine === "microsoft") {
       await handleMicrosoftStartupFailure(
@@ -1194,7 +1198,7 @@ async function updateDocumentSymbols(
   editor: vscode.TextEditor | undefined,
   analysis: AnalysisService,
   views: ViewRegistry,
-  output: vscode.OutputChannel,
+  output: InsightLogger,
   isCurrent: () => boolean = () => true,
 ): Promise<void> {
   if (analysis.awaitingEngine || !views.isViewVisible(VIEWS.SYMBOLS)) {
@@ -1218,7 +1222,7 @@ async function updateDocumentSymbols(
     }
   } catch (error) {
     if (isCurrent()) {
-      output.appendLine(`Document symbols failed: ${String(error)}`);
+      output.error("DocumentSymbols", `Document symbols failed`, error);
     }
   }
 }

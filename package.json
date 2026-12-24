@@ -2126,6 +2126,20 @@
           "scope": "resource",
           "description": "%configuration.cInsight.clangd.macroEncodingFallback.description%"
         },
+        "cInsight.logLevel": {
+          "type": "string",
+          "scope": "window",
+          "enum": ["debug", "info", "warn", "error", "off"],
+          "default": "info",
+          "description": "%configuration.cInsight.logLevel.description%",
+          "enumDescriptions": [
+            "%configuration.cInsight.logLevel.debug%",
+            "%configuration.cInsight.logLevel.info%",
+            "%configuration.cInsight.logLevel.warn%",
+            "%configuration.cInsight.logLevel.error%",
+            "%configuration.cInsight.logLevel.off%"
+          ]
+        },
         "cInsight.clangd.logLevel": {
           "type": "string",
           "enum": [

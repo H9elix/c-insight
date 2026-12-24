@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
 import { microsoftProviderStatus } from "../analysis/microsoftProviderStatus";
@@ -17,7 +18,7 @@ export interface SetupContext {
   manager: ClangdManager;
   disableLlvm(): Promise<void>;
   diagnostics: ProjectDiagnostics;
-  output: vscode.OutputChannel;
+  output: InsightLogger;
 }
 
 interface Action extends vscode.QuickPickItem {

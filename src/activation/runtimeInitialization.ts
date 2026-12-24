@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { AnalysisEngine } from "../analysis/analysisEngine";
 import { parseAnalysisEngine } from "../analysis/analysisEngineModel";
@@ -24,18 +25,18 @@ export async function initializeContextKeys(engine: AnalysisEngine, pending = fa
 export async function startAnalysisEngine(
   engine: AnalysisEngine,
   manager: ClangdManager,
-  output: vscode.OutputChannel,
+  output: InsightLogger,
   showMicrosoftNotice: () => void,
 ): Promise<void> {
   parseAnalysisEngine(engine);
   if (engine === "builtin") {
-    output.appendLine("Analysis engine: Built-in Index");
+    output.info("Engine", "Analysis engine: Built-in Index");
     return;
   }
   if (engine === "microsoft") {
     await new MicrosoftSemanticProvider().activate();
     manager.useMicrosoftProvider();
-    output.appendLine(`Analysis engine: ${analysisEngineDisplayName(engine)}`);
+    output.info("Engine", `Analysis engine: ${analysisEngineDisplayName(engine)}`);
     showMicrosoftNotice();
     return;
   }

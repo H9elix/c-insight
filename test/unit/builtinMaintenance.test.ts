@@ -40,7 +40,7 @@ function fixture() {
     throw new Error(`Unexpected maintenance dependency: ${id}`);
   } });
   const logs: string[] = [], batches: changes.SourceChangeBatch[] = [];
-  const service = new module.exports.BuiltinService({}, { appendLine: (s: string) => logs.push(s) });
+  const service = new module.exports.BuiltinService({}, { error: (_module: string, s: string) => logs.push(s) });
   service.stats = { ...model.emptyBuiltinStats(), state: "ready", available: true };
   service.ensureInitialized = async () => {};
   let sync: (batch: changes.SourceChangeBatch) => Promise<void> = async () => {};

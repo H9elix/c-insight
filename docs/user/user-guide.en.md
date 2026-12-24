@@ -607,6 +607,8 @@ If there is a warning or error, even during indexing, click the status item to s
 
 Project Diagnostics explains engine availability, compilation database detection, the active file command, indexing progress, request performance, and result reliability. Runtime counters include edit-induced cursor suppression, same lexical-target deduplication, known symbol-free target suppression, and rejected stale context writes to Code Preview. Raw clangd/cpptools logs, command IDs, setting IDs, symbol names, file paths, and exported JSON field names remain untranslated so diagnostic evidence and automation stay stable.
 
+Set `cInsight.logLevel` to `debug`, `info` (default), `warn`, `error` or `off` to control new messages in **Output → C Insight** immediately. Each level includes higher severities. It does not restart an engine or affect notifications, diagnostics or **C Insight: clangd** (`cInsight.clangd.logLevel`). Check relative paths before sharing logs.
+
 If the managed clangd process exits unexpectedly, C Insight automatically restarts it up to four times in a three-minute sliding window. A fifth close stops the crash loop; inspect **C Insight: clangd**, then run **C Insight: Restart clangd** explicitly. A `Server process exited with signal SIGSEGV` line is the primary process failure. Subsequent `EPIPE`, destroyed-stream, and `textDocument/didOpen failed` messages are secondary effects of pending synchronization reaching the closed pipe; C Insight collapses duplicates but cannot repair the clangd defect that caused the signal. Automatic recovery resets index progress and marks dependent semantic results stale until the new process is ready.
 
 ### 8.2 Compilation-database paths

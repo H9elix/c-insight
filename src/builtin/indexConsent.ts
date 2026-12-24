@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { createHash } from "node:crypto";
 import { COMMANDS } from "../ids";
@@ -23,7 +24,7 @@ export class IndexConsent implements vscode.Disposable {
   readonly onDidChange = this.changed.event;
 
   constructor(private readonly state: vscode.Memento, private readonly existingIndex: () => Promise<boolean>,
-    private readonly log: vscode.OutputChannel) { this.decision = this.read(); }
+    private readonly log: InsightLogger) { this.decision = this.read(); }
 
   get required(): boolean { return !!this.scope && (this.decision !== "allow" || this.pendingRebuild); }
   get needsValidation(): boolean { return this.decision === "allow" && !this.verified && !this.pendingRebuild; }
@@ -50,7 +51,7 @@ export class IndexConsent implements vscode.Disposable {
     this.verified = decision === "allow";
     this.pendingRebuild = false;
     void this.state.update("builtinConsent." + this.scope, decision).then(undefined, error =>
-      this.log.appendLine("Could not persist index preference: " + String(error)));
+      this.log.warn("Index", "Could not persist index preference", error));
     this.changed.fire(existing ? "existing" : decision);
   }
 
@@ -61,7 +62,7 @@ export class IndexConsent implements vscode.Disposable {
     if (this.disposed || (!initial && !(demand && this.needsValidation))) return;
     const revision = this.revision;
     await (this.probe ??= this.existingIndex().catch(error => {
-      this.log.appendLine("Could not check the existing index: " + String(error));
+      this.log.warn("Index", "Could not check the existing index", error);
       return false;
     }).then(valid => {
       if (this.disposed || revision !== this.revision) return;
@@ -99,7 +100,7 @@ export class IndexConsent implements vscode.Disposable {
       if (answer === build) await vscode.commands.executeCommand(COMMANDS.BUILTIN_UPDATE_INDEX);
       else if (answer === mute) this.remember("mute");
       else if (answer === change) await vscode.commands.executeCommand(COMMANDS.SELECT_ENGINE);
-    }).catch(error => this.log.appendLine("Index setup failed: " + String(error)));
+    }).catch(error => this.log.error("Index", "Index setup failed", error));
   }
 
   dispose(): void { this.disposed = true; this.changed.dispose(); }

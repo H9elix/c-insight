@@ -1,3 +1,4 @@
+import { InsightLogger } from "../../../src/diagnostics/logger";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
@@ -66,7 +67,7 @@ export async function verifyEditorNavigationHistory(): Promise<void> {
     {} as TypeHierarchyRepository,
     {} as IncludeHierarchyRepository,
     {} as BookmarkExplorer,
-    output,
+    new InsightLogger(output),
   );
   const graphProbe = graph as unknown as {
     model: RelationshipGraphModel;

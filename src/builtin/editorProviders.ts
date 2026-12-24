@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import type { AnalysisService } from "../analysis/analysisService";
 import type { DocumentSymbol } from "vscode-languageclient/node";
@@ -37,7 +38,7 @@ function locations(values: LocationResult[]): vscode.Location[] {
 }
 
 /** Adapt our own analysis service directly. Executing public commands here would recurse. */
-export function registerEditorProviders(analysis: AnalysisService, active: () => boolean, log: vscode.OutputChannel): vscode.Disposable[] {
+export function registerEditorProviders(analysis: AnalysisService, active: () => boolean, log: InsightLogger): vscode.Disposable[] {
   async function run<T>(doc: vscode.TextDocument | undefined, token: vscode.CancellationToken,
     work: () => Promise<T>, outline = false): Promise<T | undefined> {
     if (doc && (!BUILTIN_EXTENSIONS.test(doc.uri.fsPath) || isBuiltinCachePath(doc.uri.path))) return;
@@ -52,7 +53,7 @@ export function registerEditorProviders(analysis: AnalysisService, active: () =>
       const answer = await work();
       if (current()) return answer;
     } catch (error) {
-      if (current() && !(error instanceof vscode.CancellationError)) log.appendLine("Built-in editor query: " + String(error));
+      if (current() && !(error instanceof vscode.CancellationError)) log.error("Index", "Editor query failed", error);
     }
     return undefined;
   }

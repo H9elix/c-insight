@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import {
   CloseAction,
@@ -45,7 +46,7 @@ export class ClangdManager implements vscode.Disposable {
   readonly onDidChangeIndexProgress = this.indexProgressEmitter.event;
 
   constructor(
-    private readonly output: vscode.OutputChannel,
+    private readonly output: InsightLogger,
     private readonly clangdOutput: vscode.LogOutputChannel,
     private readonly awaitingEngineSelection = false,
   ) {}
@@ -114,7 +115,7 @@ export class ClangdManager implements vscode.Disposable {
       return client;
     } catch (error) {
       this.failure ??= "startup";
-      this.output.appendLine(`clangd ${this.failure} failed: ${String(error)}`);
+      this.output.error("Engine", `clangd ${this.failure} failed`, error);
       this.setState("failed");
       throw error;
     } finally {
@@ -147,13 +148,13 @@ export class ClangdManager implements vscode.Disposable {
       config,
       compilationDatabase?.directory,
     );
-    this.output.appendLine(`Selected ${installation.version}`);
-    this.output.appendLine(
-      compilationDatabase
-        ? `Compilation database (${compilationDatabase.source}): ${compilationDatabase.path}`
-        : "Compilation database: not found; using fallback flags",
-    );
-    this.output.appendLine(`Starting clangd: ${command} ${args.join(" ")}`);
+    this.output.info("Engine", () => `Selected clangd ${/version (\d[\d.]*)/i.exec(installation.version)?.[1] ?? installation.major}`);
+    if (compilationDatabase) {
+      this.output.info("CompilationDB", () => `Selected (${compilationDatabase.source}): ${this.output.file(compilationDatabase.path)}`);
+    } else {
+      this.output.warn("CompilationDB", "Not found; using fallback flags");
+    }
+    this.output.info("Engine", () => `Starting clangd: ${config.clangdPath ? this.output.file(command) : command} (${args.length} arguments)`);
     this.setState("starting");
 
     const serverOptions: ServerOptions = {
@@ -211,7 +212,7 @@ export class ClangdManager implements vscode.Disposable {
               initialIndexProgress(config.backgroundIndex),
             );
             this.setState("restarting");
-            this.output.appendLine(
+            this.output.warn("Engine",
               `clangd exited unexpectedly; automatic restart ${decision.crashCount}/${decision.maxAutomaticRestarts}.`,
             );
             return {
@@ -223,7 +224,7 @@ export class ClangdManager implements vscode.Disposable {
 
           this.failure = "crash";
           this.setState("failed");
-          this.output.appendLine(
+          this.output.error("Engine",
             `clangd crashed ${decision.crashCount} times within ${Math.round(decision.windowMs / 60_000)} minutes; automatic restart stopped.`,
           );
           return {
@@ -283,7 +284,7 @@ export class ClangdManager implements vscode.Disposable {
     }
     if (this.client) {
       await this.client.stop().catch((error: unknown) => {
-        this.output.appendLine(`Failed to stop clangd: ${String(error)}`);
+        this.output.error("Engine", "Failed to stop clangd", error);
       });
       this.client = undefined;
     }
@@ -297,7 +298,7 @@ export class ClangdManager implements vscode.Disposable {
     }
     if (this.client) {
       await this.client.stop().catch((error: unknown) => {
-        this.output.appendLine(`Failed to stop clangd: ${String(error)}`);
+        this.output.error("Engine", "Failed to stop clangd", error);
       });
       this.client = undefined;
     }
@@ -335,7 +336,7 @@ export class ClangdManager implements vscode.Disposable {
       return;
     }
     this.state = state;
-    this.output.appendLine(`Analysis engine state: ${state}`);
+    this.output.info("Engine", `Analysis engine state: ${state}`);
     this.stateEmitter.fire(state);
   }
 }

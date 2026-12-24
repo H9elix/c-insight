@@ -34,7 +34,7 @@ function fixture() {
     id === "vscode" ? vscode : id === "../ids" ? ids : crypto });
   const state = { get: keys.get.bind(keys), update: async (key: string, value: string) => keys.set(key, value) };
   return Object.assign(f, { open: () => new exports.IndexConsent(state,
-    async () => { f.probes++; return f.valid; }, { appendLine: assert.fail }) });
+    async () => { f.probes++; return f.valid; }, { warn: assert.fail, error: assert.fail }) });
 }
 
 it("defers until reload, mutes only the current roots, and remembers a later manual build", async () => {

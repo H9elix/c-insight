@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { AnalysisService } from "../analysis/analysisService";
 import {
@@ -50,7 +51,7 @@ export class ContextController implements vscode.Disposable {
     private readonly analysis: AnalysisService,
     private readonly callRepository: CallHierarchyRepository,
     private readonly views: ViewRegistry,
-    private readonly output: vscode.OutputChannel,
+    private readonly output: InsightLogger,
   ) {
     this.disposables.push(
       vscode.window.onDidChangeTextEditorSelection((event) => {
@@ -232,9 +233,7 @@ export class ContextController implements vscode.Disposable {
       return upgraded;
     } catch (error) {
       if (!cancellation.token.isCancellationRequested) {
-        this.output.appendLine(
-          `Preferred definition refresh failed: ${String(error)}`,
-        );
+        this.output.error("Context", "Preferred definition refresh failed", error);
       }
       return false;
     } finally {
@@ -337,7 +336,7 @@ export class ContextController implements vscode.Disposable {
         generation === this.generation &&
         !cancellation.token.isCancellationRequested
       ) {
-        this.output.appendLine(`Context query failed: ${String(error)}`);
+        this.output.error("Context", "Context query failed", error);
         this.views.referencesFailed(error);
       }
       return undefined;
@@ -459,7 +458,7 @@ export class ContextController implements vscode.Disposable {
       const definitionRequest = demand.definitions
         ? this.analysis.definition(uri, position, cancellation.token).catch((error) => {
             if (!cancellation.token.isCancellationRequested) {
-              this.output.appendLine(`Definition preview query failed: ${String(error)}`);
+              this.output.error("Context", "Definition preview query failed", error);
             }
             return [];
           })
@@ -511,7 +510,7 @@ export class ContextController implements vscode.Disposable {
         generation === this.generation &&
         !cancellation.token.isCancellationRequested
       ) {
-        this.output.appendLine(`Context query failed: ${String(error)}`);
+        this.output.error("Context", "Context query failed", error);
       }
       if (this.cancellation === cancellation) {
         this.cancellation = undefined;
@@ -575,7 +574,7 @@ export class ContextController implements vscode.Disposable {
         base.generation === this.generation &&
         !cancellation.token.isCancellationRequested
       ) {
-        this.output.appendLine(`Context details failed: ${String(error)}`);
+        this.output.error("Context", "Context details failed", error);
         this.views.referencesFailed(error);
       }
     } finally {

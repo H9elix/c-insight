@@ -1484,6 +1484,10 @@ clangd 模式下的可靠性判断依据：
 
 ### 10.2 C Insight
 
+在“输出”面板选择 **C Insight**。`cInsight.logLevel` 设置最低输出等级：`debug` 包含调试明细，`info`（默认）显示正常信息、警告和错误，`warn` 显示警告和错误，`error` 仅显示错误，`off` 停止新增日志。修改立即生效，不重启分析引擎，不影响通知、状态栏或工程诊断。
+
+日志包含本地时间、等级和模块名。按 `[#编号]` 关联一次异步操作。工程内路径相对于工作区根目录，多根工作区加根目录编号；外部路径用本次会话内的匿名编号表示。分享前仍需检查相对路径中的项目名称等信息。
+
 记录扩展自身的重要状态，例如：
 
 - clangd 定位和启动
@@ -1543,6 +1547,7 @@ clangd 模式下的可靠性判断依据：
 | `cInsight.clangd.path` | string | `""` | 可执行文件路径 | 空值从 `PATH` 自动寻找 `clangd-22`、`clangd-21`、`clangd-20`、`clangd`；明确路径用于固定版本 |
 | `cInsight.clangd.arguments` | string[] | `[]` | 任意 clangd CLI 参数数组 | 附加在 C Insight 管理参数之后；错误或重复参数可能导致 clangd 启动失败 |
 | `cInsight.clangd.macroEncodingFallback` | boolean | `false` | `true` / `false` | 补全 GB 系编码宏定义因磁盘与编辑器字节偏移不同而遗漏的引用和调用者；资源级配置，下一次查询生效，无需重启 clangd |
+| `cInsight.logLevel` | string | `"info"` | `"debug"`、`"info"`、`"warn"`、`"error"`、`"off"` | 设置 C Insight 自身的最低输出等级，立即生效 |
 | `cInsight.clangd.logLevel` | string | `"info"` | `"error"`、`"info"`、`"verbose"` | 控制传给 clangd 的日志等级 |
 | `cInsight.compileCommandsDir` | string | `""` | 目录路径 | 指定包含 `compile_commands.json` 的目录；相对路径按第一个工作区根解析，空值启用自动发现；不展开 `${workspaceFolder}` |
 | `cInsight.fallbackFlags` | string[] | `["-std=c++17"]` | 编译参数数组 | 当前文件没有编译命令时，通过 clangd initialization options 使用的后备参数 |

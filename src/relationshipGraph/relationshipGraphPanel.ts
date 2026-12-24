@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import { randomBytes } from "node:crypto";
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -114,7 +115,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
     private readonly typeRepository: TypeHierarchyRepository,
     private readonly includeRepository: IncludeHierarchyRepository,
     private readonly bookmarks: BookmarkExplorer,
-    private readonly output: vscode.OutputChannel,
+    private readonly output: InsightLogger,
   ) {}
 
   async showAt(uri: vscode.Uri, position: vscode.Position): Promise<void> {
@@ -315,9 +316,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
           await vscode.workspace.fs.stat(uri);
         }
       } catch {
-        this.output.appendLine(
-          `Relationship Graph restore skipped: root file is unavailable (${root.uri}).`,
-        );
+        this.output.warn("Graph", "Restore skipped: root file is unavailable");
         return false;
       }
     }
@@ -444,7 +443,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
       return;
     }
     if (message.type === "slowRender") {
-      this.output.appendLine(
+      this.output.warn("Graph",
         `Slow Relationship Graph render: ${message.duration.toFixed(1)} ms (${message.nodes} nodes, ${message.edges} edges)`,
       );
       return;

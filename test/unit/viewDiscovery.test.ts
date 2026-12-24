@@ -44,7 +44,7 @@ function fixture(store = new Map<string, boolean>()) {
   }});
   const service = new module.exports.ViewDiscovery({extension: {packageJSON: manifest}, globalState: {
     get: (key: string) => store.get(key), update: (key: string, value: boolean) => persist(key, value),
-  }}, {appendLine: (message: string) => logs.push(message)});
+  }}, {warn: (_module: string, message: string) => logs.push(message)});
   function resolve(id = "cInsight.history", visible = false, provider = {resolveWebviewView: () => undefined}) {
     const change = signal(), dispose = signal();
     const view = {visible, onDidChangeVisibility: change.event, onDidDispose: dispose.event};

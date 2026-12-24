@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { COMMANDS } from "../ids";
 import { COMBINED_SLOTS, combinedLayout } from "../combined/combinedModel";
@@ -19,7 +20,7 @@ export class ViewDiscovery implements vscode.Disposable {
   private pickerCount = 0;
   private activeEntry?: ViewCatalogEntry;
 
-  constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel,
+  constructor(private readonly context: vscode.ExtensionContext, private readonly output: InsightLogger,
     private readonly suppressNotice: () => boolean = () => false) {}
 
   readonly registerView: ViewRegistrar = (id, provider, options) => {
@@ -133,7 +134,7 @@ export class ViewDiscovery implements vscode.Disposable {
       await vscode.commands.executeCommand(COMMANDS.COMBINED_VIEWS_CREATE);
   }
 
-  private log(message: string, error: unknown): void { this.output.appendLine(`${message}: ${String(error)}`); }
+  private log(message: string, error: unknown): void { this.output.warn("Views", message, error); }
   private remove(item: ObservedView): void { this.observed.delete(item); item.listeners.splice(0).forEach(listener => listener.dispose()); }
   stateForTest() {
     return {registered: [...this.registered], visible: [...this.observed].filter(item => item.view.visible).map(item => item.id),

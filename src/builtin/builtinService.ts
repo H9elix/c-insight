@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
@@ -61,7 +62,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   readonly onDidInvalidate = this.invalidationEmitter.event;
   readonly onDidCommit = this.commitEmitter.event;
 
-  constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
+  constructor(private readonly context: vscode.ExtensionContext, private readonly output: InsightLogger) {
     this.consent = new IndexConsent(context.workspaceState, async () => {
       const { location, key, snapshotKey } = this.indexScope();
       if (!await new SnapshotCache(location).exists()) return false;
@@ -312,7 +313,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       const report = !this.buildError;
       this.buildError = error instanceof Error ? error : new Error(String(error));
       this.stats = { ...this.stats, state: this.status.available ? "ready" : "failed", updating: false, updateError: String(error) }; this.emitter.fire(this.status);
-      if (report) this.output.appendLine(`Built-in Index background update failed; the last committed index is retained: ${String(error)}`);
+      if (report) this.output.error("Index", "Background update failed; the last committed index is retained", error);
       throw error;
     }
   }
@@ -367,11 +368,11 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         this.progress.report(message.progressId, message.files);
         return;
       }
-      if (message.warning) this.output.appendLine(`Built-in Index: ${message.warning}`);
+      if (message.warning) this.output.warn("Index", message.warning.startsWith("Skipped") ? "Source skipped; see Project Diagnostics" : "Snapshot writer failed");
       if (message.stats) {
         this.stats = message.stats; this.emitter.fire(this.status);
         const warning = this.stats.cacheWarning && `${this.stats.cacheFile ?? "memory"}:${this.stats.cacheWarning}`;
-        if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.appendLine(`Built-in Index: ${this.stats.cacheWarning}`); }
+        if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.warn("Index", "Snapshot unavailable; see Project Diagnostics"); }
       }
       if (message.committed !== undefined) this.commitEmitter.fire(message.committed);
       if (message.id === undefined) return;
@@ -385,7 +386,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       this.progress.reset();
       this.stats = { ...this.stats, state: "failed", detail: String(error) }; this.emitter.fire(this.status);
       for (const observer of this.pending.values()) observer.reject(error); this.pending.clear();
-      this.output.appendLine(`Built-in Index worker failed: ${String(error)}`);
+      this.output.error("Index", "Worker failed", error);
     };
     worker.on("error", failed);
     worker.on("exit", code => { if (!this.disposed) failed(new Error(`Built-in Index worker exited (${code})`)); });
@@ -399,7 +400,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       this.failure = error instanceof Error ? error : new Error(String(error));
       await worker.terminate(); throw error;
     }
-    this.output.appendLine("Built-in Index initialized; no external language provider is used.");
+    this.output.info("Index", "Built-in Index initialized; no external language provider is used.");
   }
 
   private maximumFileSize(): number { return vscode.workspace.getConfiguration("cInsight.builtin").get<number>("maximumFileSize", 2) * 1024 * 1024; }
@@ -475,7 +476,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     this.documentVersions.clear();
     if (batch.epoch === this.journal.currentEpoch) this.blocked = false;
     this.emitter.fire(this.status);
-    this.output.appendLine(`Built-in Index (${this.stats.updateMode}): ${this.stats.files} files, ${this.stats.symbols} symbols; checked ${this.stats.checked}, parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
+    this.output.info("Index", `Built-in Index (${this.stats.updateMode}): ${this.stats.files} files, ${this.stats.symbols} symbols; checked ${this.stats.checked}, parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
   }
 
   private send(method: string, params: unknown): Promise<unknown> {

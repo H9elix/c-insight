@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import { createHash, randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { COMMANDS, INTERNAL_COMMANDS, ViewId } from "../ids";
@@ -291,7 +292,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     if (this.disposed || !this.visible || !this.ready || this.refreshTimer) return;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = undefined;
-      void this.refresh().catch((error: unknown) => console.error("C Insight result tree", error));
+      void this.refresh().catch((error: unknown) => logger.error("Tree", "Result tree refresh failed", error));
     }, 0);
   }
 

@@ -115,7 +115,7 @@ describe("explicit analysis engine configuration", () => {
       "../ids": ids,
     });
     const manager = { start: async () => { calls.push("clangd"); }, useMicrosoftProvider: () => { calls.push("useMicrosoft"); } };
-    const output = { appendLine: (line: string) => calls.push(line) };
+    const output = { info: (_module: string, line: string) => calls.push(line) };
     await assert.rejects(loaded.startAnalysisEngine("tree-sitter", manager, output, () => calls.push("notice")), engineModel.InvalidAnalysisEngineError);
     assert.equal(calls.length, 0);
     await loaded.startAnalysisEngine("builtin", manager, output, () => calls.push("notice"));

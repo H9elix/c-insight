@@ -1,3 +1,4 @@
+import { InsightLogger } from "../../../src/diagnostics/logger";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import * as vscode from "vscode";
@@ -129,7 +130,7 @@ export async function run(): Promise<void> {
           // VS Code uses in-memory Mementos in extension test hosts. Recreate the gate on the real
           // workspaceState to check persistence independently from the current window's suppression.
           const log = vscode.window.createOutputChannel("Onboarding test");
-          const restored = new IndexConsent(runtime.workspaceState, async () => false, log);
+          const restored = new IndexConsent(runtime.workspaceState, async () => false, new InsightLogger(log));
           try {
             assert(restored.required);
             restored.suggest(); await pause(100);

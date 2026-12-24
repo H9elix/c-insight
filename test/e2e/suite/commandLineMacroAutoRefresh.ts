@@ -1,3 +1,4 @@
+import { InsightLogger } from "../../../src/diagnostics/logger";
 import assert from "node:assert/strict";
 import * as vscode from "vscode";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
@@ -76,9 +77,9 @@ export async function verifyCommandLineMacroAutoRefresh(
       beginContextPreview() {},
       invalidateCallHierarchy() {},
     } as unknown as ViewRegistry;
-    const controller = new ContextController(analysis, new CallHierarchyRepository(analysis), views, {
-      appendLine: (line: string) => { errors.push(line); },
-    } as vscode.OutputChannel);
+    const controller = new ContextController(analysis, new CallHierarchyRepository(analysis), views, new InsightLogger({
+      appendLine: line => { errors.push(line); },
+    }, "error"));
     try {
       if (manual) {
         await vscode.window.showTextDocument(uri, { selection: new vscode.Range(at, at) });

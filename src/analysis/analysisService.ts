@@ -1,3 +1,4 @@
+import type { InsightLogger } from "../diagnostics/logger";
 import type { Suggestions } from "../builtin/completion";
 import * as vscode from "vscode";
 import {
@@ -105,7 +106,7 @@ export class AnalysisService {
   readonly builtinColors?: BuiltinColors;
   constructor(
     private readonly manager: ClangdManager,
-    private readonly output?: vscode.OutputChannel,
+    private readonly output?: InsightLogger,
     private readonly engine: AnalysisEngine = configuredAnalysisEngine(),
     private readonly backend?: AnalysisBackend,
     context?: vscode.ExtensionContext,
@@ -716,7 +717,7 @@ export class AnalysisService {
         this.timing.slow += 1;
         this.timing.lastSlowMethod = method;
         this.timing.lastSlowDurationMs = elapsed;
-        this.output?.appendLine(
+        this.output?.warn("Analysis",
           `Slow ${this.engine} request: ${method} ${Math.round(elapsed)} ms`,
         );
       }
