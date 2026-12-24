@@ -47,6 +47,7 @@
   "files": [
     "dist/extension.js",
     "dist/textSearchWorker.js",
+    "dist/databaseLogWorker.js",
     "dist/previewTextMateWorker.js",
     "dist/textmate/onig.wasm",
     "resources/textmate/*",
@@ -134,6 +135,7 @@
     "test:e2e:text-search": "npm run build && xvfb-run -a node dist/test/e2e/runTextSearchTest.js",
     "test:e2e:builtin": "npm run build && xvfb-run -a node dist/test/e2e/runBuiltinEngineTest.js",
     "test:e2e:call-ownership": "npm run build && xvfb-run -a node dist/test/e2e/runCallOwnershipTest.js",
+    "test:e2e:logging": "npm run build && xvfb-run -a node dist/test/e2e/runLoggingTest.js",
     "test:e2e:onboarding": "npm run build && xvfb-run -a node dist/test/e2e/runOnboardingTest.js",
     "test:e2e:engine-configuration": "npm run build && xvfb-run -a node dist/test/e2e/runEngineConfigurationTest.js",
     "check": "npm run lint && npm run test && npm run l10n:check && npm run ids:check && npm run docs:commands:check && npm run docs:terms:check && npm run docs:prose:check && npm run docs:links:check && npm run release:notes:check && npm run third-party:check && npm run build",

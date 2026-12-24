@@ -1,3 +1,5 @@
+import type { DatabaseLog } from "./databaseLog";
+import type { Trace } from "./logger";
 import { readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -71,14 +73,16 @@ export class ProjectDiagnostics implements vscode.Disposable {
     private readonly context: vscode.ExtensionContext,
     private readonly engine: AnalysisEngine = configuredAnalysisEngine(),
     private readonly callRepository?: CallHierarchyRepository,
+    private readonly databaseLog?: DatabaseLog,
   ) {}
 
   async refresh(
     editor: vscode.TextEditor | undefined = vscode.window.activeTextEditor,
+    event?: Trace,
   ): Promise<void> {
     const generation = ++this.generation;
     if (this.analysis.awaitingEngine) return;
-    const result = await this.build(editor);
+    const result = await this.build(editor, event);
     if (generation === this.generation) {
       this.reliability = result.reliability;
       this.report = result.report;
@@ -103,6 +107,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     return this.reliability;
   }
 
+  get selectedDatabase() { return this.databaseSelection; }
   get currentDatabase() { return this.report?.compilationDatabase; }
   async builtinFileAction(arg: unknown): Promise<void> {
     const service = this.analysis.indexDiagnostics;
@@ -162,6 +167,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
 
   private async build(
     editor: vscode.TextEditor | undefined,
+    event?: Trace,
   ): Promise<{
     roots: TreeNode[];
     reliability: AnalysisReliability;
@@ -187,11 +193,13 @@ export class ProjectDiagnostics implements vscode.Disposable {
     const databasePath = databaseSelection?.path;
     let database: CachedDatabase | undefined;
     let databaseError: string | undefined;
-    if (databasePath) {
+    if (!databaseSelection) this.databaseLog?.observe(undefined, event);
+    else {
       try {
-        database = await this.loadDatabase(databasePath);
+        database = await this.loadDatabase(databaseSelection, event);
       } catch (error) {
         databaseError = String(error);
+        event?.("diagnostics=database-read-or-parse-failed");
       }
     }
     const document =
@@ -782,18 +790,25 @@ export class ProjectDiagnostics implements vscode.Disposable {
   }
 
   private async loadDatabase(
-    databasePath: string,
+    selection: CompilationDatabaseSelection,
+    event?: Trace,
   ): Promise<CachedDatabase> {
+    const databasePath = selection.path;
     const metadata = await stat(databasePath);
     if (
       this.cachedDatabase?.path === databasePath &&
       this.cachedDatabase.mtimeMs === metadata.mtimeMs
     ) {
+      this.databaseLog?.observe(selection, event);
       return this.cachedDatabase;
     }
-    const parsed = JSON.parse(
-      await readFile(databasePath, "utf8"),
-    ) as CompilationDatabaseEntry[];
+    let text: string;
+    if (this.databaseLog?.enabled) {
+      const bytes = await readFile(databasePath);
+      text = bytes.toString("utf8");
+      this.databaseLog.observe(selection, event, {bytes, mtimeMs: metadata.mtimeMs, ctimeMs: metadata.ctimeMs});
+    } else text = await readFile(databasePath, "utf8");
+    const parsed = JSON.parse(text) as CompilationDatabaseEntry[];
     const entries = new Map<string, CompilationDatabaseEntry>();
     for (const entry of parsed) {
       if (!entry.file || !entry.directory) {

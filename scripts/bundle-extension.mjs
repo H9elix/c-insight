@@ -18,6 +18,11 @@ await build({
 });
 await build({
   absWorkingDir: repositoryRoot,
+  entryPoints: ["src/diagnostics/databaseLogWorker.ts"],
+  bundle: true, platform: "node", format: "cjs", outfile: "dist/databaseLogWorker.js",
+});
+await build({
+  absWorkingDir: repositoryRoot,
   entryPoints: ["src/textSearch/searchWorker.ts"],
   bundle: true,
   platform: "node",

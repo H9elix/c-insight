@@ -49,7 +49,7 @@ export async function verifyReleaseAssets({root = repositoryRoot, outDir, suffix
     const packaged = JSON.parse(await entry("extension/package.json").async("string"));
     for (const key of ["name", "version", "publisher"]) assert.equal(packaged[key], manifest[key], `${name}: incorrect ${key}`);
     // vsce canonicalizes the root README and license names inside the archive.
-    for (const file of ["dist/extension.js", "dist/textSearchWorker.js", "dist/builtinIndexWorker.js", "dist/codicons/codicon.css", "dist/codicons/codicon.ttf", "LICENSE.txt", "readme.md", "README.zh-CN.md", "THIRD_PARTY_NOTICES.md"]) entry(`extension/${file}`);
+    for (const file of ["dist/extension.js", "dist/textSearchWorker.js", "dist/databaseLogWorker.js", "dist/builtinIndexWorker.js", "dist/codicons/codicon.css", "dist/codicons/codicon.ttf", "LICENSE.txt", "readme.md", "README.zh-CN.md", "THIRD_PARTY_NOTICES.md"]) entry(`extension/${file}`);
     // Marketplace verifies downloaded packages after npm ci --ignore-scripts,
     // without rebuilding dist. Locked dependency assets are the source of truth.
     for (const [pkg, file] of [["web-tree-sitter", "web-tree-sitter.wasm"], ["tree-sitter-c", "tree-sitter-c.wasm"], ["tree-sitter-cpp", "tree-sitter-cpp.wasm"]]) {

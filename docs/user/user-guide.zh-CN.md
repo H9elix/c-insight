@@ -1496,6 +1496,12 @@ clangd 模式下的可靠性判断依据：
 - 慢查询
 - 编译数据库选择
 
+排查“编译数据库已更改”提示时，在当前工作区设置 `"cInsight.logLevel": "debug"`，等待 `[CompilationDB]` 显示 `baseline=ready` 后再编辑和保存。记录 `[Editor]` 与同一编号的 `[CompilationDB]` 日志，复制到 `choice=` 和对比结果都出现为止，随后恢复 `info`。
+
+- `event` 和 `mergedEvents` 说明监听器收到哪些事件、合并了几次；`activeBefore`、`activeAfter` 和 `decision` 说明为何弹窗或跳过。
+- `contentChanged=false` 表示两次采样的字节一致，可能只是时间戳更新或原样写回。`contentChanged=true entriesChanged=false` 表示字节不同，但解析后的条目相同，例如仅重新排版。
+- `entriesChanged=true` 时查看增删改数量和参数类别。条目或参数顺序变化也会被记录。对比异步完成，不参与弹窗决策；`unknown` 表示缺少可比样本，请检查 `reason`。保存与数据库事件时间相邻不能证明是谁写了文件或是否重新编译。
+
 ### 10.3 C Insight: clangd
 
 记录语言客户端与 clangd 的日志。clangd 按惯例将普通信息也写入 stderr，C Insight 会根据 clangd 的 `I`、`W`、`E`、`V` 前缀重新分类：

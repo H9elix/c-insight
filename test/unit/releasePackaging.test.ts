@@ -20,11 +20,12 @@ async function fixture(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "c-insight-package-test-"));
   const manifest = {name: "c-insight", version: "0.0.1", publisher: "H9elix", displayName: "C Insight", description: "Synthetic packaging fixture",
     engines: {vscode: "^1.95.0"}, main: "./dist/extension.js", activationEvents: ["onLanguage:c"], license: "MIT", repository: {type: "git", url: "https://github.com/H9elix/c-insight.git"},
-    files: ["dist/extension.js", "dist/textSearchWorker.js", "dist/builtinIndexWorker.js", "dist/tree-sitter/*.wasm", "dist/codicons/*", "dist/ripgrep/**/*", "README*", "LICENSE", "THIRD_PARTY_NOTICES.md"]};
+    files: ["dist/extension.js", "dist/textSearchWorker.js", "dist/databaseLogWorker.js", "dist/builtinIndexWorker.js", "dist/tree-sitter/*.wasm", "dist/codicons/*", "dist/ripgrep/**/*", "README*", "LICENSE", "THIRD_PARTY_NOTICES.md"]};
   const files: Record<string, string> = {"package.json": JSON.stringify(manifest), "README.md": "# Fixture\n", "README.zh-CN.md": "# 测试夹具\n",
     LICENSE: "MIT fixture\n", "THIRD_PARTY_NOTICES.md": "# Test notices\n", "dist/extension.js": "module.exports = {};\n", "dist/textSearchWorker.js": "// worker\n",
     "dist/codicons/codicon.css": "/* icons */\n", "dist/codicons/codicon.ttf": "font fixture", "dist/ripgrep/sentinel.txt": "Keep the developer build untouched",
     ".cache/private.txt": "Must not be packaged", "node_modules/@vscode/ripgrep-universal/LICENSE": "MIT native fixture\n"};
+  files["dist/databaseLogWorker.js"] = "// database log worker\n";
   files["dist/builtinIndexWorker.js"] = "// source-index worker\n";
   for (const name of ["web-tree-sitter.wasm", "tree-sitter-c.wasm", "tree-sitter-cpp.wasm"]) {
     files[`dist/tree-sitter/${name}`] = "\0asm\x01\0\0\0";

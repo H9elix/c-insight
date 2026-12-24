@@ -1,3 +1,4 @@
+import { DatabaseLog } from "./diagnostics/databaseLog";
 import { InsightLogger, installLogger, logLevel } from "./diagnostics/logger";
 import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
@@ -158,13 +159,18 @@ export async function activate(
   }, viewDiscovery.registerView);
   context.subscriptions.push(combinedViews);
   context.subscriptions.push(views.callers.onDidChangeTreeData(() => combinedViews.refreshActions()));
+  const databaseLog = new DatabaseLog(context.extensionPath, output);
   const projectDiagnostics = new ProjectDiagnostics(
     manager,
     analysis,
     context,
     engine,
     callRepository,
+    databaseLog,
   );
+  context.subscriptions.push(databaseLog, vscode.workspace.onDidChangeConfiguration(event => {
+    if (event.affectsConfiguration("cInsight.logLevel")) databaseLog.observe(projectDiagnostics.selectedDatabase);
+  }));
   registerGettingStarted(context, {
     analysis, diagnostics: projectDiagnostics, output, manager,
     disableLlvm: () => disableConflictingProviders(context, [LLVM_CLANGD_EXTENSION_ID]),
@@ -413,20 +419,28 @@ export async function activate(
     uri: vscode.Uri,
     change: "created" | "changed" | "deleted",
   ): void => {
-    if (engine === "builtin" || selection.pending) return;
+    if (engine === "builtin" || selection.pending) {
+      output.debug("CompilationDB", () => `event=${change} path=${output.file(uri.fsPath)} skip=${selection.pending ? "awaiting-engine" : "builtin"}`);
+      return;
+    }
+    databaseLog.event(uri.fsPath, change);
     if (compilationDatabaseTimer) {
       clearTimeout(compilationDatabaseTimer);
     }
     compilationDatabaseTimer = setTimeout(() => {
       compilationDatabaseTimer = undefined;
+      const trace = databaseLog.takeBatch(uri.fsPath, change);
       void (async () => {
         const wasActive = projectDiagnostics.usesCompilationDatabase(uri);
+        trace?.(() => `activeBefore=${wasActive} engine=${engine}`);
         projectDiagnostics.invalidateCompilationDatabase();
         includeHierarchy.invalidate();
         relationshipGraph.markStale("compilation database changed");
-        await projectDiagnostics.refresh();
+        await projectDiagnostics.refresh(undefined, trace);
         const isActive = projectDiagnostics.usesCompilationDatabase(uri);
+        trace?.(() => `activeAfter=${isActive}`);
         if (!wasActive && !isActive) {
+          trace?.("decision=skip reason=inactive-path");
           return;
         }
         views.markResultsStale(vscode.l10n.t("the compilation database changed"));
@@ -435,12 +449,15 @@ export async function activate(
           engine,
           change,
         );
+        trace?.(() => `decision=prompt-${presentation.primaryAction.action} reason=active-path-event`);
         const action = await vscode.window.showInformationMessage<vscode.MessageItem & { action: "restart" | "reload" | "later" }>(
           presentation.message,
           presentation.primaryAction,
           presentation.later,
         );
+        trace?.(() => `choice=${action?.action ?? "dismissed"}`);
         if (action?.action === "restart") {
+          trace?.("restart started");
           await vscode.window.withProgress(
             {
               location: vscode.ProgressLocation.Notification,
@@ -448,12 +465,14 @@ export async function activate(
             },
             () => manager!.restart(),
           );
+          trace?.("restart completed");
           controller.refresh();
           await projectDiagnostics.refresh();
         } else if (action?.action === "reload") {
           await vscode.commands.executeCommand("workbench.action.reloadWindow");
         }
       })().catch((error: unknown) => {
+        trace?.("refresh or action failed");
         output.error("CompilationDB", `Compilation database refresh failed`, error);
       });
     }, 750);
@@ -841,7 +860,13 @@ export async function activate(
     compilationDatabaseWatcher.onDidDelete((uri) =>
       scheduleCompilationDatabaseRefresh(uri, "deleted"),
     ),
+    vscode.workspace.onDidSaveTextDocument(document => {
+      if (output.isEnabled("debug") && isCppDocument(document)) output.debug("Editor", () => `saved=${output.file(document.uri.fsPath)}`);
+    }),
     vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length && output.isEnabled("debug") && isCppDocument(event.document)) {
+        output.compact("Editor", "edit", () => `edited=${output.file(event.document.uri.fsPath)}`);
+      }
       bookmarks.handleDocumentChange(event.document);
       includeHierarchy.handleDocumentChange(event.document);
       views.preview.handleDocumentChange(event);
