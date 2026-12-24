@@ -82,11 +82,14 @@ export async function activate(
     showInvalidAnalysisEngine(error);
     return;
   }
-  output.debug("Engine", () => {
+  const logEnvironment = () => output.debug("Engine", () => {
     const setting = vscode.workspace.getConfiguration("cInsight").inspect("engine");
     const source = setting?.workspaceValue !== undefined ? "workspace" : setting?.globalValue !== undefined ? "user" : "default";
-    return `selected=${engine} source=${source} pending=${selection.pending}`;
+    const remote = vscode.env.remoteName;
+    const host = !remote ? "local" : ["wsl", "ssh-remote", "dev-container"].includes(remote) ? remote : "remote";
+    return `selected=${engine} source=${source} pending=${selection.pending} extension=${context.extension.packageJSON.version} vscode=${vscode.version} platform=${process.platform}-${process.arch} host=${host}`;
   });
+  logEnvironment();
   if (!selection.pending) selection.remember();
   manager = new ClangdManager(
     output,
@@ -174,7 +177,10 @@ export async function activate(
     databaseLog,
   );
   context.subscriptions.push(databaseLog, vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration("cInsight.logLevel")) databaseLog.observe(projectDiagnostics.selectedDatabase);
+    if (event.affectsConfiguration("cInsight.logLevel")) {
+      logEnvironment();
+      databaseLog.observe(projectDiagnostics.selectedDatabase);
+    }
   }));
   registerGettingStarted(context, {
     analysis, diagnostics: projectDiagnostics, output, manager,
@@ -219,6 +225,8 @@ export async function activate(
     if (!snapshot) {
       return false;
     }
+    const trace = output.trace("Session", () => `restore engine=${engine} graph=${!!snapshot?.relationshipGraph} calls=${!!snapshot?.callHierarchy} preview=${!!snapshot?.preview}`);
+    const start = trace ? performance.now() : 0;
     const compatible = sessionForAnalysisEngine(snapshot, engine);
     snapshot = compatible.snapshot;
     if (compatible.dropped.length > 0) {
@@ -233,6 +241,7 @@ export async function activate(
       if (token?.isCancellationRequested) {
         return;
       }
+      trace?.(label);
       progress?.report({ message: label, increment: 100 / 6 });
       try {
         await action();
@@ -261,7 +270,7 @@ export async function activate(
           .get<boolean>("restoreRelationshipGraph", true)
       ) {
         await relationshipGraph.restoreSession(snapshot.relationshipGraph);
-      }
+      } else trace?.("graph skip=setup-unavailable-or-not-requested");
     });
     await runStep("checking call hierarchy location", async () => {
       if (
@@ -270,6 +279,7 @@ export async function activate(
           .getConfiguration("cInsight.session")
           .get<boolean>("restoreCallHierarchy", true)
       ) {
+        trace?.("calls skip=setup-unavailable-or-not-requested");
         return;
       }
       const call = snapshot.callHierarchy;
@@ -306,6 +316,7 @@ export async function activate(
     if (token?.isCancellationRequested) {
       output.info("Session", "Workspace session restore cancelled; partial state retained.");
     }
+    trace?.(() => `finished cancelled=${!!token?.isCancellationRequested} durationMs=${Math.round(performance.now() - start)}`);
     return true;
   };
   const restoreWithProgress = async (
@@ -324,6 +335,7 @@ export async function activate(
     );
   };
   const initialSession = workspaceSession.load();
+  output.debug("Session", () => `startup snapshot=${initialSession ? "available" : "missing-or-disabled"}`);
   const reliabilityStatusBar = new ReliabilityStatusBar(selection.pending);
   reliabilityStatusBar.update(
     projectDiagnostics.currentReliability,
@@ -377,9 +389,11 @@ export async function activate(
       clearTimeout(documentSymbolsTimer);
     }
     if (!views.isViewVisible(VIEWS.SYMBOLS)) {
+      output.compact("DocumentSymbols", "hidden", "skip=hidden");
       documentSymbolsTimer = undefined;
       return;
     }
+    output.compact("DocumentSymbols", "schedule", () => `scheduled generation=${generation} delayMs=${delay}`);
     documentSymbolsTimer = setTimeout(() => {
       documentSymbolsTimer = undefined;
       void updateDocumentSymbols(
@@ -1241,8 +1255,11 @@ async function updateDocumentSymbols(
     }
     return;
   }
+  const trace = output.trace("DocumentSymbols", () => `query file=${output.file(editor.document.uri.fsPath)}`);
+  const started = trace ? performance.now() : 0;
   try {
     const symbols = await analysis.documentSymbols(editor.document.uri);
+    trace?.(() => `roots=${symbols.length} current=${isCurrent()} durationMs=${Math.round(performance.now() - started)}`);
     if (isCurrent()) {
       views.updateSymbols(editor.document.uri, symbols);
       views.updateDocumentSymbolViewport(
@@ -1253,6 +1270,7 @@ async function updateDocumentSymbols(
     }
   } catch (error) {
     if (isCurrent()) {
+      trace?.("failed");
       output.error("DocumentSymbols", `Document symbols failed`, error);
     }
   }

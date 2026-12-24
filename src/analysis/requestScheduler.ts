@@ -1,3 +1,5 @@
+import type { Trace } from "../diagnostics/logger";
+
 export type RequestPriority = "interactive" | "normal" | "background";
 
 export interface SchedulerCancellation {
@@ -23,6 +25,8 @@ interface QueueEntry<T> {
   sequence: number;
   task: () => Promise<T>;
   cancellation?: SchedulerCancellation;
+  trace?: Trace;
+  submittedAt: number;
   started: boolean;
   settled: boolean;
   resolve(value: T): void;
@@ -67,17 +71,21 @@ export class RequestScheduler {
     priority: RequestPriority,
     task: () => Promise<T>,
     cancellation?: SchedulerCancellation,
+    trace?: Trace,
   ): Promise<T> {
     this.counters.submitted += 1;
     const existing = this.inFlight.get(key);
     if (existing) {
       this.counters.coalesced += 1;
+      trace?.("coalesced with in-flight request");
       return existing as Promise<T>;
     }
     if (cancellation?.isCancellationRequested) {
       this.counters.cancelledBeforeStart += 1;
+      trace?.("cancelled before enqueue");
       return Promise.reject(new ScheduledRequestCancelledError());
     }
+    trace?.(() => `priority=${priority} queuedAhead=${this.queue.length} active=${this.active}`);
     let entry!: QueueEntry<T>;
     const promise = new Promise<T>((resolve, reject) => {
       entry = {
@@ -86,6 +94,8 @@ export class RequestScheduler {
         sequence: this.sequence++,
         task,
         cancellation,
+        trace,
+        submittedAt: trace ? performance.now() : 0,
         started: false,
         settled: false,
         resolve,
@@ -102,6 +112,7 @@ export class RequestScheduler {
           if (queuedIndex >= 0) {
             this.queue.splice(queuedIndex, 1);
           }
+          entry.trace?.("cancelled while queued");
           entry.reject(new ScheduledRequestCancelledError());
           this.finishEntry(entry, promise);
           this.drain();
@@ -132,6 +143,7 @@ export class RequestScheduler {
         if (!entry.settled) {
           entry.settled = true;
           this.counters.cancelledBeforeStart += 1;
+          entry.trace?.("cancelled while queued");
           entry.reject(new ScheduledRequestCancelledError());
         }
         entry.cancellationSubscription?.dispose();
@@ -167,6 +179,8 @@ export class RequestScheduler {
 
   private start(entry: QueueEntry<unknown>): void {
     entry.started = true;
+    const start = entry.trace ? performance.now() : 0;
+    entry.trace?.(() => `started waitMs=${Math.round(start - entry.submittedAt)}`);
     this.active += 1;
     if (entry.priority === "background") {
       this.activeBackground += 1;
@@ -179,6 +193,7 @@ export class RequestScheduler {
         if (!entry.settled) {
           entry.settled = true;
           this.counters.completed += 1;
+          entry.trace?.(() => `completed durationMs=${Math.round(performance.now() - start)} results=${Array.isArray(value) ? value.length : value == null ? 0 : 1}`);
           entry.resolve(value);
         }
       },
@@ -186,6 +201,10 @@ export class RequestScheduler {
         if (!entry.settled) {
           entry.settled = true;
           this.counters.failed += 1;
+          entry.trace?.(() => {
+            const cancelled = entry.cancellation?.isCancellationRequested || error?.name === "Canceled" || error?.code === -32800;
+            return `${cancelled ? "cancelled" : "failed"} durationMs=${Math.round(performance.now() - start)}`;
+          });
           entry.reject(error);
         }
       },

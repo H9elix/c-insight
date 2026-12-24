@@ -5,6 +5,8 @@ export class LruPromiseCache<T> {
 
   constructor(private maximumEntries: number) {}
 
+  has(key: string): boolean { return this.entries.has(key); }
+
   get hits(): number {
     return this.hitCount;
   }

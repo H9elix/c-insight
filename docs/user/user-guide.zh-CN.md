@@ -1496,6 +1496,8 @@ clangd 模式下的可靠性判断依据：
 - 慢查询
 - 编译数据库选择
 
+查询响应慢时，在 `[Query]` 中按同一编号查看请求方法、排队时间 `waitMs`、执行时间 `durationMs` 和结果数量。`coalesced` 表示复用了处理中的请求。视图未刷新时检查 `[Refresh]` 的跳过原因或 `demand=none`、`[Navigation]` 的固定状态和 `[Preview]` 的过期结果。`[Session]` 记录会话恢复步骤；`[Search]` 和 `[Replace]` 记录范围、数量和执行结果，不输出搜索词或替换文本。
+
 排查引擎问题时，查看 `[Engine]` 的选择来源、启动耗时、重启原因和 `[Microsoft]` 的提供程序状态。`[Index]` 中 `operation=check` 表示核对已有索引，`incremental` 表示增量更新，`build` 和 `rebuild` 分别表示建立与重建。结合 `checked`、`parsed` 和 `reused` 判断实际解析量。`[Encoding]` 给出编码分布、跳过或回退样例，每批最多 10 个，完整跳过列表见工程诊断。
 
 排查“编译数据库已更改”提示时，在当前工作区设置 `"cInsight.logLevel": "debug"`，等待 `[CompilationDB]` 显示 `baseline=ready` 后再编辑和保存。记录 `[Editor]` 与同一编号的 `[CompilationDB]` 日志，复制到 `choice=` 和对比结果都出现为止，随后恢复 `info`。

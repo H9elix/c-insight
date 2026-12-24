@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import {
   CallHierarchyOutgoingCall,
@@ -368,6 +369,7 @@ export class ViewRegistry implements vscode.Disposable {
       context.declarations,
       primary,
     );
+    logger.debug("Navigation", () => `generation=${context.generation} definitions=${context.definitions.length} declarations=${context.declarations.length} preferred=${preferredLocation?.kind ?? "none"} referencesPinned=${this.referenceExplorer.isPinned} callsPinned=${this.callViewState.pinned}`);
     this.currentPreferredLocation = preferredLocation;
     const origin = previewOrigin(context.uri, context.position, context.name ?? primary?.raw.name);
     this.currentPreviewOrigin = origin;
@@ -525,6 +527,7 @@ export class ViewRegistry implements vscode.Disposable {
       this.isViewVisible(VIEWS.CALLEES) ||
       Boolean(intent.manualCallHierarchy)
     );
+    logger.debug("CallHierarchy", () => `allowUpdate=${allowCallUpdate} roots=${context.callRoots.length} manual=${!!intent.manualCallHierarchy}`);
     const callRootSignature = context.callRoots.map((root) =>
       root.macroCallerScope
         ? `${root.key}:macro:${macroCallerScopeKey(root.macroCallerScope)}`
@@ -1945,6 +1948,7 @@ export class ViewRegistry implements vscode.Disposable {
       .getConfiguration("cInsight.callHierarchy")
       .get<number>("maximumDepth", 10);
     const atDepthLimit = depth >= maximumDepth;
+    if (atDepthLimit) logger.compact("CallHierarchy", "depth", () => `Depth limit reached depth=${depth} maximum=${maximumDepth}`);
     const root: TreeNode = {
       id: `${direction}:${ancestors.join(">")}:${node.key}`,
       label: macroReferences
@@ -2505,6 +2509,7 @@ export class ViewRegistry implements vscode.Disposable {
       .getConfiguration("cInsight.callHierarchy")
       .get<number>("maximumDepth", 10);
     const atDepthLimit = depth >= maximumDepth;
+    if (atDepthLimit) logger.compact("CallHierarchy", "depth", () => `Depth limit reached depth=${depth} maximum=${maximumDepth}`);
     const recursive = state.recursion !== undefined;
     const expandable = occurrence.canonical && !recursive && !atDepthLimit;
     const status = recursive
@@ -2994,6 +2999,7 @@ function documentSymbolId(
 }
 
 function limitNode(label: string): TreeNode {
+  logger.compact("CallHierarchy", "nodes", "Node limit reached");
   return viewStatusNode(label, "limited", {
     tooltip:
       "Adjust cInsight.callHierarchy.maximumDepth or maximumNodes if needed.",

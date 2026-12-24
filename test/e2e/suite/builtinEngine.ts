@@ -47,6 +47,8 @@ export async function run(): Promise<void> {
   assert.equal(analysis.analysisEngine, "builtin"); assert.equal(manager.currentState, "stopped");
   assert.equal(builtin.status.state, "idle", "Activation alone must not scan a project");
   const root = vscode.workspace.workspaceFolders![0].uri;
+  const setLevel = (level: string) => vscode.workspace.getConfiguration("cInsight").update("logLevel", level, vscode.ConfigurationTarget.Global);
+  await setLevel("debug");
   await verifyBuiltinPreviewTextMate();
   const projectFiles = await vscode.commands.executeCommand<ProjectFilesExplorer>("cInsight.test.projectFilesController"); assert(projectFiles);
   await vscode.commands.executeCommand("cInsight.projectFiles.focus");
@@ -200,6 +202,13 @@ export async function run(): Promise<void> {
   await vscode.workspace.applyEdit(edit);
   assert.equal((await analysis.definition(main.uri, position)).length, 1);
   const fullScans = builtin.status.fullScans;
+  const generationBeforeLogging = builtin.status.generation;
+  await setLevel("off");
+  await setLevel("debug");
+  await builtin.whenIdle();
+  assert.equal(builtin.status.fullScans, fullScans);
+  assert.equal(builtin.status.generation, generationBeforeLogging);
+  assert.equal(manager.currentState, "stopped");
   await document.save();
   assert.equal((await analysis.definition(main.uri, position)).length, 1);
   await builtin.whenIdle();

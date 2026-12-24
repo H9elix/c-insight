@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { parseIncludes } from "./includeModel";
 import { IncludeResolver, ResolvedInclude } from "./includeResolver";
@@ -20,6 +21,7 @@ export class IncludeHierarchyRepository {
   forward(uri: vscode.Uri): Promise<ResolvedInclude[]> {
     const key = uri.toString();
     let request = this.forwardCache.get(key);
+    const hit = !!request;
     if (!request) {
       request = this.loadForward(uri);
       request.catch(() => {
@@ -29,7 +31,7 @@ export class IncludeHierarchyRepository {
       });
       this.forwardCache.set(key, request);
     }
-    return request;
+    return logger.observe("Includes", () => `cache=${hit ? "hit" : "miss"} file=${logger.file(uri.fsPath)}`, request, rows => rows.length);
   }
 
   incoming(
@@ -37,7 +39,8 @@ export class IncludeHierarchyRepository {
     token?: vscode.CancellationToken,
     progress?: ReverseIndexProgress,
   ): Promise<ReverseIncludeEdge[]> {
-    return this.reverse.incoming(uri, token, progress);
+    const built = this.reverse.isBuilt;
+    return logger.observe("IncludedBy", () => `reverseBuilt=${built} file=${logger.file(uri.fsPath)}`, this.reverse.incoming(uri, token, progress), rows => rows.length);
   }
 
   get isReverseBuilt(): boolean {

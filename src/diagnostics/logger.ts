@@ -70,7 +70,9 @@ export class InsightLogger {
   debug(module: string, message: Message): void { this.write("debug", module, message); }
   info(module: string, message: Message): void { this.write("info", module, message); }
   warn(module: string, message: Message, error?: unknown): void { this.write("warn", module, message, undefined, error); }
-  error(module: string, message: Message, error?: unknown): void { this.write("error", module, message, undefined, error); }
+  error(module: string, message: Message, error?: unknown): void {
+    this.write("error", module, message, undefined, error);
+  }
 
   trace(module: string, initial: Message): Trace | undefined {
     if (!this.isEnabled("debug")) return;
@@ -81,6 +83,16 @@ export class InsightLogger {
     };
     trace(initial);
     return trace;
+  }
+
+  observe<T>(module: string, message: Message, result: Promise<T>, count: (value: T) => number): Promise<T> {
+    const trace = this.trace(module, message);
+    if (trace) {
+      const started = performance.now();
+      void result.then(value => trace(() => `completed results=${count(value)} durationMs=${Math.round(performance.now() - started)}`),
+        error => trace(() => error?.name === "Canceled" || error?.code === -32800 ? "cancelled" : `failed ${errorKind(error)}`));
+    }
+    return result;
   }
 
   // Keys are fixed event kinds, never file names or request bodies.
@@ -102,6 +114,13 @@ export class InsightLogger {
   private write(level: Severity, module: string, message: Message, id?: number, error?: unknown): void {
     if (!this.isEnabled(level)) return;
     try {
+      if (level === "error" && error && typeof error === "object") {
+        const {name, code} = error as {name?: string; code?: number};
+        if (name === "Canceled" || name === "CancellationError" || name === "ScheduledRequestCancelledError" || code === -32800) {
+          this.debug(module, "Operation cancelled");
+          return;
+        }
+      }
       const text = typeof message === "function" ? message() : message;
       const detail = error === undefined ? "" : ": " + errorKind(error);
       const prefix = `[${timestamp(new Date())}] ${("[" + level.toUpperCase() + "]").padEnd(7)} [${module}]`;

@@ -199,7 +199,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
         database = await this.loadDatabase(databaseSelection, event);
       } catch (error) {
         databaseError = String(error);
-        event?.("diagnostics=database-read-or-parse-failed");
+        event?.("diagnostics=database-read-or-parse-failed comparison=unknown");
       }
     }
     const document =

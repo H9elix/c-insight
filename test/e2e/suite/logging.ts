@@ -1,3 +1,4 @@
+import { DEFAULT_SEARCH_OPTIONS } from "../../../src/textSearch/searchModel";
 import assert from "node:assert/strict";
 import { readFile, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -82,6 +83,15 @@ export async function run(): Promise<void> {
     await set("debug");
     await expect("baseline=ready");
     assert(!seen("Starting clangd"));
+    editor.selection = new vscode.Selection(1, 5, 1, 5);
+    await vscode.commands.executeCommand("cInsight.test.definitionAtCursor");
+    await expect("[Query]", "method=textDocument/definition", "completed durationMs=");
+    await vscode.commands.executeCommand("cInsight.searchText");
+    const send = (message: object) => vscode.commands.executeCommand("cInsight.test.textSearchMessage", message);
+    await send({type:"input", ...DEFAULT_SEARCH_OPTIONS, scope:"workspace", query:"SECRET_SOURCE", replacement:"SECRET_REPLACEMENT"});
+    await send({type:"search"});
+    await expect("[Search]", "matches=1", "timings=");
+    assert(!seen("SECRET_") && !seen(root));
     console.log("LOGGING: passed", prompts, "database prompts");
   } finally {
     api.createOutputChannel = createOutputChannel;

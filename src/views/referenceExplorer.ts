@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
@@ -650,6 +651,7 @@ export class ReferenceExplorer implements vscode.Disposable {
       return;
     }
     this.filtered = records.sort(compareRecords);
+    logger.debug("References", () => `raw=${this.locations.length} filteredOut=${this.locations.length - records.length} results=${records.length} grouping=${this.groupMode} queryMs=${Math.round(this.lastDurationMs ?? 0)}`);
     await this.publish();
   }
 

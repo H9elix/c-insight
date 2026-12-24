@@ -1,3 +1,5 @@
+import { logger } from "../diagnostics/logger";
+import { searchDiagnostics } from "./searchDiagnostics";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import * as vscode from "vscode";
@@ -123,6 +125,8 @@ export class TextSearchExplorer implements vscode.WebviewViewProvider, vscode.Di
     this.revision++; this.plan = undefined; this.snapshots.clear(); this.results = []; this.checked.clear(); this.selected = undefined;
     this.stats = emptyStats(); this.stale = false; this.loading = true; this.error = undefined; this.searched = true;
     const request = {...this.request};
+    const trace = logger.trace("Search", () => `generation=${generation} scope=${request.scope}`);
+    const diagnostics = trace ? searchDiagnostics() : undefined;
     try {
       if (request.scope === "file" && !this.current) throw new Error(vscode.l10n.t("Open a text file before searching the current file."));
       if (["folder", "workspace"].includes(request.scope) && !vscode.workspace.workspaceFolders?.length) {
@@ -138,10 +142,14 @@ export class TextSearchExplorer implements vscode.WebviewViewProvider, vscode.Di
         file.id = `${generation}/${file.id}`;
         file.matches.forEach((match, index) => { match.id = `${file.id}:${index}`; this.checked.add(match.id); });
         this.results.push(file); this.queuePublish();
-      }, stats => { if (generation === this.generation) { this.stats = stats; this.queuePublish(); } });
+      }, stats => { if (generation === this.generation) { this.stats = stats; this.queuePublish(); } }, diagnostics);
+      trace?.(() => `scope=${request.scope} files=${stats.files} matches=${stats.matches} skipped=${stats.skipped} limited=${stats.limited} cancelled=${stats.cancelled} timings=${JSON.stringify(diagnostics)}`);
       if (generation === this.generation) this.stats = stats;
       session.stats = stats;
-    } catch (error) { if (generation === this.generation) this.error = String(error); }
+    } catch (error) {
+      trace?.(scan.signal.aborted ? "cancelled" : "failed");
+      if (generation === this.generation) this.error = String(error);
+    }
     finally { if (generation === this.generation) {
       this.loading = false; this.scan = undefined;
       if (this.session?.generation === generation) {this.session.stats = this.stats; this.session.error = this.error; this.session.loading = false; this.resultWindows.publish(this.session);}
@@ -232,6 +240,7 @@ export class TextSearchExplorer implements vscode.WebviewViewProvider, vscode.Di
       const plan = await createReplacementPlan(this.results, ids, revision, this.request, this.replacement, this.preserveCase,
         uri => this.search.read(uri, this.budget().maximumFileBytes), (text, options, replacement) => this.search.matchSnapshot(text, options, replacement));
       if (revision !== this.revision) return;
+      logger.debug("Replace", () => `preview files=${plan.files.length} matches=${plan.count}`);
       this.snapshots.clear(); this.plan = plan; await this.snapshots.show(plan, plan.files[0]);
     } finally { this.planning = false; this.publish(); }
   }
@@ -241,8 +250,9 @@ export class TextSearchExplorer implements vscode.WebviewViewProvider, vscode.Di
     const confirm = vscode.l10n.t("Apply Replacement");
     const answer = this.confirmingForTest && this.testMode ? confirm : await vscode.window.showWarningMessage(vscode.l10n.t("Replace {matches} matches in {files} files? Changes will remain unsaved.",
       {matches: plan.count, files: plan.files.length}), {modal: true}, confirm);
-    if (answer !== confirm) return;
+    if (answer !== confirm) { logger.debug("Replace", "confirmation cancelled"); return; }
     const order = this.results.flatMap(file => file.matches.map(match => match.id)), previousIndex = order.indexOf(this.selected ?? "");
+    const trace = logger.trace("Replace", () => `apply files=${plan.files.length} matches=${plan.count}`);
     this.applying = true; this.publish();
     try {
       await applyReplacementPlan(plan, this.request, this.replacement, this.preserveCase, () => this.plan === plan && plan.revision === this.revision);
@@ -272,7 +282,8 @@ export class TextSearchExplorer implements vscode.WebviewViewProvider, vscode.Di
       const remaining = new Set(this.results.flatMap(file => file.matches.map(match => match.id)));
       this.selected = order.slice(previousIndex + 1).find(id => remaining.has(id)) ?? order.find(id => remaining.has(id));
       this.stats.matches = this.results.reduce((sum, file) => sum + file.matches.length, 0); this.revision++;
-    } catch (error) { this.error = String(error); this.stale = true; }
+      trace?.("applied");
+    } catch (error) { trace?.("failed"); this.error = String(error); this.stale = true; }
     finally { this.applying = false; this.publish(); }
   }
   private queuePublish(): void { this.timer ??= setTimeout(() => { this.timer = undefined; this.publish(); }, 16); }

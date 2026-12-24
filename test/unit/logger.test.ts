@@ -8,6 +8,8 @@ it("filters at the selected level before evaluation and keeps old spans silent a
   const log = new InsightLogger({appendLine: line => lines.push(line)});
   let calls = 0;
   log.debug("Probe", () => String(++calls));
+  log.error("Probe", "not an error", {code: -32800});
+  assert.equal(lines.length, 0);
   assert.equal(logLevel("constructor"), "info");
   assert.equal(logLevel(undefined), "info");
   assert.equal(calls, 0);

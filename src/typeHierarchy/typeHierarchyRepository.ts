@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import type { TypeHierarchyItem } from "vscode-languageclient/node";
 import { AnalysisService } from "../analysis/analysisService";
@@ -31,6 +32,7 @@ export class TypeHierarchyRepository {
     this.ensureFresh();
     const key = typeHierarchyKey(item);
     let request = this.caches[direction].get(key);
+    const hit = !!request;
     if (!request) {
       request =
         direction === "supertypes"
@@ -43,7 +45,7 @@ export class TypeHierarchyRepository {
       });
       this.caches[direction].set(key, request);
     }
-    return request;
+    return logger.observe("TypeHierarchy", () => `direction=${direction} cache=${hit ? "hit" : "miss"}`, request, rows => rows.length);
   }
 
   invalidate(): void {

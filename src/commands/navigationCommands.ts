@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { AnalysisService } from "../analysis/analysisService";
 import { readConfiguration } from "../configuration/configuration";
@@ -74,6 +75,7 @@ export function registerNavigationCommands(
       title = selected.title;
       source = "history";
     }
+    logger.debug("Navigation", () => `tree action=${activation} target=${logger.file(location.uri.fsPath)}:${location.range.start.line + 1}`);
     if (activation === "preview") {
       await preview.showLocation(location, mode, title, source, node.previewCandidates);
       return;

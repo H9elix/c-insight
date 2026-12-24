@@ -1,3 +1,4 @@
+import * as logging from "../../src/diagnostics/logger";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -27,6 +28,7 @@ function fixture() {
   };
   const policy = load("src/projectFiles/projectFileOpenOptions.ts", {vscode});
   const navigation = load("src/commands/navigationCommands.ts", {
+    "../diagnostics/logger":logging,
     vscode, "../configuration/configuration": {readConfiguration:()=>({navigationDoubleClickInterval:500})},
     "../ids":ids, "../utils/editorNavigation":{showEditorLocation:async (...args:any[])=>{opens.push(args);events.push("open");}},
     "../utils/treeLocationInteraction":{TreeLocationClickClassifier},

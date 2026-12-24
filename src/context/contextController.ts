@@ -63,6 +63,7 @@ export class ContextController implements vscode.Disposable {
               selectionInputKind(event.kind),
             )
           ) {
+            this.output.compact("Refresh", "navigation", "skip=programmatic-navigation");
             return;
           }
           if (
@@ -71,13 +72,16 @@ export class ContextController implements vscode.Disposable {
               position,
             )
           ) {
+            this.output.compact("Refresh", "typing", "skip=edit-induced-selection");
             return;
           }
+          this.output.compact("Refresh", "selection", () => `selection input=${selectionInputKind(event.kind)} line=${position.line + 1}`);
           this.scheduleSelection(event.textEditor.document, position);
         }
       }),
       vscode.window.onDidChangeActiveTextEditor((editor) => {
         if (editor) {
+          this.output.debug("Refresh", "active editor changed");
           this.editSelectionGuard.clear();
           if (
             this.cursorFollowSuppression.suppressActiveEditor(
@@ -101,6 +105,7 @@ export class ContextController implements vscode.Disposable {
         }
       }),
       this.views.onDidChangeNavigationVisibility((id) => {
+        this.output.debug("Refresh", () => `visibility changed view=${id}`);
         if (id === VIEWS.SYMBOLS) {
           return;
         }
@@ -280,6 +285,7 @@ export class ContextController implements vscode.Disposable {
     this.cancellation = cancellation;
     const config = readConfiguration();
     const demand = manualDemand(intent);
+    this.output.debug("Refresh", () => `explicit generation=${generation} references=${demand.references} calls=${demand.callRoots}`);
     try {
       const base = await this.resolveBase(
         uri,
@@ -449,6 +455,7 @@ export class ContextController implements vscode.Disposable {
       this.views.navigationVisibility,
       this.analysis.analysisEngine,
     );
+    this.output.debug("Refresh", () => `generation=${generation} demand=${Object.keys(demand).filter(k => demand[k as keyof CursorQueryDemand]).join(",") || "none"}`);
     if (!demand.active) {
       cancellation.dispose();
       this.cancellation = undefined;
@@ -476,6 +483,7 @@ export class ContextController implements vscode.Disposable {
       }
       this.cursorRefresh.recordResult(anchor, hasCursorSymbolEvidence(base));
       if (shouldPreserveResultsForEmptyCursor(base, intent)) {
+        this.output.debug("Refresh", () => `generation=${generation} preserved=no-symbol`);
         if (this.cancellation === cancellation) {
           this.cancellation = undefined;
         }
@@ -586,6 +594,7 @@ export class ContextController implements vscode.Disposable {
   }
 
   private cancelPending(): void {
+    if (this.timer || this.detailsTimer || this.cancellation) this.output.compact("Refresh", "cancel", "cancel pending work");
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = undefined;
@@ -654,6 +663,7 @@ export class ContextController implements vscode.Disposable {
         document.version,
       )
     ) {
+      this.output.compact("Refresh", "edit-block", "skip=editing");
       runtimeDiagnostics.increment(
         "navigation.editAutomaticRefreshSuppressed",
       );
@@ -671,9 +681,11 @@ export class ContextController implements vscode.Disposable {
       (this.pinned || !readConfiguration().followCursor) &&
       !manual
     ) {
+      this.output.compact("Refresh", "follow", this.pinned ? "skip=context-pinned" : "skip=follow-disabled");
       return;
     }
     if (!manual && !this.views.navigationVisible) {
+      this.output.compact("Refresh", "hidden", "skip=hidden");
       this.cancelPending();
       return;
     }
@@ -687,6 +699,7 @@ export class ContextController implements vscode.Disposable {
     const generation = ++this.generation;
     this.views.beginContextPreview(generation, reclaimPreview);
     const delay = immediate ? 0 : readConfiguration().followCursorDelay;
+    this.output.compact("Refresh", "schedule", () => `scheduled generation=${generation} manual=${!!manual} delayMs=${delay}`);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.resolveCursor(document.uri, position, generation, intent, anchor);
@@ -699,6 +712,7 @@ export class ContextController implements vscode.Disposable {
   ): void {
     const anchor = cursorRefreshAnchor(document, position);
     const decision = this.cursorRefresh.decide(anchor);
+    this.output.compact("Refresh", "cursor", () => `cursor decision=${decision}`);
     if (decision === "unchanged") {
       runtimeDiagnostics.increment("navigation.cursor.sameTargetSuppressed");
       return;
@@ -716,6 +730,7 @@ export class ContextController implements vscode.Disposable {
     const document = event.document;
     this.cancelPending();
     this.generation += 1;
+    this.output.compact("Refresh", "edit", "source changed; suppress edit refresh");
     runtimeDiagnostics.increment("navigation.editRefreshSuppressed");
     const active = vscode.window.activeTextEditor?.selection.active;
     const positions = new Set<string>();

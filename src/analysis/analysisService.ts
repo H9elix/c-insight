@@ -118,7 +118,7 @@ export class AnalysisService {
         this.scheduler.schedule(`macro-encoding:${method}:${JSON.stringify(params)}:token-${this.tokenId(token)}`, requestPriority(method), async () => {
           if (token.isCancellationRequested || manager.languageClient !== client || !client.isRunning()) throw new vscode.CancellationError();
           return this.measure<T>(`macro-encoding/${method}`, () => client.sendRequest<T>(method, params, token), token);
-        }, token),
+        }, token, this.output?.trace("Query", () => `engine=clangd fallback=macro-encoding method=${method}`)),
     }, context);
   }
 
@@ -237,6 +237,7 @@ export class AnalysisService {
           this.microsoft.references(uri, position),
         ),
       );
+      this.output?.debug("References", () => `provider=microsoft raw=${locations.length} includeDeclaration=${includeDeclaration}`);
       if (includeDeclaration) return locations;
       try {
         const declarations = await this.declaration(uri, position, token);
@@ -254,6 +255,7 @@ export class AnalysisService {
         );
         runtimeDiagnostics.increment("microsoft.navigation.references.postProcessing.completed");
         runtimeDiagnostics.increment("microsoft.navigation.references.postProcessing.outputLocations", filtered.length);
+        this.output?.debug("References", () => `removedDeclarations=${locations.length - filtered.length} remaining=${filtered.length}`);
         return filtered;
       } catch (error) {
         runtimeDiagnostics.increment("microsoft.navigation.references.postProcessing.failed");
@@ -271,7 +273,9 @@ export class AnalysisService {
     const locations = this.macroEncoding
       ? await this.macroEncoding.references(uri, position, includeDeclaration, result ?? [], token)
       : result;
-    return this.toLocations(locations);
+    const mapped = this.toLocations(locations);
+    this.output?.debug("References", () => `provider=${this.engine} raw=${result?.length ?? 0} afterMacroRecovery=${locations?.length ?? 0} mapped=${mapped.length} includeDeclaration=${includeDeclaration}`);
+    return mapped;
   }
 
   async hover(
@@ -597,6 +601,7 @@ export class AnalysisService {
           : client.sendRequest<T>(method, params), token);
       },
       token,
+      this.output?.trace("Query", () => `engine=${this.engine} method=${method}`),
     );
   }
 
@@ -611,6 +616,7 @@ export class AnalysisService {
       configuration.get<number>("maximumBackgroundRequests", 2),
     );
     const operation = method.split(":", 1)[0];
+    const trace = this.output?.trace("Query", () => `engine=microsoft method=${operation}`);
     const tokenKey = token ? `:token-${this.tokenId(token)}` : "";
     return this.scheduler.schedule(
       `microsoft:${method}${tokenKey}`,
@@ -620,6 +626,7 @@ export class AnalysisService {
         const activationStarted = performance.now();
         await this.microsoft.activate();
         const activationDurationMs = performance.now() - activationStarted;
+        trace?.(() => `providerActivationMs=${Math.round(activationDurationMs)}`);
         const result = await this.measure(
           `microsoft/${operation}`,
           action,
@@ -630,6 +637,7 @@ export class AnalysisService {
         return result;
       },
       token,
+      trace,
     );
   }
 

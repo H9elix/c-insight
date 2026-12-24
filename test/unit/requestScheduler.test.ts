@@ -1,3 +1,4 @@
+import { InsightLogger } from "../../src/diagnostics/logger";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -7,6 +8,27 @@ import {
 } from "../../src/analysis/requestScheduler";
 
 describe("semantic request scheduler", () => {
+  it("traces queue, coalescing and cancellation without revealing request keys", async () => {
+    const lines: string[] = [];
+    const log = new InsightLogger({appendLine: s => lines.push(s)}, "debug");
+    const scheduler = new RequestScheduler(1, 1);
+    const gate = deferred<void>();
+    const trace = () => log.trace("Query", "method=references");
+    const first = scheduler.schedule("PRIVATE", "normal", async () => { await gate.promise; return [1,2]; }, undefined, trace());
+    const same = scheduler.schedule("PRIVATE", "normal", async () => [], undefined, trace());
+    const token = new TestCancellation();
+    const queued = scheduler.schedule("OTHER", "normal", async () => [], token, trace());
+    token.cancel();
+    await assert.rejects(queued, ScheduledRequestCancelledError);
+    gate.resolve(undefined);
+    assert.equal(await first, await same);
+    const text = lines.join("\n");
+    assert.doesNotMatch(text, /PRIVATE|OTHER/);
+    assert.match(text, /#1\] completed .*results=2/);
+    assert.match(text, /#2\] coalesced/);
+    assert.match(text, /#3\] cancelled while queued/);
+  });
+
   it("runs queued interactive work before normal and background work", async () => {
     const scheduler = new RequestScheduler(1, 1);
     const gate = deferred<void>();

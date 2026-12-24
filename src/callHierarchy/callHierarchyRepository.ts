@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import type {
   CallHierarchyIncomingCall,
@@ -146,8 +147,10 @@ export class CallHierarchyRepository {
   ): Promise<IncomingCallResult> {
     this.ensureFresh();
     const requestKey = this.incomingRequestKey(node);
-    return this.incomingCache.getOrCreate(requestKey, async () => {
+    const hit = logger.isEnabled("debug") && this.incomingCache.has(requestKey);
+    const request = this.incomingCache.getOrCreate(requestKey, async () => {
       const incomingMode = this.microsoftIncomingMode();
+      logger.debug("Callers", () => `mode=${incomingMode} macroReferences=${!!node.macroCallerScope && !node.expandedMacroTarget} local=${!!node.localOwner} member=${!!node.syntheticMemberRoot}`);
       if (incomingMode === "disabled") {
         throw new Error(
           "Microsoft Callers are disabled by cInsight.microsoft.callersMode.",
@@ -202,6 +205,7 @@ export class CallHierarchyRepository {
       }
       return result;
     });
+    return logger.observe("Callers", () => `cache=${hit ? "hit" : "miss"} engine=${this.analysis.analysisEngine}`, request, value => value.calls.length);
   }
 
   outgoing(
@@ -210,11 +214,13 @@ export class CallHierarchyRepository {
   ): Promise<CallHierarchyOutgoingCall[]> {
     if (node.localOwner) return Promise.resolve([]);
     this.ensureFresh();
-    return this.outgoingCache.getOrCreate(node.key, () =>
+    const hit = logger.isEnabled("debug") && this.outgoingCache.has(node.key);
+    const request = this.outgoingCache.getOrCreate(node.key, () =>
       this.analysis.analysisEngine === "microsoft"
         ? this.observedMicrosoftOutgoing(node, token)
         : this.analysis.outgoingCalls(node, token),
     );
+    return logger.observe("Callees", () => `cache=${hit ? "hit" : "miss"} engine=${this.analysis.analysisEngine}`, request, rows => rows.length);
   }
 
   resolveExpandedMacroTarget(
@@ -448,6 +454,7 @@ export class CallHierarchyRepository {
         hover,
       );
       if (macroScope) {
+        logger.debug("Callers", () => `macro scope definitions=${macroScope.definitions.length} expandedTarget=${!!macroScope.expandedTargetName}`);
         return roots[0] && macroScope.expandedTargetName
           ? [{ ...roots[0], macroCallerScope: macroScope }]
           : [this.syntheticMacroNode(macroScope)];
@@ -1096,6 +1103,7 @@ export class CallHierarchyRepository {
         callers.set(key, { item, ranges: [range] });
       }
     }
+    logger.debug("Callers", () => `reference mapping total=${references.length} unmapped=${unmappedReferences} owners=${callers.size} maximumNodes=${maximumNodes}`);
     if (this.analysis.analysisEngine === "microsoft") {
       this.microsoftIncomingEvidence.set(this.incomingRequestKey(node), {
         references: references.length,

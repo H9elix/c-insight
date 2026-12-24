@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import { PreviewTextMate } from "./previewTextMate";
 import { builtinLegend } from "../builtin/semanticTokens";
 import type { SyntaxSpan } from "./previewTextMateWorker";
@@ -221,6 +222,7 @@ export class CodePreviewProvider
       this.locked ||
       !this.ownership.allowsContext(contextGeneration)
     ) {
+      logger.debug("Preview", () => `skip=${this.locked ? "locked" : "stale-context"} generation=${contextGeneration}`);
       if (!this.locked) {
         runtimeDiagnostics.increment(
           "navigation.preview.staleContextSuppressed",
@@ -245,9 +247,13 @@ export class CodePreviewProvider
   ): Promise<void> {
     this.pickerCancellation?.cancel();
     const generation = ++this.shared.locationGeneration;
+    logger.debug("Preview", () => `source=${source} mode=${mode} generation=${generation} target=${logger.file(location.uri.fsPath)}:${location.range.start.line+1} definitions=${candidates?.definitions.length ?? 0} declarations=${candidates?.declarations?.length ?? 0}`);
     if (sourceProof(location.range) || (source === "interaction" && candidates)) {
       const document = await openSourceDocument(location.uri, location.range);
-      if (generation !== this.shared.locationGeneration || (source === "context" && !this.acceptsContextUpdates)) return;
+      if (generation !== this.shared.locationGeneration || (source === "context" && !this.acceptsContextUpdates)) {
+        logger.debug("Preview", () => `discard=stale-location generation=${generation}`);
+        return;
+      }
       assertSourceLocation(document, location.range);
     }
     const next: PreviewState = {
@@ -629,6 +635,7 @@ export class CodePreviewProvider
         cancellation.token.isCancellationRequested ||
         definitions.length === 0
       ) {
+        logger.debug("Preview", () => `follow generation=${generation} discard=${definitions.length ? "stale" : "no-definition"}`);
         return;
       }
       const wordRange = sourceDocument.getWordRangeAtPosition(position);
@@ -760,6 +767,7 @@ export class CodePreviewProvider
       return;
     }
     const { location } = this.state;
+    const trace = logger.trace("Preview", () => `render generation=${generation} target=${logger.file(location.uri.fsPath)}:${location.range.start.line+1}`);
     try {
       const document = await openSourceDocument(location.uri, location.range);
       const config = vscode.workspace.getConfiguration("cInsight.codePreview");
@@ -820,8 +828,10 @@ export class CodePreviewProvider
       ]);
       if (generation !== this.renderGeneration || !this.view ||
         (engine === "builtin" && (document.version !== version || this.analysis.analysisEngine !== engine))) {
+        trace?.("discard=stale-render");
         return;
       }
+      trace?.(() => `lines=${startLine+1}-${endLine+1} scrollRestored=${!!restoredRange} semantic=${!!tokens} syntax=${!!syntax}`);
       this.rendered = { document, version: document.version, startLine, endLine, target: location };
       const lines = renderSourceLines(
         document,
@@ -975,6 +985,7 @@ export class CodePreviewProvider
     }
     const key = `${document.uri.toString()}\0${document.version}`;
     let entry = this.semanticTokens.get(key);
+    logger.debug("Preview", () => `semanticTokenCache=${entry ? "hit" : "miss"}`);
     if (entry) {
       this.semanticTokens.delete(key);
       this.semanticTokens.set(key, entry);

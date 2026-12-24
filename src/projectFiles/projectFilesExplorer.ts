@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import { CONTEXT_KEYS, INTERNAL_COMMANDS, VIEWS } from "../ids";
 import { MutableTreeProvider, TreeNode } from "../views/treeNode";
@@ -142,6 +143,7 @@ export class ProjectFilesExplorer implements vscode.Disposable {
   private stopWatching(): void { this.watchers.splice(0).forEach(item => item.dispose()); }
 
   private invalidate(delay = 0): void {
+    logger.compact("ProjectFiles", "invalidate", () => `invalidated trigger=${delay ? "filesystem" : "refresh-or-configuration"} visible=${this.view.effectiveVisible}`);
     this.dirty = true;
     this.revision++;
     this.cancellation?.cancel();
@@ -163,6 +165,8 @@ export class ProjectFilesExplorer implements vscode.Disposable {
     if (this.scanning || !this.dirty || this.disposed || !this.view.effectiveVisible) return;
     this.dirty = false;
     const revision = this.revision;
+    const trace = logger.trace("ProjectFiles", () => `scan revision=${revision}`);
+    const start = trace ? performance.now() : 0;
     const cancellation = new vscode.CancellationTokenSource();
     this.cancellation = cancellation;
     this.scanning = true;
@@ -177,7 +181,9 @@ export class ProjectFilesExplorer implements vscode.Disposable {
       this.scans++;
       // undefined preserves folder-specific files.exclude, not search.exclude or .gitignore.
       const discovered = await this.discoverFiles(maximum, cancellation.token);
-      if (this.disposed || cancellation.token.isCancellationRequested || revision !== this.revision || !this.view.effectiveVisible) return;
+      if (this.disposed || cancellation.token.isCancellationRequested || revision !== this.revision || !this.view.effectiveVisible) {
+        trace?.("cancelled or superseded"); return;
+      }
       const byUri = new Map<string, ProjectFileEntry>();
       for (const uri of discovered) {
         const folder = vscode.workspace.getWorkspaceFolder(uri);
@@ -188,11 +194,13 @@ export class ProjectFilesExplorer implements vscode.Disposable {
       }
       this.truncated = discovered.length > maximum;
       this.entries = [...byUri.values()].slice(0, maximum);
+      trace?.(() => `files=${this.entries.length} limited=${this.truncated} durationMs=${Math.round(performance.now() - start)}`);
       this.publishEntries();
       this.setStatus(this.truncated
         ? vscode.l10n.t("Loaded {count} files; limit reached. List and search may be incomplete.", { count: this.entries.length })
         : vscode.l10n.t("{count} project files", { count: this.entries.length }));
     } catch (error) {
+      trace?.("scan failed or cancelled");
       if (!this.disposed && revision === this.revision && !cancellation.token.isCancellationRequested) {
         this.setStatus(vscode.l10n.t("Could not list project files: {error}", { error: String(error) }));
       }
