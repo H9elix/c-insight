@@ -92,6 +92,8 @@ Keil、IAR、MPLAB、厂商 IDE 或自定义构建日志需要转换为 clang �
 
 `cInsight.compileCommandsDir` 是包含 `compile_commands.json` 的目录。相对路径按第一个工作区根目录解析，也可写绝对路径；当前实现不会展开该字段中的 `${workspaceFolder}`，因此应写 `"build"`，而不是 `"${workspaceFolder}/build"`。
 
+**已知问题：原地切换平台后，跨文件引用可能仍来自旧平台。** 如果用另一份 `compile_commands.json` 覆盖同一路径，只改变平台宏而不改源码，clangd 20.1.2 重启后仍可能复用旧索引。即使当前文件已经显示新平台分支，也要选一个尚未打开的源文件，检查其条件分支中的调用是否正确。若结果仍指向旧分支，打开该源文件后重新查询作对照。经常切换平台时，建议为各平台保留独立的编译数据库目录，分别指定 `cInsight.compileCommandsDir`。见[复现与验证](../validation/historical-issues.zh-CN.md#ci-reg-068)。
+
 `cInsight.clangd.arguments` 是 clangd 服务进程参数。`--query-driver` 只是受信任驱动的允许列表，真正被查询的程序仍来自编译命令的第一个参数。尽量列出明确绝对路径；不要允许整个工作区或不可信目录，因为 clangd 会执行匹配驱动以提取目标和系统头文件路径。clangd 官方的[系统头文件说明](https://clangd.llvm.org/guides/system-headers)详细描述了这一行为。
 
 不要把以下编译参数直接写入 `cInsight.clangd.arguments`：

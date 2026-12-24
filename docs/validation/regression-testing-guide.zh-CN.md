@@ -1,6 +1,6 @@
 # C Insight 历史问题驱动测试指南
 
-本指南基于当前 `0.25.13` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `67` 条记录。
+本指南基于当前 `0.25.13` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `69` 条记录。
 
 本指南及案例库中的源码和测试链接面向 GitHub 或完整源码工作副本；从已安装扩展阅读时，请到项目仓库打开这些文件。
 
@@ -46,9 +46,10 @@
 | 新用户引导和工程索引确认 | 006、041、059、063、065 | `gettingStarted`、`analysisEngineConfiguration`、`indexConsent` 及[引导宿主测试](../../test/e2e/suite/onboarding.ts)检查取消、保存范围、静默、首次建立与兼容快照；多根变化及普通刷新由内置索引宿主测试覆盖 |
 | 状态栏问题处理与引擎恢复 | 001、006、044、059、061 | `reliabilityStatusPresentation` 覆盖进度与故障并存；[中文提示测试](../../test/unit/analysisLocalization.test.ts)使用实际语言包核对悬停、问题数、缓存原因、微软配置及数据库通知操作。`npm run test:e2e:onboarding` 中的[状态栏宿主测试](../../test/e2e/suite/statusActions.ts)覆盖启动失败、修正路径、编译数据库异常、缺失微软扩展、通用入口和取消菜单。按[引导验收第 5 节](onboarding-smoke.zh-CN.md)检查真实文件选择器、中文界面及远程工作区 |
 | clangd 启动、客户端、日志 | 001–006、066–067 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery`、`logger`、`databaseDiff` 单测；`npm run test:e2e:logging` 检查数据库事件、提示决策、脱敏、日志等级热切换及[真实输出面板自触发](historical-issues.zh-CN.md#ci-reg-067)；`macroEncodingFallback` 检查输出写入不取消查询或清空缓存 |
+| 平台切换与后台索引 | 008、068 | 按[跨平台复现步骤](historical-issues.zh-CN.md#ci-reg-068)核对当前文件分支与未打开源文件的引用，区分编译命令变化和缓存复用 |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038、063 | `builtinProgress` 检查进度节流与耗时，`builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
-| 内置索引进度与耗时 | 059、060 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel`、`reliabilityStatusPresentation` 覆盖进度、节流、完成时刻、耗时、报告和警告计数；内置宿主通过 `builtinEncoding`、`builtinLimits` 和 `builtinBatch` 检查跳过明细、警告忽略与恢复、跨页多选、合并重试、大小例外和预算调高；另测更新失败及恢复、短更新静默、重建与重绘隔离。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
+| 内置索引进度、耗时与预算 | 059、060、069 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel`、`reliabilityStatusPresentation` 覆盖进度、节流、完成时刻、耗时、报告和警告计数；内置宿主通过 `builtinEncoding`、`builtinLimits` 和 `builtinBatch` 检查跳过明细、警告忽略与恢复、跨页多选、合并重试、大小例外和预算调高；另测更新失败及恢复、短更新静默、重建与重绘隔离。手动修改上限和设置覆盖按[预算复现步骤](historical-issues.zh-CN.md#ci-reg-069)核对。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
 | 内置索引保存后同步性能 | 059 | `builtinScheduling` 检查批次/代次、通知合并、积压回退和单写入者；`builtinIndex` 检查文件贡献和聚合统计；`builtinWorker` 检查单文件 `checked=1`、暖缓存先查询、受控暂停构建时查询旧代次、批次统一提交、失败重试、范围隔离及覆盖层；`builtinSnapshotCache` 检查废弃代次不提交。`builtinProvenance` 和内置宿主 `builtinNonblocking` 检查来源、旧位置拒绝、提交零额外查询/重绘与失败锁存；原增删改名、预算、特殊文件名和显式完整刷新继续覆盖。性能入口为 `benchmark:builtin:update`，实际工程 UI 与峰值内存另测 |
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
@@ -193,6 +194,10 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 40. 内置索引恢复（[CI-REG-065](historical-issues.zh-CN.md#ci-reg-065)）：保持工程和索引配置不变，确认快照已保存后连续重载两次，检查未变化模型的解析数为 0。移走测试快照，暂缓重建，检查刷新不启动扫描、状态栏可恢复重建、确认后只启动一次。
 
 41. 编译数据库变更提示（[CI-REG-066](historical-issues.zh-CN.md#ci-reg-066)）：在 clangd 工程中核对活动数据库路径，间隔两秒分别测试未保存编辑、只保存源码、改非活动库、只更新时间戳、原样写回、仅改 JSON 排版和实际修改编译宏。设置 `cInsight.logLevel=debug`，等待 `baseline=ready` 后记录同一编号的文件事件、`contentChanged`、`entriesChanged`、通知次数及选择“稍后”后的引擎状态。前三项应无提示；时间戳、原样写回和排版变动的误报待修复。实际改宏应保留提示，并验证短时间连续写入只提示一次。
+
+42. 跨平台索引复用（[CI-REG-068](historical-issues.zh-CN.md#ci-reg-068)）：在测试副本原地切换编译数据库中的平台宏，保留源码和缓存，重启 clangd。先检查当前文件分支，再从当前文件查询另一未打开文件中的条件调用。记录结果后打开该文件复核，与分平台独立目录对照。
+
+43. 内置索引预算（[CI-REG-069](historical-issues.zh-CN.md#ci-reg-069)）：分别从设置和工程诊断增大预算，核对配置生效值、首次悬停、执行“更新内置索引”后的用量与上限。保留较小的工作区预算后修改用户值，再移除工作区覆盖。新增足量符号，对比未保存、保存和索引提交后的用量。
 
 ## 7. 新问题登记模板与维护流程
 
