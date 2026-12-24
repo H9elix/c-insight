@@ -18,8 +18,10 @@ export function clangdCandidates(): string[] {
 
 export async function locateClangd(
   configuredPath: string,
+  trace?: (message: string) => void,
 ): Promise<ClangdInstallation> {
   if (configuredPath) {
+    trace?.("probe source=configured");
     await access(configuredPath);
     return inspectClangd(configuredPath);
   }
@@ -28,8 +30,10 @@ export async function locateClangd(
   const errors: string[] = [];
   for (const candidate of candidates) {
     try {
+      trace?.(`probe source=PATH candidate=${candidate}`);
       return await inspectClangd(candidate);
     } catch (error) {
+      trace?.(`unavailable candidate=${candidate}`);
       errors.push(`${candidate}: ${String(error)}`);
     }
   }

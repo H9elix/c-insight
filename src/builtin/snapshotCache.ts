@@ -14,6 +14,7 @@ type CacheStatus = Pick<BuiltinIndexStats, "cacheMode" | "cacheFile" | "cacheWar
 /** Owns only the selected project snapshot and its unique temporary file. */
 export class SnapshotCache {
   private saved = false;
+  loadReason = "not-checked";
   private upgradePending = false;
   private warning?: string;
   constructor(readonly location: BuiltinCacheLocation) {
@@ -36,11 +37,12 @@ export class SnapshotCache {
   async load(maximumBytes: number, expectedKey?: string): Promise<Snapshot | undefined> {
     this.saved = false;
     this.upgradePending = false;
+    this.loadReason = "memory-only";
     if (!this.location.cacheFile) return undefined;
     try { await this.checkDirectory(false); }
-    catch { this.warning = CACHE_WARNINGS.inaccessible; return undefined; }
+    catch { this.loadReason = "inaccessible"; this.warning = CACHE_WARNINGS.inaccessible; return undefined; }
     const current = await this.read(this.location.cacheFile, maximumBytes, expectedKey);
-    if (current) { this.saved = true; return current; }
+    if (current) { this.loadReason = "loaded"; this.saved = true; return current; }
     return undefined;
   }
 
@@ -77,17 +79,19 @@ export class SnapshotCache {
   private async read(file: string, maximumBytes: number, key?: string): Promise<Snapshot | undefined> {
     try {
       const info = await lstat(file);
-      if (!info.isFile() || info.size > snapshotReadLimit(maximumBytes)) return undefined;
+      if (!info.isFile() || info.size > snapshotReadLimit(maximumBytes)) { this.loadReason = "invalid-file-or-size"; return undefined; }
+      this.loadReason = "invalid-data";
       return await readSnapshot(file, maximumBytes, (schema, savedKey) => {
-        if (key !== undefined && savedKey !== key) return false;
+        if (key !== undefined && savedKey !== key) { this.loadReason = "configuration-changed"; return false; }
         if (schema === BUILTIN_SCHEMA) return true;
+        this.loadReason = "schema-mismatch";
         // Check the header before attempting to decode any old model.
         this.upgradePending = schema === "c-insight-builtin-v4-encoding-c0.24.1-cpp0.23.4" ||
           schema === "c-insight-builtin-v5-subscript-c0.24.1-cpp0.23.4" ||
           schema === "c-insight-builtin-v6-ownership-c0.24.1-cpp0.23.4";
         return false;
       });
-    } catch { /* No reusable snapshot. The host asks before rebuilding. */ }
+    } catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") this.loadReason = "missing"; }
     return undefined;
   }
 

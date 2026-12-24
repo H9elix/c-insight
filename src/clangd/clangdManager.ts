@@ -1,4 +1,4 @@
-import type { InsightLogger } from "../diagnostics/logger";
+import type { InsightLogger, Trace } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import {
   CloseAction,
@@ -107,14 +107,18 @@ export class ClangdManager implements vscode.Disposable {
     if (this.startPromise) {
       return this.startPromise;
     }
-    const promise = this.startInternal();
+    const trace = this.output.trace("Engine", "Starting clangd");
+    const startedAt = trace ? performance.now() : 0;
+    const promise = this.startInternal(trace);
     this.startPromise = promise;
     try {
       const client = await promise;
+      trace?.(() => `ready durationMs=${Math.round(performance.now() - startedAt)}`);
       this.started.fire();
       return client;
     } catch (error) {
       this.failure ??= "startup";
+      trace?.(() => `failed stage=${this.failure} durationMs=${Math.round(performance.now() - startedAt)}`);
       this.output.error("Engine", `clangd ${this.failure} failed`, error);
       this.setState("failed");
       throw error;
@@ -125,7 +129,7 @@ export class ClangdManager implements vscode.Disposable {
     }
   }
 
-  private async startInternal(): Promise<LanguageClient> {
+  private async startInternal(trace?: Trace): Promise<LanguageClient> {
     this.failure = undefined;
     this.installation = undefined;
     if (!vscode.workspace.isTrusted) {
@@ -136,7 +140,7 @@ export class ClangdManager implements vscode.Disposable {
     this.setState("locating");
     const config = readConfiguration();
     this.setIndexProgress(initialIndexProgress(config.backgroundIndex));
-    const installation = await locateClangd(config.clangdPath).catch(error => {
+    const installation = await locateClangd(config.clangdPath, trace).catch(error => {
       this.failure = "location";
       throw error;
     });
@@ -207,6 +211,7 @@ export class ClangdManager implements vscode.Disposable {
         }),
         closed: () => {
           const decision = recoveryPolicy.recordUnexpectedClose();
+          this.output.debug("Engine", () => `unexpected-close recovery=${decision.action} crashes=${decision.crashCount}`);
           if (decision.action === "restart") {
             this.setIndexProgress(
               initialIndexProgress(config.backgroundIndex),
@@ -276,7 +281,8 @@ export class ClangdManager implements vscode.Disposable {
     }
   }
 
-  async restart(): Promise<LanguageClient> {
+  async restart(reason: "manual" | "database" | "configuration" = "manual"): Promise<LanguageClient> {
+    this.output.debug("Engine", () => `restart reason=${reason}`);
     if (this.awaitingEngineSelection) throw new vscode.CancellationError();
     this.setState("restarting");
     if (this.startPromise) {

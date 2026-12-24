@@ -1,3 +1,4 @@
+import { logger } from "../diagnostics/logger";
 import * as vscode from "vscode";
 import type {
   CallHierarchyIncomingCall,
@@ -19,15 +20,25 @@ export class MicrosoftSemanticProvider {
   private readonly callItems = new Map<string, vscode.CallHierarchyItem>();
   async activate(): Promise<void> {
     const resource = vscode.window.activeTextEditor?.document.uri;
-    assertMicrosoftProviderUsable(microsoftProviderStatus(resource));
+    const status = microsoftProviderStatus(resource);
+    logger.compact("Microsoft", "provider", () => `status=${status.state} conflicts=${status.conflicts.length}`);
+    assertMicrosoftProviderUsable(status);
     const extension = vscode.extensions.getExtension("ms-vscode.cpptools");
     if (!extension) {
       throw new MicrosoftProviderUnavailableError(
         vscode.l10n.t("Microsoft C/C++ is not installed in this extension host."),
       );
     }
-    await extension.activate();
-    assertMicrosoftProviderUsable(microsoftProviderStatus(resource));
+    const trace = !extension.isActive ? logger.trace("Microsoft", "Activating provider") : undefined;
+    const start = trace ? performance.now() : 0;
+    try {
+      await extension.activate();
+      assertMicrosoftProviderUsable(microsoftProviderStatus(resource));
+      trace?.(() => `ready durationMs=${Math.round(performance.now() - start)}`);
+    } catch (error) {
+      trace?.("activation failed");
+      throw error;
+    }
   }
 
   definition(uri: vscode.Uri, position: vscode.Position): Promise<LocationResult[]> {

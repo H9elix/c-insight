@@ -65,19 +65,25 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: InsightLogger) {
     this.consent = new IndexConsent(context.workspaceState, async () => {
       const { location, key, snapshotKey } = this.indexScope();
-      if (!await new SnapshotCache(location).exists()) return false;
+      if (!await new SnapshotCache(location).exists()) {
+        this.output.debug("Index", () => `snapshot=${location.cacheFile ? "not-found-or-inaccessible" : "memory-only"}`);
+        return false;
+      }
       await this.ensureInitialized(!this.consent.needsValidation);
-      return Boolean(await this.send("checkCache", { ...location, key, snapshotKey }));
+      const reusable = Boolean(await this.send("checkCache", { ...location, key, snapshotKey, debug: output.isEnabled("debug") }));
+      output.debug("Index", () => `existing-snapshot reusable=${reusable}`);
+      return reusable;
     }, output);
     this.subscriptions.push(this.consent);
     const watcher = vscode.workspace.createFileSystemWatcher(BUILTIN_GLOB);
     const sourceChanged = (uri: vscode.Uri, deleted = false) => {
       if (uri.scheme !== "file" || isBuiltinCachePath(uri.path) || !BUILTIN_EXTENSIONS.test(uri.fsPath)) return;
+      this.output.compact("Index", "source", () => `change=${deleted ? "deleted" : "saved-or-watched"} path=${output.file(uri.fsPath)}`);
       this.changeRevision++; this.buildError = undefined; this.journal.record({ uri: uri.toString(), path: uri.fsPath, deleted }); this.invalidationEmitter.fire();
     };
     const operation = (uri: vscode.Uri, deleted = false) => {
       if (isBuiltinCacheEvent(uri.path)) return;
-      if (BUILTIN_EXTENSIONS.test(uri.fsPath)) sourceChanged(uri, deleted); else this.invalidate();
+      if (BUILTIN_EXTENSIONS.test(uri.fsPath)) sourceChanged(uri, deleted); else this.invalidate(false, "directory-change");
     };
     this.subscriptions.push(watcher, watcher.onDidCreate(uri => sourceChanged(uri)), watcher.onDidChange(uri => sourceChanged(uri)), watcher.onDidDelete(uri => sourceChanged(uri, true)),
       vscode.workspace.onDidSaveTextDocument(document => sourceChanged(document.uri)),
@@ -87,10 +93,11 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath) && !isBuiltinCachePath(event.document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
-        this.invalidate(true);
+        this.invalidate(true, "workspace-folders");
         this.consent.reset();
       }), vscode.workspace.onDidChangeConfiguration(event => {
-        if (["cInsight.builtin", "files.exclude", "files.encoding", "files.autoGuessEncoding", "files.candidateGuessEncodings"].some(section => event.affectsConfiguration(section))) this.invalidate(true);
+        const section = ["cInsight.builtin", "files.exclude", "files.encoding", "files.autoGuessEncoding", "files.candidateGuessEncodings"].find(key => event.affectsConfiguration(key));
+        if (section) this.invalidate(true, section);
       }));
   }
 
@@ -102,7 +109,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
     pendingChanges: this.journal.pending, fullScans: this.fullScans }; }
 
-  invalidate(blockQueries = false): void {
+  invalidate(blockQueries = false, reason = "explicit"): void {
+    this.output.debug("Index", () => `invalidate reason=${reason} blockQueries=${blockQueries}`);
     this.changeRevision++; this.journal.invalidate(); this.buildError = undefined; this.blocked ||= blockQueries;
     this.progress.reset(blockQueries);
     if (this.worker && this.initialized) void this.send("invalidate", { blockQueries }).catch(() => undefined);
@@ -128,6 +136,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   async setFileEncodings(uris: readonly string[], encoding?: IndexEncoding): Promise<void> {
     const scope = indexScopeId();
     if (!scope || !uris.length || !this.status.available) return;
+    this.output.debug("Encoding", () => `manual=${encoding ?? "automatic"} files=${uris.length}`);
     const rules = this.fileEncodings;
     for (const uri of uris) {
       if (encoding) rules.set(uri, encoding);
@@ -155,7 +164,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     }
     await this.context.workspaceState.update("builtinLimits." + scope, limits.size ? [...limits] : undefined);
     if (scope !== indexScopeId() || this.failure || this.consent.required) return;
-    this.invalidate(true);
+    this.invalidate(true, "file-limits");
     await this.whenIdle();
   }
   get ignored(): IgnoreRule[] {
@@ -207,6 +216,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   private maintain(rebuild: boolean): Promise<void> {
+    this.output.debug("Index", () => `maintenance requested rebuild=${rebuild} busy=${!!this.maintenance}`);
     if (this.consent.needsValidation) return this.consent.check(true).then(() =>
       this.consent.required ? undefined : this.maintain(rebuild));
     if (this.consent.required) return Promise.reject(new vscode.CancellationError());
@@ -336,9 +346,14 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         const batch = this.journal.take();
         const operation = batch.rebuild ? "rebuild" : !batch.full ? "incremental" : this.status.available ? "check" : "build";
         const progressId = this.progress.start(operation);
+        const trace = this.output.trace("Index", () =>
+          `operation=${operation} batch=${progressId} changes=${batch.changes.length} epoch=${batch.epoch} servingPrevious=${!!this.status.available}`);
+        const started = trace ? performance.now() : 0;
         this.indexing = this.synchronize(batch, progressId).then(() => {
+          trace?.(() => `outcome=${batch.epoch === this.journal.currentEpoch ? "completed" : "superseded"} durationMs=${Math.round(performance.now() - started)} checked=${this.stats.checked} parsed=${this.stats.parsed} reused=${this.stats.reused} skips=${JSON.stringify(this.stats.skipReasons ?? {})}`);
           this.progress.finish(progressId, batch.epoch === this.journal.currentEpoch);
         }).catch(error => {
+          trace?.(() => `outcome=${batch.epoch === this.journal.currentEpoch ? "failed" : "superseded"} durationMs=${Math.round(performance.now() - started)}`);
           this.progress.finish(progressId, false);
           if (batch.epoch !== this.journal.currentEpoch) return;
           this.journal.retry(batch); throw error;
@@ -356,8 +371,15 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       resourceLimits: { maxOldGenerationSizeMb: queryHeapLimitMiB(maximumMiB) },
     });
     this.worker = worker;
-    worker.on("message", (message: { id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress; upgradedCache?: string }) => {
+    worker.on("message", (message: { snapshot?: string; encodingSamples?: {uri: string; detail: string}[]; changed?: boolean; id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress; upgradedCache?: string }) => {
       if (this.disposed || this.worker !== worker) return;
+      if (message.snapshot) this.output.debug("Index", () => `snapshot=${message.snapshot}`);
+      if (message.encodingSamples && this.output.isEnabled("debug")) {
+        this.output.debug("Index", () => `batch=${message.progressId} changed=${message.changed}`);
+        for (const sample of message.encodingSamples) {
+          this.output.debug("Encoding", () => `batch=${message.progressId} file=${this.output.file(vscode.Uri.parse(sample.uri).fsPath)} ${sample.detail}`);
+        }
+      }
       if (message.upgradedCache) {
         if (!this.consent.required && message.upgradedCache === this.indexScope().location.cacheFile) {
           void vscode.window.showInformationMessage(vscode.l10n.t("C Insight: The Built-in Index has been upgraded and rebuilt for this project."));
@@ -374,7 +396,10 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         const warning = this.stats.cacheWarning && `${this.stats.cacheFile ?? "memory"}:${this.stats.cacheWarning}`;
         if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.warn("Index", "Snapshot unavailable; see Project Diagnostics"); }
       }
-      if (message.committed !== undefined) this.commitEmitter.fire(message.committed);
+      if (message.committed !== undefined) {
+        this.output.debug("Index", () => `committed generation=${message.committed} modelBytes=${this.stats.modelBytes}`);
+        this.commitEmitter.fire(message.committed);
+      }
       if (message.id === undefined) return;
       const observer = this.pending.get(message.id); this.pending.delete(message.id);
       if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);
@@ -394,7 +419,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     try {
       const scope = this.indexScope();
       await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes,
-        ...parserOnly ? {} : scope.location, key: scope.key, snapshotKey: scope.snapshotKey });
+        ...parserOnly ? {} : scope.location, debug: this.output.isEnabled("debug"), key: scope.key, snapshotKey: scope.snapshotKey });
     } catch (error) {
       if (this.worker === worker) this.worker = undefined;
       this.failure = error instanceof Error ? error : new Error(String(error));
@@ -430,6 +455,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   private async synchronize(batch: SourceChangeBatch, progressId: number): Promise<void> {
     const { roots, config, exclude, location, key, limits, rules, snapshotKey } = this.indexScope();
+    const started = this.output.isEnabled("debug") ? performance.now() : 0;
     this.stats = { ...this.stats, state: this.status.available ? "ready" : "indexing", updating: true, updateError: undefined }; this.emitter.fire(this.status);
     let files: vscode.Uri[];
     const deleted: string[] = [];
@@ -463,12 +489,13 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     }).map(uri => ({ uri: uri.toString(), path: uri.fsPath,
       encodingPolicy: { ...this.sourceEncodingPolicy(uri), override: rules.get(uri.toString()) }, approvedBytes: limits.get(uri.toString()) }));
     if (batch.epoch !== this.journal.currentEpoch) return;
-    try { await this.send("sync", { ...location, cacheFile: location.cacheFile, key, snapshotKey, progressId,
+    this.output.debug("Index", () => `batch=${progressId} discoveryMs=${Math.round(performance.now() - started)} inputs=${sourceFiles.length} deleted=${deleted.length} encodingOverrides=${rules.size}`);
+    try { await this.send("sync", { ...location, debug: this.output.isEnabled("debug"), cacheFile: location.cacheFile, key, snapshotKey, progressId,
       maximumBytes: config.get<number>("maximumIndexSize", 256) * 1024 * 1024, maximumFileSize: this.maximumFileSize(),
       mode: batch.full ? "full" : "incremental", rebuild: Boolean(batch.rebuild), files: sourceFiles, deleted, ignored: this.ignored }); }
     catch (error) {
       this.documentVersions.clear();
-      if (String(error).includes("Full synchronization is required")) { this.invalidate(); return; }
+      if (String(error).includes("Full synchronization is required")) { this.invalidate(false, "snapshot-key-mismatch"); return; }
       throw error;
     }
     // Queries that passed ensureIndexed before this transaction may send overlays
@@ -476,6 +503,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     this.documentVersions.clear();
     if (batch.epoch === this.journal.currentEpoch) this.blocked = false;
     this.emitter.fire(this.status);
+    this.output.debug("Encoding", () => `batch=${progressId} encodings=${JSON.stringify(this.stats.encodings ?? {})} guessed=${this.stats.guessedFiles} manual=${this.stats.manualEncodingFiles} gb18030=${this.stats.gb18030Files} fallback=${this.stats.encodingFallbacks}`);
     this.output.info("Index", `Built-in Index (${this.stats.updateMode}): ${this.stats.files} files, ${this.stats.symbols} symbols; checked ${this.stats.checked}, parsed ${this.stats.parsed}, reused ${this.stats.reused}, skipped ${this.stats.skipped}.`);
   }
 

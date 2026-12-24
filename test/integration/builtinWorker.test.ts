@@ -23,12 +23,14 @@ before(async () => {
 after(async () => { if (temporary) await rm(temporary, { recursive: true, force: true }); });
 
 function client(bundlePath = bundle, workerData?: unknown) {
+  const debugSamples: string[] = [];
   const progress: Array<{ progressId: number; files: FileProgress }> = [];
   const worker = new Worker(bundlePath, { workerData }); let id = 0, paused = false;
   let pauseObserver: (() => void) | undefined;
   const waiting = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();
   worker.on("message", message => {
-    if (message.progressId !== undefined) progress.push(message);
+    if (message.encodingSamples) debugSamples.push(...message.encodingSamples.map((s: {detail: string}) => s.detail));
+    if (message.files && message.progressId !== undefined) progress.push(message);
     if (message.snapshotPaused) { paused = true; pauseObserver?.(); }
     if (!message.id) return;
     const pending = waiting.get(message.id); waiting.delete(message.id);
@@ -43,7 +45,7 @@ function client(bundlePath = bundle, workerData?: unknown) {
         worker.postMessage({ id: key, method, params });
       });
   };
-  return { send, progress,
+  return { send, progress, debugSamples,
     waitForSnapshotPause: () => new Promise<void>((resolve, reject) => {
       if (paused) { resolve(); return; }
       const timer = setTimeout(() => reject(new Error("Snapshot pause timed out")), 15000);
@@ -258,7 +260,9 @@ describe("bundled Built-in Index worker and persistent index", () => {
         const callers = (await query(connection, "callHierarchy/incomingCalls", { item: roots[0] })).result;
         assert.equal(callers[0].from.name, "caller"); assert.equal(callers[0].fromRanges[0].start.character, params.position.character);
         if (!warm) continue;
-        const wrong = await connection.send("sync", { ...sync, files });
+        assert.equal(connection.debugSamples.length, 0);
+        const wrong = await connection.send("sync", { ...sync, files, debug:true });
+        assert.deepEqual(connection.debugSamples, ["skip=encoding", "skip=encoding"]);
         assert.equal(wrong.stats.files, 0); assert.equal(wrong.stats.skipped, 2);
         assert.deepEqual(wrong.stats.skipReasons, { encoding: 2 }); assert.deepEqual(wrong.stats.encodings, {});
         const detected = await connection.send("sync", { ...sync, files: files.map(file => ({ ...file, encodingPolicy: { ...options, encoding: "utf8", autoGuessEncoding: true, candidateGuessEncodings: ["utf8", "gbk"] } })) });

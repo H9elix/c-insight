@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import * as path from "node:path";
 
 export const BUILTIN_CACHE_GLOB = "**/.c-insight/index/**";
-// Worker messages are also written verbatim to the log; localize only for display.
+// Stable worker messages are localized at the presentation boundary.
 export const CACHE_WARNINGS = {
   noFolder: "No writable local project folder is available; the source index is kept in memory only.",
   inaccessible: "Project cache directory is not accessible; the source index is kept in memory only.",

@@ -364,6 +364,8 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 
 内置索引的状态栏按实时批次判断运行状态，工程诊断和结果视图共用 `builtinReliability()` 的完整可靠性判断。`syntax-index` 仅作提示，`source-index-partial` 在存在未忽略的非二进制跳过项时计为一个警告。维护命令使用普通完成通知，引用和调用树继续按实际覆盖范围判断空结果文案。
 
+`debug` 模式按批次记录内置索引的触发、快照选择、文件枚举和提交；工作线程只在收到调试标志时发送编码样例，路径在扩展宿主转换。日志等级不参与缓存兼容性计算。
+
 `indexWorker.ts` 在批次提交时替换跳过记录并汇总磁盘模型字节数。`skipRevision` 使诊断分页独立于符号索引代次；`skipPage` 按原因、文件名和 URI 每页返回至多 100 项。`builtinFileDiagnostics.ts` 构造诊断树并处理单文件菜单，`builtinLimitActions.ts` 负责工作区设置与单文件上限确认，`builtinSkipLabels.ts` 统一原因、建议和大小文案。导出报告包含汇总，不附加跳过文件清单。
 
 `builtinBatchActions.ts` 先选择操作，再按需读取适用的分页。列表加载中若代次改变，则放弃本次读取；选择完成后通过 `fileCoverage` 按 URI 复核已提交的磁盘状态，过滤失效项。恢复警告和撤销例外直接核对持久化规则，因此也能清理已经修复或移走的文件。

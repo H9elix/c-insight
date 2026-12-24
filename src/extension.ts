@@ -1,5 +1,5 @@
 import { DatabaseLog } from "./diagnostics/databaseLog";
-import { InsightLogger, installLogger, logLevel } from "./diagnostics/logger";
+import { InsightLogger, installLogger, logger, logLevel } from "./diagnostics/logger";
 import * as vscode from "vscode";
 import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
 import { AnalysisService } from "./analysis/analysisService";
@@ -82,6 +82,11 @@ export async function activate(
     showInvalidAnalysisEngine(error);
     return;
   }
+  output.debug("Engine", () => {
+    const setting = vscode.workspace.getConfiguration("cInsight").inspect("engine");
+    const source = setting?.workspaceValue !== undefined ? "workspace" : setting?.globalValue !== undefined ? "user" : "default";
+    return `selected=${engine} source=${source} pending=${selection.pending}`;
+  });
   if (!selection.pending) selection.remember();
   manager = new ClangdManager(
     output,
@@ -463,7 +468,7 @@ export async function activate(
               location: vscode.ProgressLocation.Notification,
               title: vscode.l10n.t("Reloading C Insight compilation database"),
             },
-            () => manager!.restart(),
+            () => manager!.restart("database"),
           );
           trace?.("restart completed");
           controller.refresh();
@@ -989,9 +994,10 @@ export async function activate(
         projectDiagnostics.invalidateCompilationDatabase();
         includeHierarchy.invalidate();
         if (event.affectsConfiguration("cInsight.engine")) {
+          output.debug("Engine", () => `setting changed running=${engine} selected=${configuredAnalysisEngine()} reload-required`);
           selection.changed();
         } else if (engine === "clangd" && !selection.pending) {
-          await manager?.restart().catch((error: unknown) => {
+          await manager?.restart("configuration").catch((error: unknown) => {
             output.error("Engine", `Configuration restart failed`, error);
           });
           controller.refresh();
@@ -1277,6 +1283,7 @@ async function warnAboutConflicts(
       .getConfiguration("C_Cpp", resource)
       .get<string>("intelliSenseEngine", "default"),
   });
+  logger.compact("Engine", "conflicts", () => `provider-check engine=${engine} conflicts=${conflicts.join(",") || "none"}`);
   if (conflicts.length === 0) {
     return;
   }

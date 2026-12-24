@@ -154,6 +154,7 @@ async function synchronize(params: any): Promise<unknown> {
   stats = { ...stats, state: available ? "ready" : "indexing", updating: true, updateError: undefined, updateMode: rebuild ? "rebuild" : full ? "full" : "incremental", checked: 0, parsed: 0 };
   checkMemory();
   publishPersistence();
+  const samples = params.debug ? [] as {uri: string; detail: string}[] : undefined;
   const changes = new Map<string, DiskEntry | undefined>();
   const nextSkipped = full ? new Map<string, BuiltinSkippedFile>() : new Map(skipped);
   const nextCandidates = full ? new Map<string, SourceFile>((params.files as SourceFile[]).map(file => [file.uri, file])) : candidates;
@@ -178,6 +179,7 @@ async function synchronize(params: any): Promise<unknown> {
     const result = await builder!.prepare(file, metadata, fileLimit(params.maximumFileSize, file.approvedBytes), notified);
     current();
     if (result.kind === "skip") {
+      if (samples && samples.length < 10) samples.push({uri: file.uri, detail: "skip=" + result.reason});
       nextSkipped.set(file.uri, { uri: file.uri, reason: result.reason, size: result.size, warning: result.warning });
       change(file.uri, undefined);
       if (result.warning && nextSkipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${result.warning}` });
@@ -185,6 +187,9 @@ async function synchronize(params: any): Promise<unknown> {
     }
     checkMemory();
     const entry = result.kind === "reuse" ? previous! : { ...result.metadata, model: result.model ? unpackFile(result.model) : previous!.model };
+    if (samples && samples.length < 10 && (entry.fallback || entry.origin === "manual" || entry.origin === "gb18030" || !full)) {
+      samples.push({uri: file.uri, detail: `origin=${entry.origin} encoding=${entry.encoding} fallback=${entry.fallback}`});
+    }
     const allocated = full ? fullEntries.get(file.uri) : changes.has(file.uri) ? changes.get(file.uri) : previous;
     if (bytes - (allocated?.modelBytes ?? 0) + entry.modelBytes > maximumBytes) {
       nextSkipped.set(file.uri, { uri: file.uri, reason: "budget", size: entry.size, modelBytes: entry.modelBytes });
@@ -253,6 +258,7 @@ async function synchronize(params: any): Promise<unknown> {
   refreshStats();
   if (cache.location.cacheFile && (changed || !cache.status.cacheSaved)) writer.schedule({ cache, key: snapshotKey, revision, changed: revision !== persistedRevision });
   publishPersistence();
+  if (samples) parentPort?.postMessage({ encodingSamples: samples, changed, progressId: params.progressId });
   if (changed) parentPort?.postMessage({ committed: generation, stats });
   return stats;
 }
@@ -339,7 +345,7 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
     if (outcome === "upgraded") parentPort?.postMessage({ upgradedCache: cache.location.cacheFile });
   }
 }
-async function configureCache(params: BuiltinCacheLocation & { key?: string; snapshotKey?: string }): Promise<void> {
+async function configureCache(params: BuiltinCacheLocation & { key?: string; snapshotKey?: string; debug?: boolean }): Promise<void> {
   const identity = JSON.stringify([params.cacheFile, params.projectRoot, params.memoryReason]);
   if (identity === cacheIdentity) return;
   writer.cancel(); cacheIdentity = identity; cache = new SnapshotCache(params);
@@ -359,5 +365,6 @@ async function configureCache(params: BuiltinCacheLocation & { key?: string; sna
   }
   summarizeDisk();
   Object.assign(stats, cache.status);
+  if (params.debug) parentPort?.postMessage({snapshot: saved && !available ? "invalid-model" : cache.loadReason});
 }
 function turn(): Promise<void> { return new Promise(resolve => setImmediate(resolve)); }

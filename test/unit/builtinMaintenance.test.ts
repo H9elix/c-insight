@@ -1,3 +1,4 @@
+import { InsightLogger } from "../../src/diagnostics/logger";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -26,7 +27,7 @@ function fixture() {
   const watcher = { dispose() {}, onDidCreate: noop, onDidChange: noop, onDidDelete: noop };
   const workspace = Object.fromEntries(["onDidSaveTextDocument", "onDidCreateFiles", "onDidDeleteFiles", "onDidRenameFiles", "onDidCloseTextDocument", "onDidChangeTextDocument", "onDidChangeWorkspaceFolders", "onDidChangeConfiguration"].map(key => [key, noop]));
   const module = { exports: {} as any };
-  runInNewContext(compiled, { module, exports: module.exports, setTimeout, clearTimeout, require: (id: string) => {
+  runInNewContext(compiled, { module, exports: module.exports, performance, setTimeout, clearTimeout, require: (id: string) => {
     if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, getWorkspaceFolder: () => ({}), createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
     if (id === "./model") return model;
     if (id === "node:crypto") return crypto;
@@ -40,7 +41,7 @@ function fixture() {
     throw new Error(`Unexpected maintenance dependency: ${id}`);
   } });
   const logs: string[] = [], batches: changes.SourceChangeBatch[] = [];
-  const service = new module.exports.BuiltinService({}, { error: (_module: string, s: string) => logs.push(s) });
+  const service = new module.exports.BuiltinService({}, new InsightLogger({appendLine: line => logs.push(line)}, "debug"));
   service.stats = { ...model.emptyBuiltinStats(), state: "ready", available: true };
   service.ensureInitialized = async () => {};
   let sync: (batch: changes.SourceChangeBatch) => Promise<void> = async () => {};
@@ -80,6 +81,9 @@ describe("explicit source-index maintenance", () => {
     assert.equal(f.service.status.progress, undefined);
     assert.equal(f.service.status.timings.build.operation, "rebuild");
     assert(f.service.status.timings.incrementalMs >= 0);
+    assert.match(f.logs.join("\n"), /operation=rebuild/);
+    assert.match(f.logs.join("\n"), /operation=incremental/);
+    assert.match(f.logs.join("\n"), /outcome=completed/);
     await f.service.refresh(); assert(!f.batches[3].rebuild, "Rebuild must not become the permanent update mode");
   });
   it("retains a failed rebuild for an explicit retry without repeatedly retrying during ordinary browsing", async () => {
