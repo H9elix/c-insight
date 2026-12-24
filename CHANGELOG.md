@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.13
+
+- Switch `cInsight.logLevel` between `debug`, `info` (default), `warn`, `error` and `off` without restarting the analysis engine. Timestamps, module names and operation IDs help trace events. Workspace paths are relative, and external paths use session IDs.
+- Enable debug logging to see which compilation database events triggered a clangd restart prompt. Distinguish identical content, JSON formatting changes and changed entries, and see which categories of compiler options changed, such as macros and include paths.
+- Trace engine startup, Built-in Index updates, query wait and execution times, skipped view refreshes and search result counts.
+- Fixed an issue where viewing the Output panel could repeatedly trigger source refreshes, clear Document Symbols or cancel clangd macro encoding fallback queries.
+
 ## 0.25.12
 
 - Built-in Index now colors C/C++ symbols by declaration and scope in the editor and Code Preview. Distinguish parameters, local variables, file-local variables, globals and members. Customize editor colors for function pointers, indirect calls and direct writes.

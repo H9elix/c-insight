@@ -223,7 +223,7 @@ fi
 1. 在 WSL 终端执行以下命令。第一行打印 Linux x64 正式包的完整路径，第二行打开一个未加载开发版的新窗口。
 
 ```bash
-realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.12/c-insight-0.25.12-linux-x64.vsix"
+realpath -e "$HOME/projects/c_insight/.cache/release-packages/0.25.13/c-insight-0.25.13-linux-x64.vsix"
 "$HOME/projects/c-insight-onboarding-test/retest.sh" --bare
 ```
 
