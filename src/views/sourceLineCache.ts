@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { openSourceDocument } from "../utils/sourceLocationGuard";
+import { isOutputDocument } from "../utils/documentEvents";
 
 interface CacheEntry {
   text: string;
@@ -17,7 +18,9 @@ export class SourceLineCache implements vscode.Disposable {
 
   constructor(private readonly maximumLines = 2_000) {
     this.changeSubscription = vscode.workspace.onDidChangeTextDocument(
-      (event) => this.invalidate(event.document.uri),
+      (event) => {
+        if (!isOutputDocument(event.document)) this.invalidate(event.document.uri);
+      },
     );
     this.closeSubscription = vscode.workspace.onDidCloseTextDocument(doc => this.invalidate(doc.uri));
   }

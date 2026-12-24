@@ -8,6 +8,7 @@ import {
 import { LocationResult, SymbolContext, ViewUpdateIntent } from "../models/types";
 import { ViewRegistry } from "../views/viewRegistry";
 import { CONTEXT_KEYS, VIEWS } from "../ids";
+import { isOutputDocument } from "../utils/documentEvents";
 import {
   cursorQueryDemandForEngine,
   CursorQueryDemand,
@@ -55,7 +56,7 @@ export class ContextController implements vscode.Disposable {
   ) {
     this.disposables.push(
       vscode.window.onDidChangeTextEditorSelection((event) => {
-        if (event.textEditor === vscode.window.activeTextEditor) {
+        if (event.textEditor === vscode.window.activeTextEditor && !isOutputDocument(event.textEditor.document)) {
           const position = event.selections[0].active;
           if (
             this.cursorFollowSuppression.suppressSelection(
@@ -80,7 +81,7 @@ export class ContextController implements vscode.Disposable {
         }
       }),
       vscode.window.onDidChangeActiveTextEditor((editor) => {
-        if (editor) {
+        if (editor && !isOutputDocument(editor.document)) {
           this.output.debug("Refresh", "active editor changed");
           this.editSelectionGuard.clear();
           if (
@@ -100,7 +101,7 @@ export class ContextController implements vscode.Disposable {
       }),
       vscode.workspace.onDidChangeTextDocument((event) => {
         const editor = vscode.window.activeTextEditor;
-        if (editor?.document === event.document) {
+        if (editor?.document === event.document && !isOutputDocument(event.document)) {
           this.documentChanged(event);
         }
       }),
@@ -111,7 +112,7 @@ export class ContextController implements vscode.Disposable {
         }
         if (this.views.navigationVisible) {
           const editor = vscode.window.activeTextEditor;
-          if (editor) {
+          if (editor && !isOutputDocument(editor.document)) {
             if (
               this.cursorFollowSuppression.suppressAutomaticUpdate(
                 editor.document.uri.toString(),
@@ -142,7 +143,7 @@ export class ContextController implements vscode.Disposable {
 
   start(): void {
     const editor = vscode.window.activeTextEditor;
-    if (editor) {
+    if (editor && !isOutputDocument(editor.document)) {
       const anchor = cursorRefreshAnchor(
         editor.document,
         editor.selection.active,
@@ -167,7 +168,7 @@ export class ContextController implements vscode.Disposable {
 
   refresh(manual = false): void {
     const editor = vscode.window.activeTextEditor;
-    if (editor) {
+    if (editor && !isOutputDocument(editor.document)) {
       if (manual) {
         this.editSelectionGuard.clear();
       }

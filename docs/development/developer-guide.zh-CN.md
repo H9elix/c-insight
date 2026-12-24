@@ -402,6 +402,7 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | 文件 | 管理的功能 |
 | --- | --- |
 | `callHierarchy.ts` | 调用节点稳定键、递归判断和显式函数/成员函数指针调用语法证据。 |
+| `documentEvents.ts` | 通过 URI 的 `output` 方案识别 VS Code 输出文档。处理源码编辑、选区、视口或缓存失效前排除它，避免日志写入触发新日志或取消查询。 |
 | `callPath.ts` | 有深度、路径数和访问节点上限的调用路径搜索。 |
 | `typeHierarchy.ts` | 类型稳定键、递归、关系证据、过滤和 Mermaid 方向。 |
 | `definitionLocation.ts` | 比较定义（Definition）、声明（Declaration）与提供程序位置，选择实现优先的展示位置并保留声明回退证据。 |

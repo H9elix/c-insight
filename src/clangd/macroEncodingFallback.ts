@@ -7,6 +7,7 @@ import { diskMacroUsr, macroDefinitionPosition, macroEncodingRisk, mergeMacroRef
 import { MacroEncodingNotice, MACRO_ENCODING_SETTING } from "./macroEncodingNotice";
 import { isPrivateMacroDocument, macroDocumentUriKey, registerPrivateMacroDocument } from "./privateMacroDocuments";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
+import { isOutputDocument } from "../utils/documentEvents";
 
 export interface MacroEncodingTransport {
   request<T>(client: LanguageClient, method: string, params: unknown, token: vscode.CancellationToken): Promise<T>;
@@ -38,7 +39,9 @@ export class MacroEncodingFallback implements vscode.Disposable {
     const watcher = vscode.workspace.createFileSystemWatcher("**/{*.{c,h,cc,hh,cpp,hpp,cxx,hxx,m,mm},compile_commands*.json,compile_flags.txt,.clangd}");
     this.subscriptions.push(watcher, watcher.onDidChange(() => this.invalidate()),
       watcher.onDidCreate(() => this.invalidate()), watcher.onDidDelete(() => this.invalidate()),
-      vscode.workspace.onDidChangeTextDocument(() => this.invalidate()),
+      vscode.workspace.onDidChangeTextDocument(event => {
+        if (!isOutputDocument(event.document)) this.invalidate();
+      }),
       vscode.workspace.onDidSaveTextDocument(() => this.invalidate()),
       vscode.workspace.onDidCreateFiles(() => this.invalidate()),
       vscode.workspace.onDidDeleteFiles(() => this.invalidate()),

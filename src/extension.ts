@@ -28,6 +28,7 @@ import {
   readConfiguration,
 } from "./configuration/configuration";
 import { ContextController } from "./context/contextController";
+import { isOutputDocument } from "./utils/documentEvents";
 import { ProjectDiagnostics } from "./diagnostics/projectDiagnostics";
 import { ReliabilityStatusBar } from "./diagnostics/reliabilityStatusBar";
 import { runtimeDiagnostics } from "./diagnostics/runtimeDiagnostics";
@@ -383,6 +384,7 @@ export async function activate(
     editor: vscode.TextEditor | undefined,
     delay: number,
   ): void => {
+    if (editor && isOutputDocument(editor.document)) return;
     documentSymbolsGeneration += 1;
     const generation = documentSymbolsGeneration;
     if (documentSymbolsTimer) {
@@ -409,6 +411,7 @@ export async function activate(
     editor: vscode.TextEditor | undefined,
     delay = 75,
   ): void => {
+    if (editor && isOutputDocument(editor.document)) return;
     if (documentSymbolViewportTimer) {
       clearTimeout(documentSymbolViewportTimer);
     }
@@ -838,6 +841,7 @@ export async function activate(
       void projectDiagnostics.refresh();
     }),
     vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (editor && isOutputDocument(editor.document)) return;
       if (editor && isCppDocument(editor.document)) analysis.suggestSetup();
       scheduleDocumentSymbols(editor, 0);
       scheduleDocumentSymbolViewport(editor, 0);
@@ -883,6 +887,7 @@ export async function activate(
       if (output.isEnabled("debug") && isCppDocument(document)) output.debug("Editor", () => `saved=${output.file(document.uri.fsPath)}`);
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
+      if (isOutputDocument(event.document)) return;
       if (event.contentChanges.length && output.isEnabled("debug") && isCppDocument(event.document)) {
         output.compact("Editor", "edit", () => `edited=${output.file(event.document.uri.fsPath)}`);
       }

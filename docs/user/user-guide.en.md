@@ -607,7 +607,7 @@ If there is a warning or error, even during indexing, click the status item to s
 
 Project Diagnostics explains engine availability, compilation database detection, the active file command, indexing progress, request performance, and result reliability. Runtime counters include edit-induced cursor suppression, same lexical-target deduplication, known symbol-free target suppression, and rejected stale context writes to Code Preview. Raw clangd/cpptools logs, command IDs, setting IDs, symbol names, file paths, and exported JSON field names remain untranslated so diagnostic evidence and automation stay stable.
 
-Set `cInsight.logLevel` to `debug`, `info` (default), `warn`, `error` or `off` to control new messages in **Output → C Insight** immediately. Each level includes higher severities. It does not restart an engine or affect notifications, diagnostics or **C Insight: clangd** (`cInsight.clangd.logLevel`). Check relative paths before sharing logs.
+Set `cInsight.logLevel` to `debug`, `info` (default), `warn`, `error` or `off` to control new messages in **Output → C Insight** immediately. Each level includes higher severities. It does not restart an engine or affect notifications, diagnostics or **C Insight: clangd** (`cInsight.clangd.logLevel`). Reading, scrolling or selecting log lines in the Output panel does not trigger a source refresh. Check relative paths before sharing logs.
 
 Use `[Query]` operation numbers to separate queue time (`waitMs`) from execution (`durationMs`). Check `[Refresh]`, `[Navigation]` and `[Preview]` for hidden, pinned or superseded work. `[Index]` distinguishes full checks, incremental updates and rebuilds; `[Encoding]` summarizes decoding and skips. Search and replacement summaries omit input text.
 

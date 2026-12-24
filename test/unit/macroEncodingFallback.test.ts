@@ -8,6 +8,7 @@ import iconv from "iconv-lite";
 import * as model from "../../src/clangd/macroEncodingModel";
 import * as privateDocuments from "../../src/clangd/privateMacroDocuments";
 import { runtimeDiagnostics } from "../../src/diagnostics/runtimeDiagnostics";
+import * as documentEvents from "../../src/utils/documentEvents";
 
 class Emitter {
   listeners = new Set<(...args: any[]) => void>();
@@ -68,7 +69,7 @@ function fixture(options: { enabled?: boolean; timeout?: number; store?: Map<str
     runInNewContext(code, { module, exports: module.exports, Buffer, performance, setTimeout, clearTimeout,
       require: (id: string) => id === "vscode" ? vscode : id === "./macroEncodingModel" ? model :
         id === "./privateMacroDocuments" ? privateDocuments : id === "../diagnostics/runtimeDiagnostics" ? { runtimeDiagnostics } :
-          id === "./macroEncodingNotice" ? load(noticeCode) : requireNative(id) });
+          id === "../utils/documentEvents" ? documentEvents : id === "./macroEncodingNotice" ? load(noticeCode) : requireNative(id) });
     return module.exports;
   };
   const client = { isRunning: () => !f.disposed, sendNotification: async (method: string, params: any) => { f.notifications.push({ method, params }); } };
@@ -129,6 +130,22 @@ describe("clangd macro encoding fallback and notices", () => {
     assert.equal((await t.query()).length, 20_001);
     assert.equal((await t.query()).length, 20_001);
     assert.equal(t.f.requests.length, 8); t.service.dispose();
+  });
+  it("does not cancel pending macro queries or discard cached results on output writes", async () => {
+    const t = fixture();
+    const output = {document: {uri: {scheme: "output"}}};
+    let release!: () => void;
+    t.f.wait = new Promise(resolve => { release = resolve; });
+    const result = t.query();
+    await flush();
+    t.changed.fire(output);
+    release();
+    assert.deepEqual(await result, [t.use]);
+    const requests = t.f.requests.length;
+    t.changed.fire(output);
+    assert.deepEqual(await t.query(), [t.use]);
+    assert.equal(t.f.requests.length, requests);
+    t.service.dispose();
   });
   it("never uses old disk identity for unsaved definitions and invalidates without querying", async () => {
     const t = fixture(); await t.query(); const before = t.f.requests.length;
