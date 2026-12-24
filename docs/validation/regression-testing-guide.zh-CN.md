@@ -1,6 +1,6 @@
 # C Insight 历史问题驱动测试指南
 
-本指南基于当前 `0.25.12` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `66` 条记录。
+本指南基于当前 `0.25.12` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `67` 条记录。
 
 本指南及案例库中的源码和测试链接面向 GitHub 或完整源码工作副本；从已安装扩展阅读时，请到项目仓库打开这些文件。
 
@@ -45,7 +45,7 @@
 | 内置索引编码和缓存策略 | 058–060、064–065 | `builtinEncoding`、`builtinWorker` 检查短 GBK 注释、手动覆盖、混合编码、关闭头文件的宏引用、UTF-16 位置、策略改变、暖缓存及分类跳过；内置宿主检查配置热更新、多根独立编码和不批量打开文档。Windows GBK 业务工程人工验收 |
 | 新用户引导和工程索引确认 | 006、041、059、063、065 | `gettingStarted`、`analysisEngineConfiguration`、`indexConsent` 及[引导宿主测试](../../test/e2e/suite/onboarding.ts)检查取消、保存范围、静默、首次建立与兼容快照；多根变化及普通刷新由内置索引宿主测试覆盖 |
 | 状态栏问题处理与引擎恢复 | 001、006、044、059、061 | `reliabilityStatusPresentation` 覆盖进度与故障并存；[中文提示测试](../../test/unit/analysisLocalization.test.ts)使用实际语言包核对悬停、问题数、缓存原因、微软配置及数据库通知操作。`npm run test:e2e:onboarding` 中的[状态栏宿主测试](../../test/e2e/suite/statusActions.ts)覆盖启动失败、修正路径、编译数据库异常、缺失微软扩展、通用入口和取消菜单。按[引导验收第 5 节](onboarding-smoke.zh-CN.md)检查真实文件选择器、中文界面及远程工作区 |
-| clangd 启动、客户端、日志 | 001–006、066 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery`、`logger`、`databaseDiff` 单测；`npm run test:e2e:logging` 检查数据库事件、提示决策、脱敏和日志等级热切换；协议集成和 clangd E2E |
+| clangd 启动、客户端、日志 | 001–006、066–067 | `clangdArguments`、`navigationLanguageClient`、`clangdLog`、`clangdRecovery`、`logger`、`databaseDiff` 单测；`npm run test:e2e:logging` 检查数据库事件、提示决策、脱敏和日志等级热切换；另用真实输出面板检查焦点和日志自触发，见 [CI-REG-067](historical-issues.zh-CN.md#ci-reg-067) |
 | clangd 宏的磁盘／覆盖层编码一致性 | 032–033、061 | `macroEncoding`、`macroEncodingFallback` 覆盖字节身份、结果合并、提示、取消／超时和配置范围；`scripts/probe-clangd-macro-encoding.mjs` 比较裸协议 USR／ID；`test:e2e:macro-encoding` 使用实际共享查询和宏调用仓库，覆盖 GB 系编码、UTF-8／ASCII 对照、C／C++ 和并发为 1。现场版本、通知交互及 Windows／Remote 另核对 |
 | 内置索引 | 006、029、031–032、035–038、063 | `builtinProgress` 检查进度节流与耗时，`builtinIndex` 检查作用域、静态符号、成员链、宏身份、UTF-16、调用位置和紧凑快照；`builtinCachePolicy`、`builtinSnapshotCache`、`builtinWorker` 检查项目内路径、多根切换、旧名称与格式拒绝且不清理旧文件、写入失败、并发原子保存、冷暖重用、未保存隔离、删除与预算；`test:e2e:builtin` 检查真实打包 WASM、预览、宏调用者、缓存排除与文件监听、搜索规则及外部引擎隔离。业务源码中的复杂宏、C++ 及规模另行验收 |
 | 内置索引进度与耗时 | 059、060 | `builtinProgress`、`builtinIndexCommands`、`builtinWorker`、`projectDiagnosticsModel`、`reliabilityStatusPresentation` 覆盖进度、节流、完成时刻、耗时、报告和警告计数；内置宿主通过 `builtinEncoding`、`builtinLimits` 和 `builtinBatch` 检查跳过明细、警告忽略与恢复、跨页多选、合并重试、大小例外和预算调高；另测更新失败及恢复、短更新静默、重建与重绘隔离。中文、窄状态栏及真实悬停效果按[内置索引验证](builtin-index.zh-CN.md#12-索引进度与耗时)检查 |
