@@ -8,6 +8,8 @@ export interface FileProgress {
   parsed: number;
   reused: number;
   skipped: number;
+  /** Draft bytes admitted so far, separate from the last committed index. */
+  budget?: { modelBytes: number; maximumBytes: number };
 }
 
 export interface BuiltinProgress {

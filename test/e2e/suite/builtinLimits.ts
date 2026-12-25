@@ -4,21 +4,54 @@ import type { BuiltinService } from "../../../src/builtin/builtinService";
 import type { ViewRegistry } from "../../../src/views/viewRegistry";
 import type { TreeNode } from "../../../src/views/treeNode";
 
+async function acceptQuickInput<T>(input: Thenable<T>): Promise<T> {
+  let settled = false;
+  const result = Promise.resolve(input).finally(() => { settled = true; });
+  const until = Date.now() + 5000;
+  while (!settled && Date.now() < until) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    if (!settled) await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+  }
+  if (!settled) {
+    await vscode.commands.executeCommand("workbench.action.closeQuickOpen");
+    assert.fail("Native Quick Input did not accept the selected option");
+  }
+  return result;
+}
+
 export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry, root: vscode.Uri, status: vscode.StatusBarItem): Promise<void> {
   const config = () => vscode.workspace.getConfiguration("cInsight.builtin");
   const api = vscode.window as any;
   const { showWarningMessage, showInformationMessage, showInputBox, showQuickPick, showErrorMessage } = api;
   let pick = "", confirm = false;
   let destination = 0;
+  let cancelInput = false, refreshDuringInput = false;
+  let receipt: Promise<vscode.QuickPickItem | undefined> | undefined;
+  const steps: string[] = [];
   const receipts: string[] = [];
   api.showInformationMessage = async (message: string) => { receipts.push(message); };
   const errors: string[] = [];
   api.showQuickPick = async (rows: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
+    if (rows[0].label === "Done") {
+      steps.push("receipt");
+      receipts.push([options.title, rows[0].description, rows[0].detail, rows[1].label, rows[1].description].join(" "));
+      if (refreshDuringInput) {
+        receipt = acceptQuickInput<vscode.QuickPickItem | undefined>(showQuickPick(rows, options));
+        return receipt;
+      }
+      return rows[0];
+    }
     if (rows[0].label === "This Workspace Only") {
-      assert.match(options.title!, /cInsight\.builtin\.maximum/);
+      steps.push("scope");
+      assert.match(options.placeHolder!, /Next, enter/);
+      if (options.title!.startsWith("Increase Index Budget")) {
+        assert.match(options.title!, /Workspace: 16 MiB/);
+        assert.match(rows[1].detail!, /Overridden here: 16 MiB/);
+      }
       assert.match(rows[0].detail!, /memory use/);
       assert.match(rows[0].description!, /fixture\.code-workspace$/);
       assert.equal(rows[1].label, "Set as User Default");
+      if (refreshDuringInput) return acceptQuickInput(showQuickPick(rows, options));
       return rows[destination];
     }
     const option = rows.find(row => row.label.includes(pick));
@@ -26,9 +59,19 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     return options?.canPickMany ? [option] : option;
   };
   api.showInputBox = async (options: vscode.InputBoxOptions) => {
+    steps.push("input");
+    assert(options.title!.startsWith(destination === 1 ? "Set as User Default" : "This Workspace Only"));
+    assert.match(options.prompt!, /memory use/);
     assert(options.validateInput!("0")); assert(options.validateInput!("1048576"));
     assert(!options.validateInput!(options.value!));
-    return options.value;
+    if (refreshDuringInput) {
+      const input = showInputBox(options);
+      const before = builtin.status.skipRevision;
+      await builtin.refresh();
+      assert.notEqual(builtin.status.skipRevision, before);
+      return acceptQuickInput(input);
+    }
+    return cancelInput ? undefined : options.value;
   };
   api.showWarningMessage = async (_message: string, options: any, ...items: string[]) => {
     if (typeof options === "string") { receipts.push(_message); return; }
@@ -52,6 +95,12 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
   const MiB = 1024 * 1024;
   const original = ["maximumIndexSize", "maximumFileSize"].map(key => config().inspect(key));
   const tooltip = () => (status.tooltip as vscode.MarkdownString).value;
+  const samples: { phase: string; usage: string }[] = [];
+  const observer = builtin.onDidChangeProgress(({ progress }) => {
+    if (progress?.files && progress.operation !== "incremental") {
+      samples.push({ phase: progress.phase, usage: tooltip().match(/Index model budget: ([^\n]+)/)?.[1] ?? "" });
+    }
+  });
   const waitBudget = async (value: number) => {
     const limit = Date.now() + 10000;
     while (Date.now() < limit && (!builtin.status.available || !tooltip().includes("/ " + value + ".00 MiB"))) {
@@ -117,9 +166,17 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     await builtin.refresh();
     assert(builtin.status.budgetSkippedBytes! > 0);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
-    const increase = () => act(roots().find(node => node.label.startsWith("Increase Index Budget")));
+    const increase = async () => {
+      steps.length = 0;
+      await act(roots().find(node => node.label.startsWith("Increase Index Budget")));
+      assert.deepEqual(steps, destination < 0 ? ["scope"] : cancelInput ? ["scope", "input"] : ["scope", "input", "receipt"]);
+    };
     destination = -1;
     await increase();
+    destination = 0;
+    cancelInput = true;
+    await increase();
+    cancelInput = false;
     assert.equal(config().get("maximumIndexSize"), 16);
     assert.equal(config().inspect("maximumIndexSize")?.globalValue, 128);
     destination = 1;
@@ -128,17 +185,29 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     const userValue = config().inspect<number>("maximumIndexSize")?.globalValue;
     assert(userValue && userValue > 16 && userValue !== 128);
     assert.equal(config().get("maximumIndexSize"), 16);
-    assert.match(receipts.at(-1)!, /Overridden here: 16/);
+    assert.match(receipts.at(-1)!, /Saved to User Settings.*Effective here: 16 MiB \(Workspace\).*Overridden here: 16/);
     assert.equal(builtin.status.fullScans, scansBefore);
     destination = 0;
+    refreshDuringInput = true;
+    samples.length = 0;
     await increase();
-    assert.match(receipts.at(-1)!, /fixture\.code-workspace.*"cInsight\.builtin\.maximumIndexSize".*memory use/);
-    assert.equal(builtin.status.fullScans, scansBefore + 1);
+    assert.equal((await receipt)?.label, "Done");
+    assert.match(receipts.at(-1)!, /Workspace.*Effective here: \d+ MiB \(Workspace\).*"cInsight\.builtin\.maximumIndexSize".*memory use.*Open Settings.*fixture\.code-workspace/);
+    assert.equal(builtin.status.fullScans, scansBefore + 2);
     assert.equal(config().inspect("maximumIndexSize")?.globalValue, userValue);
     assert(Number(config().inspect("maximumIndexSize")?.workspaceValue) > 16);
     assert.equal(builtin.status.budgetSkippedBytes, 0);
+    const finalUsage = tooltip().match(/Index model budget: ([^\n]+)/)![1].trim();
+    const total = config().get<number>("maximumIndexSize");
+    const live = samples.filter(sample => sample.usage.includes("/ " + total + ".00 MiB"));
+    assert(live.some(s => s.phase === "files" && s.usage.startsWith("0 B / ")));
+    assert(live.some(s => s.phase === "organizing" && s.usage.includes(finalUsage)));
+    assert(live.every(s => s.usage.includes("Current pass, not yet committed")));
+    assert(!finalUsage.includes("not yet committed"));
+    console.log("BUILTIN_BUDGET_LIVE:", JSON.stringify(live), "committed:", finalUsage);
     console.log("BUILTIN_INDEX_LIMITS: cancel, scoped exception, revoke, confirmed workspace file and model increases and automatic reconciliation passed.");
   } finally {
+    observer.dispose();
     Object.assign(api, { showWarningMessage, showInformationMessage, showInputBox, showQuickPick, showErrorMessage });
     await Promise.all([large, ...batch].map(uri => vscode.workspace.fs.delete(uri).then(undefined, () => undefined)));
     await config().update("maximumIndexSize", original[0]?.globalValue, vscode.ConfigurationTarget.Global);

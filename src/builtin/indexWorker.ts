@@ -200,7 +200,7 @@ async function synchronize(params: any): Promise<unknown> {
   };
   const files: SourceFile[] = params.files;
   const progress = new FileProgressReporter(files.length, files =>
-    parentPort?.postMessage({ progressId: params.progressId, files }));
+    parentPort?.postMessage({ progressId: params.progressId, files: { ...files, budget: { modelBytes: bytes, maximumBytes } } }));
   const record = (outcome: FileOutcome) => {
     stats.checked = (stats.checked ?? 0) + 1;
     if (outcome === "parsed") stats.parsed++;

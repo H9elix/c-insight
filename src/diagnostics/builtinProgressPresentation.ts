@@ -3,7 +3,7 @@ import { filePercentage, showIndexActivity, type BuiltinProgress, type BuiltinTi
 import type { BuiltinIndexStats } from "../builtin/model";
 import { builtinReliability, type ReliabilityIssue } from "./analysisReliability";
 import { reliabilityStatusPresentation } from "./reliabilityStatusPresentation";
-import { budgetDetails, modelUsage, skipSummary } from "./builtinSkipLabels";
+import { modelUsage, skipSummary } from "./builtinSkipLabels";
 
 export function indexDuration(ms: number, live = false): string {
   if (!live && ms < 1000) return `${ms} ms`;
@@ -62,8 +62,8 @@ export function builtinStatusPresentation(source: BuiltinIndexStats) {
     const lines = [header];
     if (active) lines.push(active.title, ...active.details);
     lines.push(...timings);
-    const usage = modelUsage(source);
-    if (usage) lines.push(vscode.l10n.t("Index model budget") + ": " + usage, ...budgetDetails(source));
+    const budget = modelUsage(source);
+    if (budget) lines.push(vscode.l10n.t("Index model budget") + ": " + budget.usage, ...budget.details);
     if (source.skipped && source.skipReasons) lines.push(skipSummary(source));
     const bullet = (issue: ReliabilityIssue) => `• ${builtinMessage(issue, source)}`;
     if (problems.length) lines.push("", ...problems.map(bullet));

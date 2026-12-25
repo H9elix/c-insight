@@ -650,13 +650,17 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(muted.stats.budgetSkippedBytes, limited.stats.budgetSkippedBytes);
       const ignored = await connection.send("skipPage", { revision: muted.stats.skipRevision, reason: "ignored", offset: 0 });
       assert.equal(ignored.result[0].uri, source[1].uri);
+      assert.deepEqual(connection.progress.find(event => event.progressId === 5)?.files.budget, { modelBytes: 0, maximumBytes });
       assert.deepEqual(connection.progress.at(-1), { progressId: 5, files: {
         phase: "organizing", total: 2, completed: 2, parsed: 0, reused: 1, skipped: 1,
+        budget: { modelBytes: limited.stats.modelBytes, maximumBytes },
       } });
       const freed = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [source[0].uri], progressId: 6 });
       assert.deepEqual([...new Set(connection.progress.filter(event => event.progressId === 6).map(event => event.files.phase))], ["retrying", "organizing"]);
       assert.equal(connection.progress.at(-1)?.files.total, undefined);
       assert.equal(connection.progress.at(-1)?.files.completed, 1);
+      assert.deepEqual(connection.progress.find(event => event.progressId === 6)?.files.budget, { modelBytes: 0, maximumBytes });
+      assert.deepEqual(connection.progress.at(-1)?.files.budget, { modelBytes: freed.stats.modelBytes, maximumBytes });
       assert.equal(freed.stats.files, 1); assert.equal(freed.stats.skipped, 0); assert.equal(freed.stats.checked, 1);
       assert.equal(freed.stats.budgetSkippedBytes, 0);
       assert.deepEqual((await connection.send("fileCoverage", { uris: source.map(file => file.uri) })).result, ["missing", "indexed"]);

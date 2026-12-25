@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { showIndexActivity } from "../builtin/indexProgress";
 import { activeCount, ignoredCount, type BuiltinIndexStats, type BuiltinSkipReason } from "../builtin/model";
 
 export const reasons: BuiltinSkipReason[] = ["budget", "size", "encoding", "read", "parse", "binary"];
@@ -37,27 +38,29 @@ export function byteSize(value: number): string {
   return value < 1048576 ? `${(value / 1024).toFixed(2)} KiB` : `${(value / 1048576).toFixed(2)} MiB`;
 }
 
-export function modelUsage(stats: BuiltinIndexStats): string | undefined {
-  if (!stats.maximumBytes) return undefined;
-  const used = stats.modelBytes ?? 0;
-  return vscode.l10n.t("{used} / {total} ({percent}%) · {remaining} remaining", {
-    used: byteSize(used), total: byteSize(stats.maximumBytes), percent: Math.floor(100 * used / stats.maximumBytes),
-    remaining: byteSize(Math.max(0, stats.maximumBytes - used)),
-  });
-}
-
-export function budgetDetails(stats: BuiltinIndexStats): string[] {
+export function modelUsage(stats: BuiltinIndexStats): { usage: string; details: string[] } | undefined {
   const configured = stats.configuredBudget;
-  if (!configured || !stats.maximumBytes) return [];
+  const progress = stats.progress && showIndexActivity(stats.progress) && stats.state !== "failed" ? stats.progress : undefined;
+  const draft = progress?.files?.budget;
+  // A full pass accounts for each accepted model from zero, including cache hits.
+  // Incremental passes start with the previous index minus deleted files.
+  const maximum = draft?.maximumBytes ?? (progress && configured?.bytes) ?? stats.maximumBytes;
+  if (!maximum) return undefined;
+  const used = draft?.modelBytes ?? (progress && progress.operation !== "incremental" ? 0 : stats.modelBytes ?? 0);
+  const usage = vscode.l10n.t("{used} / {total} ({percent}%) · {remaining} remaining", {
+    used: byteSize(used), total: byteSize(maximum), percent: Math.floor(100 * used / maximum),
+    remaining: byteSize(Math.max(0, maximum - used)),
+  }) + (progress ? " · " + vscode.l10n.t("Current pass, not yet committed") : "");
+  if (!configured) return { usage, details: [] };
   const source = configured.source === "workspace" ? vscode.l10n.t("Workspace")
     : configured.source === "user" ? (vscode.env.remoteName ? vscode.l10n.t("User / Remote") : vscode.l10n.t("User"))
     : vscode.l10n.t("Default");
   const lines = [vscode.l10n.t("Budget source: {source}", { source })];
-  if (configured.bytes !== stats.maximumBytes) {
+  if (configured.bytes !== maximum) {
     const size = byteSize(configured.bytes);
     lines.unshift(stats.updateError || stats.state === "failed"
       ? vscode.l10n.t("Configured budget: {size} (update failed)", { size })
       : vscode.l10n.t("Configured budget: {size} (pending index update)", { size }));
   }
-  return lines;
+  return { usage, details: lines };
 }

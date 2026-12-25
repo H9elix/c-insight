@@ -8,8 +8,8 @@ import { MiB, suggestedBudgetMiB, workspaceMaxMiB, type SizeSetting } from "../b
 type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
 export interface FileOption extends vscode.QuickPickItem { run(): unknown }
 
-function current(scope: string | undefined, service: Service, revision: number | undefined): boolean {
-  return Boolean(scope && scope === indexScopeId() && service.status.available && service.status.skipRevision === revision &&
+function current(scope: string | undefined, service: Service): boolean {
+  return Boolean(scope && scope === indexScopeId() && service.status.available &&
     vscode.workspace.getConfiguration("cInsight").get("engine") === "builtin");
 }
 
@@ -37,23 +37,21 @@ export function increaseLimit(service: Service, setting: SizeSetting, suggested?
   const scope = indexScopeId();
   const label = budget ? vscode.l10n.t("Increase Index Budget…") : vscode.l10n.t("Increase File Size Limit…");
   const estimate = budget ? suggestedBudgetMiB(stats.modelBytes ?? 0, stats.budgetSkippedBytes ?? 0) : suggested;
-  const detail = budget ? budgetAdvice(stats) : vscode.l10n.t("Applies to all indexed files in this workspace.");
+  const detail = budget ? budgetAdvice(stats) : vscode.l10n.t("Applies to all indexed files in the selected scope.");
   return { label, detail, async run() {
     const minimum = old + 1;
     const range = vscode.l10n.t("Enter an integer from {min} to {max} MiB.", { min: minimum, max });
-    const input = await vscode.window.showInputBox({
-      title: label + ` · ${old} MiB`, prompt: detail + " " + range,
-      value: String(Math.min(max, Math.max(minimum, estimate ?? minimum))),
-      validateInput: text => /^\d+$/.test(text) && Number(text) >= minimum && Number(text) <= max ? undefined : range,
-    });
-    if (!input || !scope || !current(scope, service, stats.skipRevision)) return;
-    const value = Number(input);
-    if (!Number.isInteger(value) || value < minimum || value > max) return;
     if (!vscode.workspace.isTrusted) throw new Error(vscode.l10n.t("Requires workspace trust"));
+    const value = Math.min(max, Math.max(minimum, estimate ?? minimum));
     const result = await saveGuidedSetting({
       key: "cInsight.builtin." + setting, value, unit: "MiB",
-      impact: vscode.l10n.t("A new limit updates the index and may increase memory use, cache size and indexing time."),
-      valid: () => vscode.workspace.isTrusted && current(scope, service, stats.skipRevision),
+      numberInput: {
+        title: label, prompt: detail + " " + range,
+        validateInput: text => /^\d+$/.test(text) && Number(text) >= minimum && Number(text) <= max ? undefined : range,
+      },
+      impact: vscode.l10n.t("Changing the effective limit updates the index and may increase memory use, cache size and indexing time."),
+      // An unrelated file save may refresh the skip list while the limit is being edited.
+      valid: () => vscode.workspace.isTrusted && current(scope, service),
     });
     if (result?.effective && scope === indexScopeId()) await service.whenIdle();
   } };
@@ -70,7 +68,7 @@ export function fileException(service: Service, file: BuiltinSkippedFile): FileO
     const apply = vscode.l10n.t("Apply and Update Index");
     const message = [uri.fsPath, detail, impact()].join("\n");
     if (await vscode.window.showWarningMessage(label, { modal: true, detail: message }, apply) !== apply) return;
-    if (!current(scope, service, revision) || !vscode.workspace.getWorkspaceFolder(uri)) return;
+    if (!current(scope, service) || service.status.skipRevision !== revision || !vscode.workspace.getWorkspaceFolder(uri)) return;
     await service.setFileLimit(file.uri, limit * MiB);
   } };
 }

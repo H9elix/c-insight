@@ -6,7 +6,7 @@ import { INTERNAL_COMMANDS } from "../ids";
 import { indexScopeId } from "../builtin/indexConsent";
 import { saveGuidedSetting } from "../configuration/guidedSetting";
 import { budgetAdvice, fileException, increaseLimit, type FileOption } from "./builtinLimitActions";
-import { advice, budgetDetails, byteSize, modelUsage, reasonLabel, reasons } from "./builtinSkipLabels";
+import { advice, byteSize, modelUsage, reasonLabel, reasons } from "./builtinSkipLabels";
 import { chooseIndexEncoding, pickEncodingFiles, runBatchFileAction } from "./builtinBatchActions";
 import { fileLimit, MiB, workspaceMaxMiB } from "../builtin/resourceLimits";
 import type { TreeNode } from "../views/treeNode";
@@ -51,11 +51,11 @@ function category(service: Service, revision: number, reason: SkipGroup, count: 
 
 export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): TreeNode[] {
   if (!stats || stats.needsConsent) return [];
-  const usage = modelUsage(stats);
+  const model = modelUsage(stats);
   const nodes: TreeNode[] = [];
   const budget = budgetAdvice(stats);
-  if (usage) nodes.push({ id: "builtin-budget", label: vscode.l10n.t("Index model budget"), description: usage,
-    icon: new vscode.ThemeIcon("database"), tooltip: [usage, ...budgetDetails(stats), budget].filter(Boolean).join("\n") });
+  if (model) nodes.push({ id: "builtin-budget", label: vscode.l10n.t("Index model budget"), description: model.usage,
+    icon: new vscode.ThemeIcon("database"), tooltip: [model.usage, ...model.details, !stats.progress && budget].filter(Boolean).join("\n") });
   if (service && stats.available) {
     const add = (label: string, arg: string, description: string) => nodes.push({
       id: SKIPS_ID + ":fix:" + (arg === "exclude" ? "budget" : arg), label, description, tooltip: description, icon: new vscode.ThemeIcon("settings-gear"),
