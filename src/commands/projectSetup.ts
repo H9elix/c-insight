@@ -120,7 +120,7 @@ function macroActions(diagnostics: ProjectDiagnostics, group: Group): void {
         if (vscode.window.activeTextEditor?.document === document) await vscode.commands.executeCommand(COMMANDS.REFRESH);
       }));
     } else if (vscode.workspace.getWorkspaceFolder(uri)) {
-      actions.push(action("check", vscode.l10n.t("Enable Macro Encoding Fallback for This Project"),
+      actions.push(action("check", vscode.l10n.t("Enable Macro Encoding Fallback…"),
         () => enableMacroFallback(uri), vscode.l10n.t("Extra compatibility queries may affect performance.")));
     }
   }

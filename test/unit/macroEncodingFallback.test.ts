@@ -27,6 +27,7 @@ class FileSystemError extends Error { constructor(readonly code: string) { super
 const requireNative = createRequire(__filename);
 const compiled = (file: string) => ts.transpileModule(readFileSync(`src/clangd/${file}.ts`, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
 const fallbackCode = compiled("macroEncodingFallback"), noticeCode = compiled("macroEncodingNotice");
+const guidedCode = compiled("../configuration/guidedSetting");
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function fixture(options: { enabled?: boolean; timeout?: number; store?: Map<string, boolean>; folders?: number } = {}) {
@@ -47,17 +48,20 @@ function fixture(options: { enabled?: boolean; timeout?: number; store?: Map<str
   const folder = { uri: { toString: () => "file:///test" } };
   const vscode = {
     EventEmitter: Emitter, CancellationError, CancellationTokenSource, FileSystemError,
-    ConfigurationTarget: { Workspace: 2, WorkspaceFolder: 3 }, l10n: { t: (text: string) => text },
-    Uri: { file: (file: string) => ({ fsPath: file, toString: () => `file://${file}` }) },
+    ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 }, l10n: { t: (text: string) => text },
+    Uri: { joinPath: () => ({ scheme: "file", fsPath: "/test/.vscode/settings.json" }), file: (file: string) => ({ fsPath: file, toString: () => `file://${file}` }) },
     commands: { executeCommand: async (...args: any[]) => { f.commands.push(args); } },
     window: { showWarningMessage: async (text: string, ...buttons: string[]) => { f.messages.push(text); f.buttons.push(buttons); return f.choice; },
+      showQuickPick: async (items: unknown[]) => items[0],
+      showInformationMessage: async () => undefined,
       showErrorMessage: async (text: string) => { f.errors.push(text); } },
     workspace: {
       textDocuments: [document], workspaceFolders: Array(options.folders ?? 1).fill(folder),
       getWorkspaceFolder: () => (options.folders === 0 ? undefined : folder),
       fs: { stat: async (file: any) => { if (file === uri) return { size: bytes.length }; throw new FileSystemError("FileNotFound"); },
         readFile: async () => { f.reads++; return bytes; } },
-      getConfiguration: () => ({ get: () => f.enabled, update: async (...args: any[]) => { if (f.writeFailure) throw new Error("read-only"); f.updates.push(args); f.enabled = true; } }),
+      getConfiguration: () => ({ get: () => f.enabled, inspect: () => ({workspaceFolderValue: f.enabled, workspaceValue: f.enabled}),
+        update: async (...args: any[]) => { if (f.writeFailure) throw new Error("read-only"); f.updates.push(args); f.enabled = true; } }),
       onDidChangeTextDocument: changed.event, onDidSaveTextDocument: saved.event,
       onDidCreateFiles: new Emitter().event, onDidDeleteFiles: new Emitter().event, onDidRenameFiles: new Emitter().event,
       onDidChangeConfiguration: configured.event,
@@ -69,7 +73,8 @@ function fixture(options: { enabled?: boolean; timeout?: number; store?: Map<str
     runInNewContext(code, { module, exports: module.exports, Buffer, performance, setTimeout, clearTimeout,
       require: (id: string) => id === "vscode" ? vscode : id === "./macroEncodingModel" ? model :
         id === "./privateMacroDocuments" ? privateDocuments : id === "../diagnostics/runtimeDiagnostics" ? { runtimeDiagnostics } :
-          id === "../utils/documentEvents" ? documentEvents : id === "./macroEncodingNotice" ? load(noticeCode) : requireNative(id) });
+          id === "../utils/documentEvents" ? documentEvents : id === "../configuration/guidedSetting" ? load(guidedCode)
+            : id === "./macroEncodingNotice" ? load(noticeCode) : requireNative(id) });
     return module.exports;
   };
   const client = { isRunning: () => !f.disposed, sendNotification: async (method: string, params: any) => { f.notifications.push({ method, params }); } };
@@ -196,9 +201,9 @@ describe("clangd macro encoding fallback and notices", () => {
     await dirty.query(); assert.equal(dirty.service.issue(dirty.uri), undefined);
     assert.equal(dirty.f.reads, 0); dirty.service.dispose();
   });
-  it("updates only the project scope, including multi-root projects", async () => {
+  it("offers the narrowest project scope first, including multi-root projects", async () => {
     for (const folders of [1, 2]) {
-      const t = fixture({ enabled: false, folders }); t.f.choice = "Enable for This Project";
+      const t = fixture({ enabled: false, folders }); t.f.choice = "Enable Fallback…";
       await t.query(); await flush();
       assert.deepEqual(t.f.updates, [["macroEncodingFallback", true, folders === 1 ? 2 : 3]]);
       assert.equal(t.f.requests.length, 0); t.service.dispose();
@@ -212,8 +217,8 @@ describe("clangd macro encoding fallback and notices", () => {
     const settings = fixture({ enabled: false, folders: 0 }); settings.f.choice = "Open Settings";
     await settings.query(); await flush();
     assert.deepEqual(settings.f.commands, [["workbench.action.openSettings", "cInsight.clangd.macroEncodingFallback"]]);
-    assert(!settings.f.buttons[0].includes("Enable for This Project")); settings.service.dispose();
-    const failure = fixture({ enabled: false }); failure.f.choice = "Enable for This Project"; failure.f.writeFailure = true;
+    assert(!settings.f.buttons[0].includes("Enable Fallback…")); settings.service.dispose();
+    const failure = fixture({ enabled: false }); failure.f.choice = "Enable Fallback…"; failure.f.writeFailure = true;
     await failure.query(); await flush(); assert.equal(failure.f.errors.length, 1); assert(!failure.f.enabled); failure.service.dispose();
   });
 });

@@ -27,6 +27,7 @@ import {
   isCppDocument,
   readConfiguration,
 } from "./configuration/configuration";
+import { workspaceSettingsFile } from "./configuration/guidedSetting";
 import { ContextController } from "./context/contextController";
 import { isOutputDocument } from "./utils/documentEvents";
 import { ProjectDiagnostics } from "./diagnostics/projectDiagnostics";
@@ -1398,6 +1399,7 @@ async function disableConflictingProviders(
     [],
   );
   const changes = [...existing];
+  const written: string[] = [];
   const apply = async (
     section: ProviderSettingSection,
     key: ProviderSettingKey,
@@ -1419,6 +1421,7 @@ async function disableConflictingProviders(
       });
     }
     await configuration.update(key, value, configurationTarget);
+    written.push(`"${section}.${key}": ${JSON.stringify(value)}`);
     if (shouldRecord) {
       await context.workspaceState.update(providerSettingChangesKey, changes);
     }
@@ -1429,8 +1432,9 @@ async function disableConflictingProviders(
   if (conflicts.includes(LLVM_CLANGD_EXTENSION_ID)) {
     await apply("clangd", "enable", false);
   }
+  const file = workspaceSettingsFile();
   const action = await vscode.window.showInformationMessage(
-    vscode.l10n.t("C Insight updated the Workspace settings for competing language services. Reload Window to apply the change. Use C Insight: Restore Provider Settings to undo it safely."),
+    [file?.fsPath, ...written, vscode.l10n.t("Reload Window to disable competing language features in this workspace. Use C Insight: Restore Provider Settings to undo.")].filter(Boolean).join(" · "),
     vscode.l10n.t("Reload Window"),
   );
   if (action === vscode.l10n.t("Reload Window")) {
@@ -1501,8 +1505,9 @@ async function restoreProviderSettings(
 
 function workspaceSettingTargetDescription(): string {
   const folders = vscode.workspace.workspaceFolders ?? [];
-  if (folders.length === 1) {
-    return vscode.l10n.t("The quick fix will update Workspace settings ({path}).", { path: vscode.Uri.joinPath(folders[0].uri, ".vscode", "settings.json").toString(true) });
+  const file = workspaceSettingsFile();
+  if (file) {
+    return vscode.l10n.t("The quick fix will update Workspace settings ({path}).", { path: file.fsPath });
   }
   if (folders.length > 1) {
     return vscode.l10n.t("The quick fix will update the shared multi-root Workspace settings because clangd.enable does not support Workspace Folder scope.");

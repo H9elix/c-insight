@@ -57,6 +57,7 @@ export interface BuiltinIndexStats {
   ignoredReasons?: Partial<Record<BuiltinSkipReason, number>>;
   skipRevision?: number;
   modelBytes?: number; maximumBytes?: number; maximumFileSize?: number; budgetSkippedBytes?: number;
+  configuredBudget?: { bytes: number; source: "workspace" | "user" | "default" };
   available?: boolean; generation?: number; updating?: boolean; updateError?: string; pendingChanges?: boolean;
 }
 export type BuiltinSkipReason = "encoding" | "binary" | "size" | "read" | "budget" | "parse";

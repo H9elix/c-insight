@@ -1,12 +1,15 @@
 import * as vscode from "vscode";
+import { saveGuidedSetting } from "../configuration/guidedSetting";
 
 export const MACRO_ENCODING_SETTING = "cInsight.clangd.macroEncodingFallback";
 
 export async function enableMacroFallback(uri: vscode.Uri): Promise<void> {
   if (!vscode.workspace.getWorkspaceFolder(uri)) return;
-  await vscode.workspace.getConfiguration("cInsight.clangd", uri).update("macroEncodingFallback", true,
-    (vscode.workspace.workspaceFolders?.length ?? 0) > 1
-      ? vscode.ConfigurationTarget.WorkspaceFolder : vscode.ConfigurationTarget.Workspace);
+  await saveGuidedSetting({
+    key: MACRO_ENCODING_SETTING, value: true, resource: uri,
+    impact: vscode.l10n.t("Extra compatibility queries may affect performance."),
+    valid: () => !!vscode.workspace.getWorkspaceFolder(uri),
+  });
 }
 
 export class MacroEncodingNotice {
@@ -19,7 +22,7 @@ export class MacroEncodingNotice {
     if (vscode.workspace.getConfiguration("cInsight.clangd", uri).get<boolean>("macroEncodingFallback", false)) return;
     this.shown = true;
     const folder = vscode.workspace.getWorkspaceFolder(uri);
-    const enable = vscode.l10n.t("Enable for This Project");
+    const enable = vscode.l10n.t("Enable Fallback…");
     const settings = vscode.l10n.t("Open Settings");
     const ignore = vscode.l10n.t("Do Not Remind for This Workspace");
     const choice = await vscode.window.showWarningMessage(

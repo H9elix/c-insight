@@ -12,7 +12,7 @@ function load(file: string, dependencies: Record<string, unknown>): any {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const module = { exports: {} };
-  runInNewContext(compiled, { module, exports: module.exports, require: (id: string) => {
+  runInNewContext(compiled, { module, exports: module.exports, setTimeout, clearTimeout, require: (id: string) => {
     if (!(id in dependencies)) throw new Error(`Unexpected dependency: ${id}`);
     return dependencies[id];
   } });
@@ -26,7 +26,9 @@ describe("explicit analysis engine configuration", () => {
     const store = { get: (k: string) => memory.get(k), update: async (k: string, v: unknown) => memory.set(k, v) };
     const context = { globalState: store, workspaceState: store, subscriptions: [] };
     const vscode = {
-      workspace: { isTrusted: false, workspaceFolders: [{}], getConfiguration: () => ({
+      Uri: { joinPath: () => ({ scheme: "file", fsPath: "/test/.vscode/settings.json" }) },
+      workspace: { isTrusted: false, workspaceFolders: [{ uri: "file:///test" }],
+        onDidChangeConfiguration: () => ({ dispose() {} }), getConfiguration: () => ({
         inspect: () => settings, get: () => settings.workspaceValue ?? settings.globalValue ?? "clangd",
         update: async (key: string, value: string, scope: number) => {
           writes.push([key, value, scope]); settings[scope === 2 ? "workspaceValue" : "globalValue"] = value;
@@ -36,9 +38,11 @@ describe("explicit analysis engine configuration", () => {
       window: {
         showQuickPick: async (items: any[]) => (await items)[choices.shift() ?? -1],
         showInformationMessage: async (message: string) => { alerts.push(message); },
+        showWarningMessage: async (message: string) => { alerts.push(message); },
       }, l10n: { t: (s: string) => s }, commands: { registerCommand() {} },
     };
     const loaded = load("src/activation/engineSelection.ts", {
+      "../configuration/guidedSetting": load("src/configuration/guidedSetting.ts", { vscode }),
       vscode, "../ids": ids, "node:fs/promises": {}, "node:path": path, "../clangd/clangdLocator": {},
       "../analysis/microsoftProviderStatus": { microsoftProviderStatus: () => ({ state: "disabled" }) },
     });
@@ -60,6 +64,7 @@ describe("explicit analysis engine configuration", () => {
     choices.push(1, 1);
     await picker.select();
     assert.deepEqual(writes.at(-1), ["engine", "builtin", 1]);
+    assert.match(String(alerts.at(-1)), /Overridden here/);
     delete settings.workspaceValue; delete settings.globalValue;
     assert.equal(loaded.needsEngineSelection(context), false);
   });

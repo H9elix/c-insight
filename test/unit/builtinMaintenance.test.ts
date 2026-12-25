@@ -28,7 +28,9 @@ function fixture() {
   const workspace = Object.fromEntries(["onDidSaveTextDocument", "onDidCreateFiles", "onDidDeleteFiles", "onDidRenameFiles", "onDidCloseTextDocument", "onDidChangeTextDocument", "onDidChangeWorkspaceFolders", "onDidChangeConfiguration"].map(key => [key, noop]));
   const module = { exports: {} as any };
   runInNewContext(compiled, { module, exports: module.exports, performance, setTimeout, clearTimeout, require: (id: string) => {
-    if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, getWorkspaceFolder: () => ({}), createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
+    if (id === "vscode") return { EventEmitter: Emitter, workspace: { ...workspace, getConfiguration: () => ({
+      inspect: () => ({}), get: (_key: string, fallback: unknown) => fallback,
+    }), getWorkspaceFolder: () => ({}), createFileSystemWatcher: () => watcher }, l10n: { t: (s: string) => s } };
     if (id === "./model") return model;
     if (id === "node:crypto") return crypto;
     if (id === "./indexConsent") return { IndexConsent: class { required = false; dispose() {} }, indexScopeId: () => "workspace" };

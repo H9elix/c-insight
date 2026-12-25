@@ -41,6 +41,11 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     const api = vscode.window as any, original = api.showQuickPick;
     let pick = "Review Skipped Files";
     api.showQuickPick = async (items: vscode.QuickPickItem[]) => {
+      if (items[0].label === "This Workspace Only") {
+        assert.equal(items[1].label, "Set as User Default");
+        assert.match(items[0].detail!, /GB18030/);
+        return items[0];
+      }
       const item = items.find(row => row.label.includes(pick));
       assert(item, `Missing option: ${pick}`);
       return item;
@@ -76,6 +81,19 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
       assert.deepEqual(retried, [header.toString()]);
       assert.equal(builtin.status.updateMode, "incremental");
       assert.equal(builtin.status.fullScans, scans);
+      const key = "gb18030Fallback";
+      const config = () => vscode.workspace.getConfiguration("cInsight.builtin", header);
+      const original = config().inspect(key);
+      try {
+        await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
+        await act("encoding", "encoding-guard.h", "Enable GB18030 Fallback");
+        assert.equal(config().inspect(key)?.workspaceValue, true);
+        assert.equal(config().inspect(key)?.globalValue, original?.globalValue);
+        assert.equal((await builtin.fileCoverage([header.toString()]))[0], "indexed");
+      } finally {
+        await config().update(key, original?.workspaceValue, vscode.ConfigurationTarget.Workspace);
+        await builtin.whenIdle();
+      }
     } finally { api.showQuickPick = original; }
     await set("encoding", "gbk");
     assert.equal((await analysis.workspaceSymbols("CI_ENCODING_GUARD")).length, 1, "Encoding change must invalidate unchanged disk files");

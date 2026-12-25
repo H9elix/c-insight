@@ -10,7 +10,7 @@ import { SourceChangeJournal, type SourceChangeBatch } from "./changeJournal";
 import type { SourceEncodingPolicy } from "./sourceEncoding";
 import type { IndexedEncoding, IndexEncoding } from "./model";
 import { BuiltinProgressTracker, type FileProgress } from "./indexProgress";
-import { fileLimit, queryHeapLimitMiB } from "./resourceLimits";
+import { fileLimit, MiB, queryHeapLimitMiB } from "./resourceLimits";
 import { IndexConsent, indexScopeId } from "./indexConsent";
 import { SnapshotCache } from "./snapshotCache";
 
@@ -27,6 +27,15 @@ export interface AnalysisBackend {
   invalidate?(): void;
   refresh?(): Promise<void>;
   rebuild?(): Promise<void>;
+}
+
+function configuredBudget(): NonNullable<BuiltinIndexStats["configuredBudget"]> {
+  const config = vscode.workspace.getConfiguration("cInsight.builtin");
+  const scope = config.inspect<number>("maximumIndexSize");
+  return {
+    bytes: config.get<number>("maximumIndexSize", 256) * MiB,
+    source: scope?.workspaceValue !== undefined ? "workspace" : scope?.globalValue !== undefined ? "user" : "default",
+  };
 }
 
 /** Only filesystem discovery and buffer capture run in the Extension Host. */
@@ -46,6 +55,8 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private blocked = false;
   private changeRevision = 0;
   private stats = emptyBuiltinStats();
+  private budget = configuredBudget();
+  private budgetTimer?: ReturnType<typeof setTimeout>;
   private readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   private readonly documentVersions = new Map<string, number>();
   private readonly emitter = new vscode.EventEmitter<BuiltinIndexStats>();
@@ -93,19 +104,44 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       vscode.workspace.onDidCloseTextDocument(document => { this.documentVersions.delete(document.uri.toString()); if (BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length && BUILTIN_EXTENSIONS.test(event.document.uri.fsPath) && !isBuiltinCachePath(event.document.uri.path)) this.invalidationEmitter.fire(); }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        clearTimeout(this.budgetTimer);
+        this.budget = configuredBudget();
         this.invalidate(true, "workspace-folders");
         this.consent.reset();
       }), vscode.workspace.onDidChangeConfiguration(event => {
-        const section = ["cInsight.builtin", "files.exclude", "files.encoding", "files.autoGuessEncoding", "files.candidateGuessEncodings"].find(key => event.affectsConfiguration(key));
-        if (section) this.invalidate(true, section);
+        const section = ["cInsight.builtin.maximumFileSize", "cInsight.builtin.exclude", "cInsight.builtin.gb18030Fallback",
+          "files.exclude", "files.encoding", "files.autoGuessEncoding", "files.candidateGuessEncodings"].find(key => event.affectsConfiguration(key));
+        if (!event.affectsConfiguration("cInsight.builtin.maximumIndexSize")) {
+          if (section) this.invalidate(true, section);
+          return;
+        }
+        const previous = this.budget;
+        this.budget = configuredBudget();
+        if (previous.bytes === this.budget.bytes) {
+          if (section) this.invalidate(true, section);
+          else if (previous.source !== this.budget.source) this.progressEmitter.fire(this.status);
+          return;
+        }
+        this.invalidate(true, "cInsight.builtin.maximumIndexSize");
+        // Reconcile only a live project. Opening settings must never grant consent
+        // or start a cold scan. Queries and diagnostic repairs share this batch.
+        clearTimeout(this.budgetTimer);
+        if ((!this.fullScans && !this.stats.cacheLoaded) || this.consent.required || this.consent.needsValidation) return;
+        this.budgetTimer = setTimeout(() => {
+          this.budgetTimer = undefined;
+          if (this.disposed || !this.blocked || this.consent.required || this.consent.needsValidation || this.failure || this.buildError) return;
+          void this.whenIdle().catch(error => {
+            if (!this.disposed && !this.buildError) this.output.error("Index", "Could not apply index budget", error);
+          });
+        }, 200);
       }));
   }
 
   get status(): BuiltinIndexStats {
     if (this.consent.required) return { ...emptyBuiltinStats(), available: false, fullScans: this.fullScans,
       needsConsent: true, needsRebuild: this.consent.needsRebuild };
-    if (this.failure) return { ...this.stats, workerFailed: true, state: "failed", available: false, progress: undefined, updating: false };
-    return { ...this.stats, ...this.progress.snapshot, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
+    if (this.failure) return { ...this.stats, configuredBudget: this.budget, workerFailed: true, state: "failed", available: false, progress: undefined, updating: false };
+    return { ...this.stats, ...this.progress.snapshot, configuredBudget: this.budget, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
     pendingChanges: this.journal.pending, fullScans: this.fullScans }; }
 
@@ -524,6 +560,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
 
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.budgetTimer);
     this.progress.reset();
     this.progressEmitter.dispose();
     for (const disposable of this.subscriptions) disposable.dispose();

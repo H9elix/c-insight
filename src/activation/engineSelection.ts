@@ -6,6 +6,7 @@ import type { AnalysisEngine } from "../analysis/analysisEngineModel";
 import { microsoftProviderStatus } from "../analysis/microsoftProviderStatus";
 import { clangdCandidates } from "../clangd/clangdLocator";
 import { COMMANDS } from "../ids";
+import { saveGuidedSetting } from "../configuration/guidedSetting";
 
 const completed = "engineSelectionCompleted";
 type Choice = vscode.QuickPickItem & { engine: AnalysisEngine };
@@ -39,6 +40,7 @@ export class EngineSelection implements vscode.Disposable {
   private disposed = false;
   private task?: Promise<void>;
   private reloadPending = false;
+  private saving = false;
   private lastNotifiedEngine?: string;
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: InsightLogger) {
     this.pending = needsEngineSelection(context);
@@ -64,7 +66,7 @@ export class EngineSelection implements vscode.Disposable {
   }
 
   changed(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.saving) return;
     // A settings write and its change event can complete in either order, even after dismissal.
     const engine = vscode.workspace.getConfiguration("cInsight").get<string>("engine", "clangd");
     if (engine === this.lastNotifiedEngine) return;
@@ -103,26 +105,18 @@ export class EngineSelection implements vscode.Disposable {
       title: vscode.l10n.t("C Insight: Select Analysis Engine…"), matchOnDetail: true,
     });
     if (!selected || this.disposed) return;
-    const options = [{ label: vscode.l10n.t("Set as User Default"), target: vscode.ConfigurationTarget.Global }];
-    const workspace = vscode.workspace.workspaceFolders?.length || vscode.workspace.workspaceFile;
-    if (workspace) options.unshift({ label: vscode.l10n.t("This Workspace Only"), target: vscode.ConfigurationTarget.Workspace });
-    const scope = await vscode.window.showQuickPick(options, {
-      title: selected.label, placeHolder: vscode.l10n.t("Where should C Insight save this choice? Press Esc to cancel."),
-    });
-    if (!scope || this.disposed) return;
-    const config = vscode.workspace.getConfiguration("cInsight");
-    const before = config.get<string>("engine");
-    this.lastNotifiedEngine = undefined;
-    await config.update("engine", selected.engine, scope.target);
-    if (this.disposed) return;
-    this.remember();
-    const effective = vscode.workspace.getConfiguration("cInsight").get<string>("engine");
-    if (effective !== selected.engine) {
-      void vscode.window.showInformationMessage(vscode.l10n.t("The choice was saved, but a higher-priority setting still selects {engine}.", {engine: effective ?? ""}));
-    } else if (this.pending || before !== effective) {
-      // Picking the schema default may not emit a configuration change.
-      this.changed();
-    }
+    const current = vscode.workspace.getConfiguration("cInsight").get<string>("engine");
+    try {
+      const result = await saveGuidedSetting({
+        key: "cInsight.engine", value: selected.engine,
+        reload: this.pending || current !== selected.engine,
+        impact: vscode.l10n.t("Switching engines requires a window reload and may change navigation results."),
+        valid: () => !this.disposed, beforeWrite: () => { this.saving = true; },
+      });
+      if (!result || this.disposed) return;
+      this.lastNotifiedEngine = vscode.workspace.getConfiguration("cInsight").get<string>("engine");
+      this.remember();
+    } finally { this.saving = false; }
   }
 
   dispose(): void { this.disposed = true; }

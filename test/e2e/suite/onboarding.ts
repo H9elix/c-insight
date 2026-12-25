@@ -45,7 +45,7 @@ export async function run(): Promise<void> {
       return phase === "reindex" ? answer : actions[1];
     }
     if (message.includes("Build the Built-in Index")) { prompts++; return actions[phase === "defer" ? 2 : 1]; }
-    if (message.includes("analysis engine changed")) reloads++;
+    if (actions.includes("Reload Window")) reloads++;
     return undefined;
   };
   try {

@@ -4,8 +4,9 @@ import type { AnalysisBackend } from "../builtin/builtinService";
 import { actionableSkips, activeCount, ignoredCount, SKIP_PAGE_SIZE, type BuiltinIndexStats, type BuiltinSkippedFile, type SkipGroup, type SkipPage } from "../builtin/model";
 import { INTERNAL_COMMANDS } from "../ids";
 import { indexScopeId } from "../builtin/indexConsent";
+import { saveGuidedSetting } from "../configuration/guidedSetting";
 import { budgetAdvice, fileException, increaseLimit, type FileOption } from "./builtinLimitActions";
-import { advice, byteSize, modelUsage, reasonLabel, reasons } from "./builtinSkipLabels";
+import { advice, budgetDetails, byteSize, modelUsage, reasonLabel, reasons } from "./builtinSkipLabels";
 import { chooseIndexEncoding, pickEncodingFiles, runBatchFileAction } from "./builtinBatchActions";
 import { fileLimit, MiB, workspaceMaxMiB } from "../builtin/resourceLimits";
 import type { TreeNode } from "../views/treeNode";
@@ -54,7 +55,7 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
   const nodes: TreeNode[] = [];
   const budget = budgetAdvice(stats);
   if (usage) nodes.push({ id: "builtin-budget", label: vscode.l10n.t("Index model budget"), description: usage,
-    icon: new vscode.ThemeIcon("database"), tooltip: [usage, budget].filter(Boolean).join("\n") });
+    icon: new vscode.ThemeIcon("database"), tooltip: [usage, ...budgetDetails(stats), budget].filter(Boolean).join("\n") });
   if (service && stats.available) {
     const add = (label: string, arg: string, description: string) => nodes.push({
       id: SKIPS_ID + ":fix:" + (arg === "exclude" ? "budget" : arg), label, description, tooltip: description, icon: new vscode.ThemeIcon("settings-gear"),
@@ -120,7 +121,17 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
   if (file.reason === "encoding") {
     options.push({ label: vscode.l10n.t("Set Index Encoding…"), description: service.fileEncodings.get(file.uri)?.toUpperCase(),
       run: () => chooseIndexEncoding(service, [{ uri: file.uri, reason: file.reason, ignored: action.reason === "ignored" }]) });
-    setting(vscode.l10n.t("Configure GB18030 Fallback"), "cInsight.builtin.gb18030Fallback");
+    const enabled = vscode.workspace.getConfiguration("cInsight.builtin", uri).get<boolean>("gb18030Fallback", false);
+    options.push({ label: enabled ? vscode.l10n.t("Disable GB18030 Fallback…") : vscode.l10n.t("Enable GB18030 Fallback…"),
+      async run() {
+        const result = await saveGuidedSetting({
+          key: "cInsight.builtin.gb18030Fallback", value: !enabled, resource: uri,
+          impact: enabled ? vscode.l10n.t("Some GB-encoded files may be skipped after the index updates.")
+            : vscode.l10n.t("Updates the index. Other non-UTF-8 files may be misread as GB18030."),
+          valid: () => scope === indexScopeId() && !!service.status.available && service.status.skipRevision === action.revision,
+        });
+        if (result?.effective && scope === indexScopeId()) await service.whenIdle();
+      } });
     setting(vscode.l10n.t("Check File Encoding"), "files.encoding");
   }
   if (file.reason === "size" && file.size) {

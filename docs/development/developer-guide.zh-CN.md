@@ -85,6 +85,7 @@ AnalysisService（调度、计时、统一结果）
 | `src/activation/runtimeInitialization.ts` | 初始上下文键（Context Keys）、分析引擎启动以及首次提供程序（Provider）状态处理。 |
 | `src/activation/engineSelection.ts` | 首次引擎选择、可用性探测、工作区或用户设置写入、重新加载提示去重。 |
 | `src/configuration/configuration.ts` | 读取 C Insight 配置、默认值转换和 C/C++ 文档判断。新增配置需先更新 manifest，再在这里提供类型化读取。 |
+| `src/configuration/guidedSetting.ts` | 引导与诊断的保存范围选择、修改影响、写入及实际值复核、设置文件入口。引擎重载和索引更新由各模块管理。 |
 | `src/models/types.ts` | 跨模块共享的基础类型：引擎状态、位置、符号上下文、调用节点和视图更新意图。 |
 | `src/ids.ts` | 从 `package.json` 生成的命令、视图、内部命令和上下文 Key 常量。必须运行生成脚本，不应手工编辑。 |
 
@@ -368,7 +369,7 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 
 `debug` 模式按批次记录内置索引的触发、快照选择、文件枚举和提交；工作线程只在收到调试标志时发送编码样例，路径在扩展宿主转换。日志等级不参与缓存兼容性计算。
 
-`indexWorker.ts` 在批次提交时替换跳过记录并汇总磁盘模型字节数。`skipRevision` 使诊断分页独立于符号索引代次；`skipPage` 按原因、文件名和 URI 每页返回至多 100 项。`builtinFileDiagnostics.ts` 构造诊断树并处理单文件菜单，`builtinLimitActions.ts` 负责工作区设置与单文件上限确认，`builtinSkipLabels.ts` 统一原因、建议和大小文案。导出报告包含汇总，不附加跳过文件清单。
+`indexWorker.ts` 在批次提交时替换跳过记录并汇总磁盘模型字节数。`skipRevision` 使诊断分页独立于符号索引代次；`skipPage` 按原因、文件名和 URI 每页返回至多 100 项。`builtinFileDiagnostics.ts` 构造诊断树并处理单文件菜单，`builtinLimitActions.ts` 负责资源上限调整和单文件例外确认，`builtinSkipLabels.ts` 统一原因、建议和大小文案。导出报告包含汇总，不附加跳过文件清单。
 
 `builtinBatchActions.ts` 先选择操作，再按需读取适用的分页。列表加载中若代次改变，则放弃本次读取；选择完成后通过 `fileCoverage` 按 URI 复核已提交的磁盘状态，过滤失效项。恢复警告和撤销例外直接核对持久化规则，因此也能清理已经修复或移走的文件。
 

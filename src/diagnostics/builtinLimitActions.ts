@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { AnalysisBackend } from "../builtin/builtinService";
 import { indexScopeId } from "../builtin/indexConsent";
+import { saveGuidedSetting } from "../configuration/guidedSetting";
 import type { BuiltinIndexStats, BuiltinSkippedFile } from "../builtin/model";
 import { MiB, suggestedBudgetMiB, workspaceMaxMiB, type SizeSetting } from "../builtin/resourceLimits";
 
@@ -22,26 +23,6 @@ export function budgetAdvice(stats: BuiltinIndexStats): string {
     : summary;
 }
 
-async function updateWorkspace(service: Service, setting: SizeSetting, value: number, scope: string): Promise<void> {
-  // The regular configuration listener invalidates the scope. Wait for it instead
-  // of starting a second scan against the old settings.
-  let notify!: () => void;
-  const changed = new Promise<void>(resolve => { notify = resolve; });
-  const listener = vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration("cInsight.builtin." + setting)) notify();
-  });
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    await vscode.workspace.getConfiguration("cInsight.builtin").update(setting, value, vscode.ConfigurationTarget.Workspace);
-    await Promise.race([changed, new Promise<void>(resolve => { timer = setTimeout(resolve, 5000); })]);
-    if (scope !== indexScopeId()) return;
-    if (vscode.workspace.getConfiguration("cInsight.builtin").get(setting) !== value) {
-      throw new Error(vscode.l10n.t("Check the effective workspace setting and retry the index update."));
-    }
-    await service.whenIdle();
-  } finally { listener.dispose(); clearTimeout(timer); }
-}
-
 export function impact(): string {
   return vscode.l10n.t("C Insight will update this workspace's index. Larger models may increase memory use, cache size and indexing time.");
 }
@@ -54,7 +35,7 @@ export function increaseLimit(service: Service, setting: SizeSetting, suggested?
   const old = previous / MiB, max = workspaceMaxMiB[setting];
   if (old >= max) return;
   const scope = indexScopeId();
-  const label = budget ? vscode.l10n.t("Increase Index Budget…") : vscode.l10n.t("Increase Workspace File Size Limit…");
+  const label = budget ? vscode.l10n.t("Increase Index Budget…") : vscode.l10n.t("Increase File Size Limit…");
   const estimate = budget ? suggestedBudgetMiB(stats.modelBytes ?? 0, stats.budgetSkippedBytes ?? 0) : suggested;
   const detail = budget ? budgetAdvice(stats) : vscode.l10n.t("Applies to all indexed files in this workspace.");
   return { label, detail, async run() {
@@ -68,12 +49,13 @@ export function increaseLimit(service: Service, setting: SizeSetting, suggested?
     if (!input || !scope || !current(scope, service, stats.skipRevision)) return;
     const value = Number(input);
     if (!Number.isInteger(value) || value < minimum || value > max) return;
-    const apply = vscode.l10n.t("Apply and Update Index");
-    const size = `cInsight.builtin.${setting}: ${old} → ${value} MiB`;
-    if (await vscode.window.showWarningMessage(size, { modal: true, detail: detail + "\n" + impact() }, apply) !== apply) return;
-    if (!current(scope, service, stats.skipRevision)) return;
     if (!vscode.workspace.isTrusted) throw new Error(vscode.l10n.t("Requires workspace trust"));
-    await updateWorkspace(service, setting, value, scope);
+    const result = await saveGuidedSetting({
+      key: "cInsight.builtin." + setting, value, unit: "MiB",
+      impact: vscode.l10n.t("A new limit updates the index and may increase memory use, cache size and indexing time."),
+      valid: () => vscode.workspace.isTrusted && current(scope, service, stats.skipRevision),
+    });
+    if (result?.effective && scope === indexScopeId()) await service.whenIdle();
   } };
 }
 

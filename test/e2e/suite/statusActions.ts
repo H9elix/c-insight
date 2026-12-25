@@ -15,13 +15,21 @@ async function until(predicate: () => boolean, message: string): Promise<void> {
 // failed activation and recovery run in a real, isolated extension host.
 export async function run(): Promise<void> {
   const api = vscode.window as unknown as Record<string, (...args: any[]) => any>;
-  const { showQuickPick, showErrorMessage, createInputBox, showOpenDialog } = api;
+  const { showQuickPick, showInformationMessage, showErrorMessage, createInputBox, showOpenDialog } = api;
   const extension = vscode.extensions.getExtension("H9elix.c-insight");
   assert(extension);
   const errors: string[] = [];
+  const receipts: string[] = [];
+  api.showInformationMessage = async (message: string) => { receipts.push(message); };
   let labels: string[] = [], choose = "", input = "", browse = false, validation = "";
   api.showErrorMessage = async (message: string) => { errors.push(message); };
   api.showQuickPick = async (rows: vscode.QuickPickItem[]) => {
+    if (rows[0].label === "This Workspace Only") {
+      assert.match(rows[0].description!, /settings\.json|\.code-workspace/);
+      assert.match(rows[0].detail!, /Restarts managed clangd/);
+      assert.equal(rows[1].label, "Set as User Default");
+      return rows[0];
+    }
     labels = rows.map(r => r.label.replace(/^\$\([^)]+\) /, ""));
     assert.deepEqual(labels.slice(-4), ["Common Actions", "Switch Analysis Engine…", "Open Project Diagnostics", "Getting Started"]);
     assert.equal(new Set(labels).size, labels.length);
@@ -94,6 +102,7 @@ export async function run(): Promise<void> {
     await until(() => starts === 1 && item.backgroundColor?.id === "statusBarItem.warningBackground", "Did not recover to missing database");
     assert.equal(settings().inspect("clangd.path")?.workspaceValue, input);
     assert.equal(settings().inspect("clangd.path")?.globalValue, undefined);
+    assert(receipts.some(s => s.includes('"cInsight.clangd.path"') && s.includes(input)));
     assert((await analysis.documentSymbols(editor.document.uri)).some(s => s.name === "main"));
     await click();
     assert(!labels.includes("No usable clangd executable found"));
@@ -118,6 +127,7 @@ export async function run(): Promise<void> {
     await until(() => starts === 2 && item.text === "$(check) C Insight", "Valid compilation database did not clear warning");
     assert.equal(settings().inspect("compileCommandsDir")?.workspaceValue, directory);
     assert.equal(settings().inspect("compileCommandsDir")?.globalValue, undefined);
+    assert(receipts.some(s => s.includes('"cInsight.compileCommandsDir"') && s.includes(directory)));
     assert.equal(item.command, "cInsight.openProjectDiagnostics");
     // Feed a controlled progress event to the running client; the tiny fixture
     // cannot reliably keep clangd indexing while we check the status item.
@@ -152,6 +162,6 @@ export async function run(): Promise<void> {
     started.dispose();
     console.log("STATUS ACTIONS: clangd recovery, path validation and warning menu passed");
   } finally {
-    Object.assign(api, { showQuickPick, showErrorMessage, createInputBox, showOpenDialog });
+    Object.assign(api, { showQuickPick, showInformationMessage, showErrorMessage, createInputBox, showOpenDialog });
   }
 }

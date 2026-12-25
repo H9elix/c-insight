@@ -45,3 +45,19 @@ export function modelUsage(stats: BuiltinIndexStats): string | undefined {
     remaining: byteSize(Math.max(0, stats.maximumBytes - used)),
   });
 }
+
+export function budgetDetails(stats: BuiltinIndexStats): string[] {
+  const configured = stats.configuredBudget;
+  if (!configured || !stats.maximumBytes) return [];
+  const source = configured.source === "workspace" ? vscode.l10n.t("Workspace")
+    : configured.source === "user" ? (vscode.env.remoteName ? vscode.l10n.t("User / Remote") : vscode.l10n.t("User"))
+    : vscode.l10n.t("Default");
+  const lines = [vscode.l10n.t("Budget source: {source}", { source })];
+  if (configured.bytes !== stats.maximumBytes) {
+    const size = byteSize(configured.bytes);
+    lines.unshift(stats.updateError || stats.state === "failed"
+      ? vscode.l10n.t("Configured budget: {size} (update failed)", { size })
+      : vscode.l10n.t("Configured budget: {size} (pending index update)", { size }));
+  }
+  return lines;
+}

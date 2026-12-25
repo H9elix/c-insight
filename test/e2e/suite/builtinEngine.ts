@@ -63,6 +63,11 @@ export async function run(): Promise<void> {
   assert((await analysis.documentSymbols(main.uri)).some(symbol => symbol.name === "main"));
   assert.equal(startup.length, 0, "Local outlines must not start project progress");
   assert.equal(builtin.status.needsConsent, true);
+  const budget = () => vscode.workspace.getConfiguration("cInsight.builtin");
+  await budget().update("maximumIndexSize", 128, vscode.ConfigurationTarget.Global);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(builtin.status.fullScans, 0, "Setting a budget must not grant consent");
+  await budget().update("maximumIndexSize", undefined, vscode.ConfigurationTarget.Global);
   assert(!await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", main.uri));
   assert.deepEqual(await vscode.commands.executeCommand("vscode.executeDefinitionProvider", main.uri, position), []);
   const unbuilt = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", main.uri, position.translate(0, 2));
@@ -190,7 +195,7 @@ export async function run(): Promise<void> {
   assert.equal(views.preview.sessionState()?.uri, shadow.uri.toString());
   console.log("BUILTIN_INDEX_MACRO_SHADOW: macro definitions, hover, preview target, references, repository callers and outgoing calls retain macro identity; bare variables stay lexical.");
   await verifyEncoding(builtin, analysis, root, status, views);
-  await verifyLimits(builtin, views, root);
+  await verifyLimits(builtin, views, root, status);
   await verifyBatch(builtin, views, root, status);
   await verifyNonblocking(builtin, analysis, views, root, status);
   await verifyIndexMaintenance(builtin, analysis, views);

@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { access, constants, readFile, stat } from "node:fs/promises";
 import { locateClangd } from "../clangd/clangdLocator";
 import { COMMANDS } from "../ids";
+import { saveGuidedSetting } from "../configuration/guidedSetting";
 
 type PathSetting = "clangd.path" | "compileCommandsDir";
 
@@ -50,8 +51,8 @@ function requestPath(setting: PathSetting, root: vscode.Uri, value: string): Pro
   const title = clangd ? vscode.l10n.t("Set clangd Executable Path") : vscode.l10n.t("Select compile_commands.json");
   box.title = title;
   box.prompt = clangd
-    ? vscode.l10n.t("Enter or browse for clangd. Enter checks --version and saves to this workspace.")
-    : vscode.l10n.t("Enter compile_commands.json or its directory. Enter saves to this workspace.");
+    ? vscode.l10n.t("Enter or browse for clangd. Enter checks --version before choosing where to save.")
+    : vscode.l10n.t("Enter compile_commands.json or its directory, then choose where to save.");
   box.value = value;
   box.buttons = [{ iconPath: new vscode.ThemeIcon("folder-opened"), tooltip: vscode.l10n.t("Browse…") }];
   box.ignoreFocusOut = true;
@@ -121,5 +122,10 @@ export async function setAnalysisPath(setting: PathSetting, automatic = false): 
     return;
   }
   // The configuration listener owns the restart. Never start a second client here.
-  await config.update(setting, value, vscode.ConfigurationTarget.Workspace);
+  await saveGuidedSetting({
+    key: "cInsight." + setting, value,
+    impact: setting === "clangd.path"
+      ? vscode.l10n.t("Restarts managed clangd when active. The executable must be available on each extension host.")
+      : vscode.l10n.t("Restarts managed clangd when active. A shared database may select the wrong platform in other projects."),
+  });
 }
