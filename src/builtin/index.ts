@@ -3,6 +3,9 @@ import { classifyTokens, type TokenRequest } from "./semanticTokens";
 import { QueryCancelled, QueryGuard } from "./queryGuard";
 import type { IndexedFile, IndexedOccurrence, IndexedSymbol, SourcePosition, SourceRange } from "./model";
 
+// An index into file.occurrences for a single use, otherwise indexes in source order.
+type Positions = number | readonly number[];
+
 const callable = (symbol: IndexedSymbol): boolean => symbol.kind === 12 || symbol.kind === 6;
 const types = new Set([5, 10, 23, 26]);
 const contains = (range: SourceRange, point: SourcePosition): boolean =>
@@ -96,7 +99,7 @@ export class BuiltinIndex {
   private readonly fileNames = new Map<string, Map<string, IndexedSymbol[]>>();
   private readonly scopeMaps = new WeakMap<IndexedFile, Map<string, IndexedFile["scopes"][number]>>();
   private readonly memberResolutions = new Map<string, IndexedSymbol[]>();
-  private readonly occurrences = new Map<string, Map<IndexedFile, number[]>>();
+  private readonly occurrences = new Map<string, Map<IndexedFile, Positions>>();
   private readonly occurrenceNames = new WeakMap<IndexedFile, string[]>();
   private occurrenceCount = 0;
   private recoveryFileCount = 0;
@@ -153,16 +156,30 @@ export class BuiltinIndex {
       for (const [name, symbols] of local) {
         const group = this.names.get(name) ?? new Map<string, IndexedSymbol[]>(); group.set(file.uri, symbols); this.names.set(name, group); this.nameCache.delete(name);
       }
-      const positions = new Map<string, number[]>();
-      for (let i = 0; i < file.occurrences.length; i++) {
-        const name = file.occurrences[i].name;
-        const group = positions.get(name) ?? []; group.push(i); positions.set(name, group);
+      this.addOccurrences(file);
+      this.recoveryFileCount += Number(file.errors > 0);
+  }
+
+  private addOccurrences(file: IndexedFile): void {
+    const positions = new Map<string, number | number[]>();
+    for (let i = 0; i < file.occurrences.length; i++) {
+      const name = file.occurrences[i].name;
+      const previous = positions.get(name);
+      if (previous === undefined) positions.set(name, i);
+      else if (typeof previous === "number") positions.set(name, [previous, i]);
+      else previous.push(i);
+    }
+    for (const [name, indexes] of positions) {
+      let group = this.occurrences.get(name);
+      if (!group) {
+        group = new Map();
+        this.occurrences.set(name, group);
       }
-      for (const [name, indexes] of positions) {
-        const group = this.occurrences.get(name) ?? new Map<IndexedFile, number[]>(); group.set(file, indexes); this.occurrences.set(name, group);
-      }
-      this.occurrenceNames.set(file, [...positions.keys()]);
-      this.occurrenceCount += file.occurrences.length; this.recoveryFileCount += Number(file.errors > 0);
+      // Only arrays grown with push can retain spare capacity.
+      group.set(file, typeof indexes !== "number" && indexes.length > 2 ? indexes.slice() : indexes);
+    }
+    this.occurrenceNames.set(file, [...positions.keys()]);
+    this.occurrenceCount += file.occurrences.length;
   }
 
   private symbolsNamed(name: string): IndexedSymbol[] {
@@ -430,10 +447,11 @@ export class BuiltinIndex {
 
   private *occurrencesOf(name: string, onlyFile?: IndexedFile): Iterable<{ file: IndexedFile; occurrence: IndexedOccurrence }> {
     const group = this.occurrences.get(name); if (!group) return;
-    if (onlyFile) {
-      for (const i of group.get(onlyFile) ?? []) yield { file: onlyFile, occurrence: onlyFile.occurrences[i] };
-      return;
+    const entries = onlyFile ? [[onlyFile, group.get(onlyFile)] as const] : group;
+    for (const [file, indexes] of entries) {
+      if (indexes === undefined) continue;
+      if (typeof indexes === "number") yield { file, occurrence: file.occurrences[indexes] };
+      else for (const i of indexes) yield { file, occurrence: file.occurrences[i] };
     }
-    for (const [file, indexes] of group) for (const index of indexes) yield { file, occurrence: file.occurrences[index] };
   }
 }

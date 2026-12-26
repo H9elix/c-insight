@@ -214,6 +214,39 @@ function suggestions(source: string, extra: Record<string, string> = {}, path = 
 }
 
 describe("Built-in Index standalone source index", () => {
+  it("keeps posting zero and all call sites across single, repeated and removed uses (CI-REG-073)", () => {
+    const single = "void run(void) { ping(); }";
+    const repeated = "void run(void) { ping(); ping(); ping(); }";
+    const { index, models, query } = fixture({
+      "api.c": "void ping(void) {}", "other.c": "void other(void) { ping(); }", "run.c": single,
+    });
+    const uri = models["run.c"].uri;
+    const root = query("textDocument/prepareCallHierarchy", "api.c", "ping")[0];
+    const check = (count: number) => {
+      const refs = query("textDocument/references", "api.c", "ping");
+      assert.equal(refs.length, count + 1);
+      const local = refs.filter((r: { uri: string }) => r.uri === uri);
+      assert.equal(local.length, count);
+      const calls = index.query("callHierarchy/incomingCalls", { item: root }) as any[];
+      const sites = calls.find(c => c.from.uri === uri)?.fromRanges ?? [];
+      assert.deepEqual(sites, local.map((r: { range: unknown }) => r.range));
+      assert.equal(calls.length, count ? 2 : 1);
+      if (count) {
+        assert.equal(query("textDocument/documentHighlight", "run.c", "ping").length, count);
+        assert.deepEqual(index["occurrences"].get("ping")?.get(index.files.get(uri)!), count === 1 ? 0 : [0, 1, 2]);
+      }
+    };
+    check(1);
+    index.update(parser.parse(uri, repeated));
+    check(3);
+    index.update(unpackFile(packFile(models["run.c"])));
+    check(1);
+    index.remove(uri);
+    check(0);
+    index.remove(models["other.c"].uri);
+    assert(!index["occurrences"].has("ping"));
+  });
+
   it("includes function references but does not follow an indirect call or a shadowing variable", () => {
     const source = [
       "void target(void){} void install(void (*f)(void)); struct T { void (*fn)(void); };",
