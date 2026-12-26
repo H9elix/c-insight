@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.14
+
+- Code Preview adds a Source Dark preset. All four palettes support 39 customizable color categories, including function definitions, parameters, variables by scope, function pointers, macros and format placeholders.
+- Optionally sync preview colors to the C/C++ editor through Workspace or User settings without changing the background or line numbers. Turning sync off restores original rules and preserves manual edits and deletions.
+- Use Semantic Highlighting and Colors in Project Diagnostics to switch presets, adjust highlighting and timeouts, inspect the last preview and its fallback reason, and review the sync destination, backup and manual edits.
+- Opt in to automatic clangd restarts when active compile commands change. C Insight waits for the database to settle and editing to pause, with at least 60 seconds between automatic restarts. Touching the file, rewriting identical content or reformatting JSON no longer triggers restart prompts.
+- Built-in Index uses less memory on large projects and avoids repeated work on complex member chains. Expensive individual symbols can fall back to syntax highlighting. Review memory protection warnings and restart a stopped index worker from the status bar.
+- Track live model budget usage while indexing. Fixed update failures after increasing the budget and incorrect ready indicators while the index was unavailable. The status bar now prioritizes actions for exhausted budgets, oversized files and decoding failures. Save limit changes to Workspace or User settings.
+
 ## 0.25.13
 
 - Switch `cInsight.logLevel` between `debug`, `info` (default), `warn`, `error` and `off` without restarting the analysis engine. Timestamps, module names and operation IDs help trace events. Workspace paths are relative, and external paths use session IDs.
