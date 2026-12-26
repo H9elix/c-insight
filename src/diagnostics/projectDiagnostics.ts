@@ -5,7 +5,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { ClangdManager } from "../clangd/clangdManager";
 import { AnalysisService } from "../analysis/analysisService";
-import { emptyBuiltinStats } from "../builtin/model";
+import { builtinWaitingState, emptyBuiltinStats } from "../builtin/model";
 import { editorConflicts } from "../builtin/editorIntegration";
 import { builtinFileNodes, runBuiltinFileAction } from "./builtinFileDiagnostics";
 import { CallHierarchyRepository } from "../callHierarchy/callHierarchyRepository";
@@ -25,7 +25,7 @@ import {
   readConfiguration,
 } from "../configuration/configuration";
 import { TreeNode } from "../views/treeNode";
-import { progressPresentation, timingLines } from "./builtinProgressPresentation";
+import { progressPresentation, timingLines, waitingLabel } from "./builtinProgressPresentation";
 import {
   CompilationDatabaseEntry,
   DiagnosticsReportRedaction,
@@ -175,10 +175,11 @@ export class ProjectDiagnostics implements vscode.Disposable {
   }> {
     const installation = this.manager.clangdInstallation;
     const sourceIndex = this.analysis.sourceIndexStatus;
+    const waiting = builtinWaitingState(sourceIndex);
     const builtinProgress = sourceIndex?.progress && progressPresentation(sourceIndex.progress, Boolean(sourceIndex.available));
     const counts = sourceIndex?.progress ? sourceIndex.progress.files : sourceIndex;
     const checked = sourceIndex?.progress ? sourceIndex.progress.files?.completed : sourceIndex?.checked;
-    const backgroundState = sourceIndex?.updateError
+    const backgroundState = waiting ? waitingLabel(waiting) : sourceIndex?.updateError
       ? (sourceIndex.available ? vscode.l10n.t("Failed; previous index retained") : vscode.l10n.t("Failed"))
       : sourceIndex?.progress || sourceIndex?.updating
         ? (sourceIndex.available ? vscode.l10n.t("Updating; previous index available") : vscode.l10n.t("Indexing"))
@@ -285,8 +286,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
       ], vscode.TreeItemCollapsibleState.Collapsed),
       group(
         `${engineLabel}: ${sourceIndex?.needsRebuild ? vscode.l10n.t("Rebuild needed") :
-          sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : diagnosticLabel(state)}`,
-        state === "ready"
+          sourceIndex?.needsConsent ? vscode.l10n.t("No index built") : waiting ? waitingLabel(waiting) : diagnosticLabel(state)}`,
+        waiting ? "clock" : state === "ready"
           ? "pass-filled"
           : state === "failed"
             ? "error"

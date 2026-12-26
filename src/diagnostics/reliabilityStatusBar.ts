@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { IndexProgressState } from "../clangd/indexProgress";
 import { AnalysisReliability } from "./analysisReliability";
 import { reliabilityStatusPresentation } from "./reliabilityStatusPresentation";
-import type { BuiltinIndexStats } from "../builtin/model";
+import { builtinWaitingState, type BuiltinIndexStats } from "../builtin/model";
 import { builtinStatusPresentation } from "./builtinProgressPresentation";
 import { COMMANDS } from "../ids";
 
@@ -45,9 +45,12 @@ export class ReliabilityStatusBar implements vscode.Disposable {
     const presentation = source
       ? builtinStatusPresentation(source)
       : reliabilityStatusPresentation(vscode.l10n, reliability, indexProgress);
-    const healthy = presentation.severity === "normal";
-    this.item.command = healthy ? COMMANDS.OPEN_PROJECT_DIAGNOSTICS : COMMANDS.SETUP;
-    const hint = healthy ? vscode.l10n.t("Click to open Project Diagnostics.") : vscode.l10n.t("Click to see how to resolve these issues.");
+    const waiting = builtinWaitingState(source);
+    const problems = presentation.severity !== "normal";
+    this.item.command = problems || waiting ? COMMANDS.SETUP : COMMANDS.OPEN_PROJECT_DIAGNOSTICS;
+    const hint = problems ? vscode.l10n.t("Click to see how to resolve these issues.")
+      : waiting ? vscode.l10n.t("Click for options to check the index.")
+        : vscode.l10n.t("Click to open Project Diagnostics.");
     this.item.text = presentation.text;
     this.item.tooltip = new vscode.MarkdownString(
       [presentation.tooltip, hint].join("\n\n").replaceAll("\n", "  \n"),

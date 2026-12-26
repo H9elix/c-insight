@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { filePercentage, showIndexActivity, type BuiltinProgress, type BuiltinTimings } from "../builtin/indexProgress";
-import type { BuiltinIndexStats } from "../builtin/model";
+import { builtinWaitingState, type BuiltinIndexStats } from "../builtin/model";
 import { builtinReliability, type ReliabilityIssue } from "./analysisReliability";
 import { reliabilityStatusPresentation } from "./reliabilityStatusPresentation";
 import { modelUsage, skipSummary } from "./builtinSkipLabels";
@@ -47,6 +47,10 @@ function builtinMessage(issue: ReliabilityIssue, source: BuiltinIndexStats): str
   }
 }
 
+export function waitingLabel(waiting: "load" | "update"): string {
+  return waiting === "load" ? vscode.l10n.t("Pending load") : vscode.l10n.t("Pending update");
+}
+
 export function builtinStatusPresentation(source: BuiltinIndexStats) {
   const label = vscode.l10n.t("Built-in Index");
   // Diagnostics are debounced. Use the current batch for both health and progress.
@@ -54,28 +58,32 @@ export function builtinStatusPresentation(source: BuiltinIndexStats) {
   reliability.issues = reliability.issues.filter(issue =>
     issue.code !== "indexing" && issue.code !== "source-index-updating");
   const current = source.progress;
-  const active = current && showIndexActivity(current) && source.state !== "failed"
+  const waiting = builtinWaitingState(source);
+  const active = current && (!source.available || showIndexActivity(current)) && reliability.level !== "unavailable"
     ? progressPresentation(current, Boolean(source.available)) : undefined;
   const presentation = reliabilityStatusPresentation(vscode.l10n, reliability, undefined, (problems, notes) => {
     const timings = timingLines(source.timings);
     const header = source.timings?.build ? `${label} · ${timings.shift()}` : label;
     const lines = [header];
+    if (waiting) lines.push(waiting === "load"
+      ? vscode.l10n.t("The index has not loaded yet. It will be checked on demand.")
+      : vscode.l10n.t("The index must be updated before it can be queried."));
     if (active) lines.push(active.title, ...active.details);
     lines.push(...timings);
     const budget = modelUsage(source);
     if (budget) lines.push(vscode.l10n.t("Index model budget") + ": " + budget.usage, ...budget.details);
-    if (source.skipped && source.skipReasons) lines.push(skipSummary(source));
+    if (source.available && source.skipped && source.skipReasons) lines.push(skipSummary(source));
     const bullet = (issue: ReliabilityIssue) => `• ${builtinMessage(issue, source)}`;
     if (problems.length) lines.push("", ...problems.map(bullet));
-    else if (!active) lines.push("", source.available
-      ? vscode.l10n.t("C Insight analysis is ready.")
-      : vscode.l10n.t("Waiting for a queryable index."));
+    else if (!active && source.available) lines.push("", vscode.l10n.t("C Insight analysis is ready."));
     if (notes.length) lines.push("", vscode.l10n.t("Notes:"), ...notes.map(bullet));
     return lines.join("\n");
   });
   if (active) {
     presentation.text = `$(sync~spin) C Insight: ${active.status}`;
     presentation.indexing = true;
+  } else if (waiting && presentation.severity === "normal") {
+    presentation.text = `$(clock) C Insight: ${waitingLabel(waiting)}`;
   }
   return presentation;
 }

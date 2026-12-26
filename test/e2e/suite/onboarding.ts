@@ -23,6 +23,7 @@ export async function run(): Promise<void> {
   const lists: string[][] = [];
   let prompts = 0, reloads = 0, upgrades = 0;
   let rebuilds = 0;
+  let checkIndex = false;
   let confirmRebuild!: (action: string) => void;
   const answer = new Promise<string>(resolve => { confirmRebuild = resolve; });
   api.showQuickPick = async (items: Promise<vscode.QuickPickItem[]>) => {
@@ -31,6 +32,7 @@ export async function run(): Promise<void> {
     if (rows.some(r => r.kind === vscode.QuickPickItemKind.Separator)) {
       assert.deepEqual(rows.slice(-3).map(r => r.label.replace(/^\$\([^)]+\) /, "")),
         [phase === "select" ? "Select Analysis Engine…" : "Switch Analysis Engine…", "Open Project Diagnostics", "Getting Started"]);
+      if (checkIndex) return rows.find(r => r.label.endsWith("Check Built-in Index"));
       return phase === "build" ? rows.find(r => r.label.endsWith("Build Index")) : undefined;
     }
     if (phase === "build") return rows[0];
@@ -84,7 +86,30 @@ export async function run(): Promise<void> {
       assert(builtin && !analysis.awaitingEngine);
       // Simulate the persisted workspace approval in the isolated test host.
       const rebuild = phase === "reindex" || phase === "defer-rebuild";
-      if (rebuild || phase === "upgrade") { builtin.consent.allow(); builtin.consent.reset(); }
+      if (rebuild || phase === "upgrade") {
+        builtin.consent.allow(); builtin.consent.reset();
+        assert.equal(item.text, "$(clock) C Insight: Pending load");
+        assert.equal(item.backgroundColor, undefined);
+        assert.equal(item.command, "cInsight.setup");
+        assert.match((item.tooltip as vscode.MarkdownString).value, /checked on demand/);
+        await vscode.commands.executeCommand("cInsight.setup");
+        assert(lists.at(-1)?.some(label => label.endsWith("Check Built-in Index")));
+        assert.equal(builtin.status.fullScans, 0);
+        assert(builtin.consent.needsValidation);
+        // Leave one case exercising ordinary demand from a C/C++ editor.
+        if (phase !== "defer-rebuild") {
+          checkIndex = true;
+          await vscode.commands.executeCommand("cInsight.setup");
+          checkIndex = false;
+          if (rebuild) {
+            assert(builtin.status.needsRebuild);
+            assert.equal(builtin.status.fullScans, 0);
+          } else {
+            assert(builtin.status.available && builtin.status.cacheLoaded);
+            assert.equal(item.text, "$(check) C Insight");
+          }
+        }
+      }
       const editor = await open();
       assert((await analysis.documentSymbols(editor.document.uri)).length);
       if (rebuild) {

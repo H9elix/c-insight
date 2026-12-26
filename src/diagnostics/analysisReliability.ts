@@ -76,13 +76,14 @@ export function cacheWarningMessage(l10n: Messages, warning: string): string {
 
 export function builtinReliability(l10n: Messages, source: BuiltinIndexStats): AnalysisReliability {
   return evaluateReliability(l10n, {
-    clangdState: source.state, engineLabel: l10n.t("Built-in Index"), syntaxOnly: true,
-    indexStatus: source.state === "indexing" ? "indexing" : "idle",
-    sourceIndexSkipped: source.skipped,
+    clangdState: source.workerFailed || (!source.available && source.updateError) ? "failed" : source.state,
+    engineLabel: l10n.t("Built-in Index"), syntaxOnly: true,
+    indexStatus: source.progress ? "indexing" : "idle",
+    sourceIndexSkipped: source.available ? source.skipped : 0,
     sourceIndexActionable: actionableSkips(source),
     sourceIndexCacheWarning: source.cacheWarning && cacheWarningMessage(l10n, source.cacheWarning),
     sourceIndexUpdating: Boolean(source.available && source.updating && !source.updateError),
-    sourceIndexUpdateError: Boolean(source.updateError),
+    sourceIndexUpdateError: Boolean(source.available && source.updateError),
     hasCompilationDatabase: false, currentSourceFile: false, hasCompileCommand: false, missingIncludes: 0,
   });
 }

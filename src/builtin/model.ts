@@ -60,6 +60,14 @@ export interface BuiltinIndexStats {
   configuredBudget?: { bytes: number; source: "workspace" | "user" | "default" };
   available?: boolean; generation?: number; updating?: boolean; updateError?: string; pendingChanges?: boolean;
 }
+
+/** An invalidated index may report "indexing" before a batch actually starts. */
+export function builtinWaitingState(stats?: BuiltinIndexStats): "load" | "update" | undefined {
+  if (!stats || stats.available || stats.needsConsent || stats.progress ||
+      stats.state === "failed" || stats.workerFailed || stats.updateError) return;
+  return stats.state === "indexing" || stats.generation ? "update" : "load";
+}
+
 export type BuiltinSkipReason = "encoding" | "binary" | "size" | "read" | "budget" | "parse";
 export interface BuiltinSkippedFile {
   uri: string; reason: BuiltinSkipReason; size?: number; modelBytes?: number; warning?: string; canTryGB18030?: boolean;

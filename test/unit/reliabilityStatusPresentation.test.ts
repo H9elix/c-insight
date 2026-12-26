@@ -2,12 +2,26 @@ import assert from "node:assert/strict";
 import { english } from "./analysisMessages";
 import { describe, it } from "node:test";
 import { initialIndexProgress } from "../../src/clangd/indexProgress";
-import { emptyBuiltinStats, type BuiltinIndexStats } from "../../src/builtin/model";
+import { builtinWaitingState, emptyBuiltinStats, type BuiltinIndexStats } from "../../src/builtin/model";
 import { builtinReliability, evaluateReliability } from "../../src/diagnostics/analysisReliability";
 import { reliabilityStatusPresentation } from "../../src/diagnostics/reliabilityStatusPresentation";
 
 describe("reliability status bar presentation", () => {
   const ready = { ...emptyBuiltinStats(), state: "ready" as const, available: true };
+  it("distinguishes a lazy load from invalidation, live work, consent and failure", () => {
+    const idle = { ...emptyBuiltinStats(), pendingChanges: true };
+    const blocked = { ...idle, state: "indexing" as const, available: false, skipped: 2 };
+    assert.equal(builtinWaitingState(idle), "load");
+    assert.equal(builtinWaitingState(blocked), "update");
+    assert.equal(builtinReliability(english, blocked).issues.some(i => i.code === "source-index-partial"), false);
+    assert.equal(builtinWaitingState({ ...blocked, progress: { operation: "check", phase: "scanning", elapsedMs: 5 } }), undefined);
+    assert.equal(builtinWaitingState({ ...idle, needsConsent: true }), undefined);
+    assert.equal(builtinWaitingState({ ...idle, workerFailed: true }), undefined);
+    assert.equal(builtinWaitingState(ready), undefined);
+    assert.equal(builtinWaitingState({ ...blocked, updateError: "failed" }), undefined);
+    assert.equal(builtinReliability(english, { ...blocked, updateError: "failed" }).level, "unavailable");
+    assert.equal(builtinReliability(english, { ...ready, updateError: "failed" }).level, "limited");
+  });
   it("treats builtin limitations as notes without changing result completeness", () => {
     for (const skipped of [0, 3]) {
       const reliability = builtinReliability(english, { ...ready, skipped, skipReasons: { binary: skipped } });

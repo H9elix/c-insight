@@ -838,6 +838,7 @@ export async function activate(
       reliabilityStatusBar.update(
         projectDiagnostics.currentReliability,
         progress,
+        builtin?.status,
       );
       void projectDiagnostics.refresh();
     }),
@@ -1052,7 +1053,7 @@ export async function activate(
       }
     }),
     builtin.onDidChangeProgress(status => {
-      if (status.progress && !showIndexActivity(status.progress)) return;
+      if (status.available && status.progress && !showIndexActivity(status.progress)) return;
       reliabilityStatusBar.update(projectDiagnostics.currentReliability, manager!.currentIndexProgress, status);
       if (views.isViewVisible(VIEWS.STATUS) && (!status.progress || performance.now() - lastProgressRefresh >= 1000)) {
         lastProgressRefresh = performance.now();

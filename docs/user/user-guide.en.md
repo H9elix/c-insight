@@ -599,7 +599,9 @@ Cross-compiled bare-metal and embedded Linux projects should generate that datab
 
 ### 8.1 Reliability and diagnostics
 
-Starting and restarting use the default background unless a problem needs attention. Visible `Indexing` progress uses a yellow background while building, rebuilding or updating the index. Progress does not count as an issue. Click a normal status item or a progress-only item to open Project Diagnostics.
+Starting and restarting use the default background unless a problem needs attention. Visible `Indexing` progress uses a yellow background while building, rebuilding or updating the index. Progress does not count as an issue. Click the checkmark or a progress-only item to open Project Diagnostics.
+
+A clock with **Pending load** or **Pending update** means the Built-in Index cannot serve queries yet. Wait for the next query or click the status bar and choose **Check Built-in Index**. Opening the menu alone doesn’t start a scan. If a previously approved project has no reusable snapshot, confirm the rebuild before scanning.
 
 Status text, tooltips and diagnostic actions follow the VS Code display language. The progress label stays `Indexing`. When the active `compile_commands.json` inside the workspace changes, choose **Restart clangd** to reload the commands or **Later** to keep browsing. Microsoft C/C++ reloads its own configuration; choose **Reload Window** if results remain stale. The Built-in Index does not use this database.
 

@@ -156,8 +156,12 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     const scans = builtin.status.fullScans!;
     await set("maximumIndexSize", 32);
     assert.match(tooltip(), /Configured budget: 32.00 MiB \(pending index update\)/);
+    assert.equal(status.text, "$(clock) C Insight: Pending update");
+    assert.equal(status.backgroundColor, undefined);
+    assert.equal(status.command, "cInsight.setup");
     await set("maximumIndexSize", 64);
     await waitBudget(64);
+    assert.equal(status.text, "$(check) C Insight");
     assert.match(tooltip(), /Budget source: Workspace/);
     assert.equal(builtin.status.fullScans, scans + 1);
     await config().update("maximumIndexSize", 128, vscode.ConfigurationTarget.Global);

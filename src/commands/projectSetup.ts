@@ -10,7 +10,9 @@ import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { builtinReliability, cacheWarningMessage } from "../diagnostics/analysisReliability";
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
-import { actionableSkips, activeCount } from "../builtin/model";
+import { actionableSkips, activeCount, builtinWaitingState } from "../builtin/model";
+import { indexScopeId } from "../builtin/indexConsent";
+import { waitingLabel } from "../diagnostics/builtinProgressPresentation";
 import { reviewEncodingFailures, reviewFileSizeLimit, SKIPS_ID } from "../diagnostics/builtinFileDiagnostics";
 import { budgetAdvice, reviewIndexBudget } from "../diagnostics/builtinLimitActions";
 
@@ -148,10 +150,12 @@ function setupRows(context: SetupContext): Action[] {
   } else if (!analysis.awaitingEngine) {
     const health = source ? builtinReliability(vscode.l10n, source) : diagnostics.currentReliability;
     const problems = statusProblems(health);
-    if (!problems.length && (health.level !== "unavailable" || health.activity)) return [];
+    const waiting = builtinWaitingState(source);
+    if (!waiting && !problems.length && (health.level !== "unavailable" || health.activity)) return [];
     const log = action("output", vscode.l10n.t("Show C Insight Log"), () => output.show(true));
     const reload = command("refresh", vscode.l10n.t("Reload Window"), "workbench.action.reloadWindow");
     if (source) {
+      const index = analysis.indexDiagnostics;
       const update = command("refresh", vscode.l10n.t("Retry Index Update"), COMMANDS.BUILTIN_UPDATE_INDEX);
       const options = settings(vscode.l10n.t("Check Built-in Index Settings"), "cInsight.builtin");
       if (source.workerFailed || (source.state === "failed" && !source.updateError)) {
@@ -159,10 +163,19 @@ function setupRows(context: SetupContext): Action[] {
       } else if (source.updateError) {
         group(source.available ? vscode.l10n.t("Index update failed") : vscode.l10n.t("Index build failed"),
           update, command("sync", vscode.l10n.t("Rebuild Built-in Index…"), COMMANDS.BUILTIN_REBUILD_INDEX), options, log);
+      } else if (waiting && index) {
+        const scope = indexScopeId();
+        group(waitingLabel(waiting), scope
+          ? action("sync", vscode.l10n.t("Check Built-in Index"), async () => {
+            if (scope !== indexScopeId() || !builtinWaitingState(index.status) ||
+                vscode.workspace.getConfiguration("cInsight").get("engine") !== "builtin") return;
+            // Unlike an explicit build, checking must not grant consent to rebuild a missing cache.
+            await index.whenIdle();
+          })
+          : command("folder-opened", vscode.l10n.t("Open Folder…"), "workbench.action.files.openFolder"));
       }
       const count = actionableSkips(source);
       if (source.available && count) {
-        const index = analysis.indexDiagnostics;
         group(vscode.l10n.t("Skipped files"),
           ...(index && activeCount(source, "budget") ? [action("database", vscode.l10n.t("Review Index Budget"),
             () => reviewIndexBudget(index), budgetAdvice(source))] : []),
@@ -176,7 +189,7 @@ function setupRows(context: SetupContext): Action[] {
       if (source.cacheWarning) {
         group(vscode.l10n.t("Index cache unavailable"),
           action("info", vscode.l10n.t("Show Cache Details"), () => vscode.window.showInformationMessage(
-            cacheWarningMessage(vscode.l10n, source.cacheWarning!), { modal: true, detail: source.cacheFile })), ...(source.workerFailed ? [] : [update]), log);
+            cacheWarningMessage(vscode.l10n, source.cacheWarning!), { modal: true, detail: source.cacheFile })), ...(source.workerFailed || waiting ? [] : [update]), log);
       }
     } else {
       for (const { code } of problems) {
@@ -212,7 +225,8 @@ export async function showProjectSetup(context: SetupContext): Promise<void> {
     return;
   }
   const selected = await vscode.window.showQuickPick(rows, {
-    title: context.analysis.setup?.message ?? vscode.l10n.t("C Insight: Resolve Analysis Issues"),
+    title: context.analysis.setup?.message ?? (builtinWaitingState(context.analysis.sourceIndexStatus)
+      ? vscode.l10n.t("Built-in Index") : vscode.l10n.t("C Insight: Resolve Analysis Issues")),
     matchOnDetail: true,
   });
   if (!selected?.run) return;
