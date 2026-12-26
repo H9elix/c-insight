@@ -192,6 +192,8 @@
   "configuration.cInsight.clangd.arguments.description": "传递给 clangd 的附加参数。",
   "configuration.cInsight.compileCommandsDir.description": "包含 compile_commands.json 的目录。留空时自动搜索工作区根目录及常见构建目录。",
   "configuration.cInsight.logLevel.description": "控制 C Insight 输出通道的最低日志等级。立即生效，不改变 clangd 进程日志。",
+  "configuration.cInsight.clangd.autoRestartOnCompilationDatabaseChange.description": "活动编译命令变化后，等数据库稳定 5 秒且编辑空闲，再自动重启 C Insight 管理的 clangd。两次自动重启至少间隔 60 秒。",
+  "configuration.cInsight.clangd.autoRestartIdleSeconds.description": "编译数据库变化后，自动重启前要求连续未编辑 C/C++ 代码的秒数。移动光标和无内容变化的保存不会重新计时。",
   "configuration.cInsight.logLevel.debug": "包含用于排查问题的详细调试事件。",
   "configuration.cInsight.logLevel.info": "显示正常运行信息、警告和错误。",
   "configuration.cInsight.logLevel.warn": "显示警告和错误。",

@@ -4,6 +4,7 @@ import type { AnalysisService } from "../analysis/analysisService";
 import { microsoftProviderStatus } from "../analysis/microsoftProviderStatus";
 import { LLVM_CLANGD_EXTENSION_ID, MICROSOFT_CPP_EXTENSION_ID } from "../analysis/providerConflictModel";
 import type { ClangdManager } from "../clangd/clangdManager";
+import type { DatabaseRestartController } from "../clangd/databaseRestartController";
 import { enableMacroFallback, MACRO_ENCODING_SETTING } from "../clangd/macroEncodingNotice";
 import { setAnalysisPath } from "./analysisPaths";
 import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
@@ -17,6 +18,7 @@ import { reviewEncodingFailures, reviewFileSizeLimit, SKIPS_ID } from "../diagno
 import { budgetAdvice, reviewIndexBudget } from "../diagnostics/builtinLimitActions";
 
 export interface SetupContext {
+  databaseRestarts?: DatabaseRestartController;
   analysis: AnalysisService;
   manager: ClangdManager;
   disableLlvm(): Promise<void>;
@@ -208,6 +210,12 @@ function setupRows(context: SetupContext): Action[] {
         if (code === "clangd-not-ready") {
           if (analysis.analysisEngine === "microsoft") microsoftActions(context, group, reload, log);
           else clangdActions(context.manager, group, log);
+        } else if (code === "database-restart-pending") {
+          const pending = context.databaseRestarts?.pendingActions();
+          if (pending) group(vscode.l10n.t("Pending automatic clangd restart"),
+            action("refresh", vscode.l10n.t("Restart clangd Now"), pending.restart),
+            action("debug-pause", vscode.l10n.t("Defer This Automatic Restart"), pending.defer),
+            action("circle-slash", vscode.l10n.t("Disable Automatic Restart…"), pending.disable));
         } else if (code === "missing-includes") {
           group(vscode.l10n.t("Missing headers"),
             command("warning", vscode.l10n.t("Show Problems"), "workbench.actions.view.problems"),

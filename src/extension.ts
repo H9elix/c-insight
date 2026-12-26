@@ -1,7 +1,7 @@
 import { DatabaseLog } from "./diagnostics/databaseLog";
 import { InsightLogger, installLogger, logger, logLevel } from "./diagnostics/logger";
 import * as vscode from "vscode";
-import { compilationDatabaseChangePresentation } from "./analysis/enginePresentation";
+import { DatabaseRestartController } from "./clangd/databaseRestartController";
 import { AnalysisService } from "./analysis/analysisService";
 import { BuiltinService } from "./builtin/builtinService";
 import { manageEditorProviders } from "./builtin/editorIntegration";
@@ -184,7 +184,19 @@ export async function activate(
       databaseLog.observe(projectDiagnostics.selectedDatabase);
     }
   }));
+  const databaseRestarts = new DatabaseRestartController({
+    engine, manager, diagnostics: projectDiagnostics, log: output, databaseLog,
+    active: () => !selection.pending && vscode.workspace.getConfiguration("cInsight").get("engine") === engine,
+    invalidate: () => {
+      includeHierarchy.invalidate();
+      relationshipGraph.markStale("compilation database changed");
+    },
+    markStale: () => views.markResultsStale(vscode.l10n.t("the compilation database changed")),
+    refresh: () => controller.refresh(),
+  });
+  context.subscriptions.push(databaseRestarts);
   registerGettingStarted(context, {
+    databaseRestarts,
     analysis, diagnostics: projectDiagnostics, output, manager,
     disableLlvm: () => disableConflictingProviders(context, [LLVM_CLANGD_EXTENSION_ID]),
   });
@@ -349,7 +361,6 @@ export async function activate(
   );
   let documentSymbolsTimer: NodeJS.Timeout | undefined;
   let documentSymbolViewportTimer: NodeJS.Timeout | undefined;
-  let compilationDatabaseTimer: NodeJS.Timeout | undefined;
   let providerConflictTimer: NodeJS.Timeout | undefined;
   let projectDiagnosticsTimer: NodeJS.Timeout | undefined;
   let indexWasRunning = false;
@@ -437,68 +448,6 @@ export async function activate(
       projectDiagnosticsTimer = undefined;
       void projectDiagnostics.refresh();
     }, delay);
-  };
-  const scheduleCompilationDatabaseRefresh = (
-    uri: vscode.Uri,
-    change: "created" | "changed" | "deleted",
-  ): void => {
-    if (engine === "builtin" || selection.pending) {
-      output.debug("CompilationDB", () => `event=${change} path=${output.file(uri.fsPath)} skip=${selection.pending ? "awaiting-engine" : "builtin"}`);
-      return;
-    }
-    databaseLog.event(uri.fsPath, change);
-    if (compilationDatabaseTimer) {
-      clearTimeout(compilationDatabaseTimer);
-    }
-    compilationDatabaseTimer = setTimeout(() => {
-      compilationDatabaseTimer = undefined;
-      const trace = databaseLog.takeBatch(uri.fsPath, change);
-      void (async () => {
-        const wasActive = projectDiagnostics.usesCompilationDatabase(uri);
-        trace?.(() => `activeBefore=${wasActive} engine=${engine}`);
-        projectDiagnostics.invalidateCompilationDatabase();
-        includeHierarchy.invalidate();
-        relationshipGraph.markStale("compilation database changed");
-        await projectDiagnostics.refresh(undefined, trace);
-        const isActive = projectDiagnostics.usesCompilationDatabase(uri);
-        trace?.(() => `activeAfter=${isActive}`);
-        if (!wasActive && !isActive) {
-          trace?.("decision=skip reason=inactive-path");
-          return;
-        }
-        views.markResultsStale(vscode.l10n.t("the compilation database changed"));
-        const presentation = compilationDatabaseChangePresentation(
-          vscode.l10n,
-          engine,
-          change,
-        );
-        trace?.(() => `decision=prompt-${presentation.primaryAction.action} reason=active-path-event`);
-        const action = await vscode.window.showInformationMessage<vscode.MessageItem & { action: "restart" | "reload" | "later" }>(
-          presentation.message,
-          presentation.primaryAction,
-          presentation.later,
-        );
-        trace?.(() => `choice=${action?.action ?? "dismissed"}`);
-        if (action?.action === "restart") {
-          trace?.("restart started");
-          await vscode.window.withProgress(
-            {
-              location: vscode.ProgressLocation.Notification,
-              title: vscode.l10n.t("Reloading C Insight compilation database"),
-            },
-            () => manager!.restart("database"),
-          );
-          trace?.("restart completed");
-          controller.refresh();
-          await projectDiagnostics.refresh();
-        } else if (action?.action === "reload") {
-          await vscode.commands.executeCommand("workbench.action.reloadWindow");
-        }
-      })().catch((error: unknown) => {
-        trace?.("refresh or action failed");
-        output.error("CompilationDB", `Compilation database refresh failed`, error);
-      });
-    }, 750);
   };
   context.subscriptions.push(
     manager,
@@ -814,7 +763,7 @@ export async function activate(
   );
   context.subscriptions.push(
     manager.onDidChangeState((state) => {
-      void projectDiagnostics.refresh();
+      databaseRestarts.stateChanged(state);
       if (state === "restarting" || state === "starting") {
         views.preview.invalidateCandidates();
         views.markResultsStale(vscode.l10n.t("clangd restarted"));
@@ -877,19 +826,20 @@ export async function activate(
       );
     }),
     compilationDatabaseWatcher.onDidChange((uri) =>
-      scheduleCompilationDatabaseRefresh(uri, "changed"),
+      databaseRestarts.changed(uri, "changed"),
     ),
     compilationDatabaseWatcher.onDidCreate((uri) =>
-      scheduleCompilationDatabaseRefresh(uri, "created"),
+      databaseRestarts.changed(uri, "created"),
     ),
     compilationDatabaseWatcher.onDidDelete((uri) =>
-      scheduleCompilationDatabaseRefresh(uri, "deleted"),
+      databaseRestarts.changed(uri, "deleted"),
     ),
     vscode.workspace.onDidSaveTextDocument(document => {
       if (output.isEnabled("debug") && isCppDocument(document)) output.debug("Editor", () => `saved=${output.file(document.uri.fsPath)}`);
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
       if (isOutputDocument(event.document)) return;
+      if (engine === "clangd" && event.contentChanges.length && isCppDocument(event.document)) databaseRestarts.edited();
       if (event.contentChanges.length && output.isEnabled("debug") && isCppDocument(event.document)) {
         output.compact("Editor", "edit", () => `edited=${output.file(event.document.uri.fsPath)}`);
       }
@@ -914,9 +864,6 @@ export async function activate(
       if (documentSymbolViewportTimer) {
         clearTimeout(documentSymbolViewportTimer);
       }
-      if (compilationDatabaseTimer) {
-        clearTimeout(compilationDatabaseTimer);
-      }
       if (providerConflictTimer) {
         clearTimeout(providerConflictTimer);
       }
@@ -930,6 +877,7 @@ export async function activate(
       if (engine === "microsoft") scheduleProjectDiagnosticsRefresh(0);
     }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
+      databaseRestarts.configurationChanged(event);
       if (event.affectsConfiguration("cInsight.clangd.macroEncodingFallback")) {
         views.markCallHierarchyDirty();
       }

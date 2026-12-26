@@ -32,6 +32,7 @@ export class ClangdManager implements vscode.Disposable {
   private failure?: "trust" | "location" | "startup" | "crash";
   private client?: LanguageClient;
   private startPromise?: Promise<LanguageClient>;
+  private restartPromise?: Promise<LanguageClient>;
   private installation?: ClangdInstallation;
   private state: ClangdState = "stopped";
   private readonly stateEmitter = new vscode.EventEmitter<ClangdState>();
@@ -100,6 +101,10 @@ export class ClangdManager implements vscode.Disposable {
   }
 
   async start(): Promise<LanguageClient> {
+    return this.restartPromise ?? this.ensureStarted();
+  }
+
+  private async ensureStarted(): Promise<LanguageClient> {
     if (this.awaitingEngineSelection) throw new vscode.CancellationError();
     if (this.client?.state === State.Running) {
       return this.client;
@@ -282,6 +287,23 @@ export class ClangdManager implements vscode.Disposable {
   }
 
   async restart(reason: "manual" | "database" | "configuration" = "manual"): Promise<LanguageClient> {
+    if (this.restartPromise) {
+      // A configuration change can arrive after the in-flight launch read its
+      // arguments. Serialize it; duplicate user/database requests share one launch.
+      if (reason !== "configuration") return this.restartPromise;
+      await this.restartPromise.catch(() => undefined);
+      if (this.restartPromise) return this.restartPromise;
+    }
+    const restart = this.restartInternal(reason);
+    this.restartPromise = restart;
+    try {
+      return await restart;
+    } finally {
+      this.restartPromise = undefined;
+    }
+  }
+
+  private async restartInternal(reason: string): Promise<LanguageClient> {
     this.output.debug("Engine", () => `restart reason=${reason}`);
     if (this.awaitingEngineSelection) throw new vscode.CancellationError();
     this.setState("restarting");
@@ -294,7 +316,7 @@ export class ClangdManager implements vscode.Disposable {
       });
       this.client = undefined;
     }
-    return this.start();
+    return this.ensureStarted();
   }
 
   async stop(): Promise<void> {

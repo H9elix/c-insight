@@ -98,7 +98,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       this.reliability = result.reliability;
       this.report = result.report;
       this.emitter.fire(result.roots);
-      this.reliabilityEmitter.fire(result.reliability);
+      this.reliabilityEmitter.fire(this.currentReliability);
     }
     return result.database;
   }
@@ -108,15 +108,23 @@ export class ProjectDiagnostics implements vscode.Disposable {
     invalidateCompilationDatabaseResolution();
   }
 
-  usesCompilationDatabase(uri: vscode.Uri): boolean {
-    return (
-      path.normalize(this.databaseSelection?.path ?? "") ===
-      path.normalize(uri.fsPath)
-    );
+  private restartPending = false;
+
+  setDatabaseRestartPending(pending: boolean): void {
+    if (pending === this.restartPending) return;
+    this.restartPending = pending;
+    this.reliabilityEmitter.fire(this.currentReliability);
   }
 
   get currentReliability(): AnalysisReliability {
-    return this.reliability;
+    if (!this.restartPending) return this.reliability;
+    return {
+      ...this.reliability,
+      level: this.reliability.level === "reliable" ? "limited" : this.reliability.level,
+      issues: [{ code: "database-restart-pending", message: vscode.l10n.t(
+        "The compilation database changed. Waiting for an idle period to restart clangd automatically. Results may be outdated.") },
+      ...this.reliability.issues],
+    };
   }
 
   get selectedDatabase() { return this.databaseSelection; }
@@ -829,9 +837,10 @@ export class ProjectDiagnostics implements vscode.Disposable {
       this.databaseLog.observe(selection, event, {bytes, mtimeMs: metadata.mtimeMs, ctimeMs: metadata.ctimeMs});
     } else text = await readFile(databasePath, "utf8");
     const parsed = JSON.parse(text) as CompilationDatabaseEntry[];
-    if (!Array.isArray(parsed)) throw new SyntaxError("Expected a compilation database array");
-    const digest = this.engine === "clangd" ? commandDigest(parsed) : undefined;
-    if (this.engine === "clangd" && !digest) throw new SyntaxError("Invalid compile command");
+    const digest = this.engine === "clangd" && Array.isArray(parsed) ? commandDigest(parsed) : undefined;
+    if (!Array.isArray(parsed) || (this.engine === "clangd" && !digest)) {
+      throw new SyntaxError(vscode.l10n.t("Expected an array of compile commands with file, directory and command or arguments."));
+    }
     const entries = new Map<string, CompilationDatabaseEntry>();
     for (const entry of parsed) {
       if (!entry.file || !entry.directory) {

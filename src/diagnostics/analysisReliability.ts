@@ -10,6 +10,7 @@ export type ReliabilityIssueCode =
   | "clangd-not-ready"
   | "indexing"
   | "no-compilation-database"
+  | "database-restart-pending"
   | "no-compile-command"
   | "missing-includes"
   | "syntax-index"

@@ -193,6 +193,8 @@
   "configuration.cInsight.clangd.macroEncodingFallback.description": "Recover references and callers at saved GB-encoded macro definitions whose disk and editor byte offsets differ. Adds compatibility queries and may affect performance. Applies on the next query without restarting clangd.",
   "configuration.cInsight.compileCommandsDir.description": "Directory containing compile_commands.json. Empty automatically searches the workspace root and common build directories.",
   "configuration.cInsight.logLevel.description": "Minimum level in the C Insight output channel. Applies immediately and does not change clangd process logging.",
+  "configuration.cInsight.clangd.autoRestartOnCompilationDatabaseChange.description": "Automatically restart C Insight’s clangd when active compile commands change. Wait for 5 seconds of database stability and editing inactivity. Automatic restarts are at least 60 seconds apart.",
+  "configuration.cInsight.clangd.autoRestartIdleSeconds.description": "Seconds without C/C++ edits required before an automatic database restart. Moving the cursor or saving without edits does not reset the timer.",
   "configuration.cInsight.logLevel.debug": "Include detailed troubleshooting events.",
   "configuration.cInsight.logLevel.info": "Show normal activity, warnings and errors.",
   "configuration.cInsight.logLevel.warn": "Show warnings and errors.",
