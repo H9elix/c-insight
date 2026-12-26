@@ -2,6 +2,8 @@ import { parentPort, workerData } from "node:worker_threads";
 import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { BuiltinParser } from "./parser";
+import { checkHeap } from "./heapProtection";
+import { QueryLimit } from "./queryGuard";
 import { functionValueSites } from "../callHierarchy/functionValueSites";
 import { packFile, type PackedFile } from "./codec";
 import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
@@ -21,12 +23,13 @@ export function installSourceBuilder(): void {
   parentPort?.on("message", message => {
     pending = pending.then(async () => {
       try {
+        checkHeap();
         const result = message.method === "initialize" ? await parser.initialize(message.params.assets)
           : message.method === "functionValues" ? functionValueSites(parser.syntax(message.params.uri, message.params.text).tree.rootNode, message.params.offset)
           : message.method === "declarations" ? parser.declarations(message.params.uri, message.params.text)
           : await prepareFile(parser, message.params);
         parentPort?.postMessage({ id: message.id, result });
-      } catch (error) { parentPort?.postMessage({ id: message.id, error: String(error) }); }
+      } catch (error) { parentPort?.postMessage({ id: message.id, error: String(error), guarded: error instanceof QueryLimit }); }
     });
   });
 }
@@ -49,10 +52,12 @@ async function prepareFile(parser: BuiltinParser, params: { file: SourceFile; pr
     if (same && sameMetadata && previous.encodingPolicy === policy) return { kind: "reuse" };
     reason = "parse";
     const model = same ? undefined : packFile(parser.parse(file.uri, decoded.text));
+    checkHeap();
     return { kind: "entry", model, metadata: { mtime: info.mtimeMs, ctime: info.ctimeMs, size: info.size,
       modelBytes: model ? Buffer.byteLength(JSON.stringify(model)) : previous!.modelBytes, encodingPolicy: policy,
       encoding: decoded.encoding, origin: decoded.origin, fallback: decoded.fallback } };
   } catch (error) {
+    if (error instanceof QueryLimit) throw error;
     return { kind: "skip", reason: error instanceof SourceDecodingError ? error.reason : reason, size,
       canTryGB18030: error instanceof SourceDecodingError && error.canTryGB18030, warning: String(error).slice(0, 512) };
   }

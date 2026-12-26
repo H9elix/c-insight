@@ -1,5 +1,6 @@
 import { Worker } from "node:worker_threads";
 import { builderHeapLimitMiB } from "./resourceLimits";
+import { QueryLimit } from "./queryGuard";
 import type { SourceFile, PreparedSource, PreviousSource } from "./sourceBuilder";
 import type { IndexedFile } from "./model";
 import type { FunctionValueSite } from "../callHierarchy/functionValueSites";
@@ -16,7 +17,8 @@ export class SourceParserClient {
       resourceLimits: { maxOldGenerationSizeMb: builderHeapLimitMiB(maximumBytes / 1024 / 1024) } });
     this.worker.on("message", message => {
       const observer = this.pending.get(message.id); this.pending.delete(message.id);
-      if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);
+      if (message.error) observer?.reject(message.guarded ? new QueryLimit("heap") : new Error(message.error));
+      else observer?.resolve(message.result);
     });
     const failed = (error: Error) => { this.failure = error; for (const observer of this.pending.values()) observer.reject(error); this.pending.clear(); };
     this.worker.on("error", failed);

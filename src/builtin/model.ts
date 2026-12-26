@@ -40,6 +40,8 @@ export interface IndexedFile {
   symbols: IndexedSymbol[]; occurrences: IndexedOccurrence[]; scopes: IndexedScope[];
 }
 export interface BuiltinIndexStats {
+  heap?: { used: number; limit: number };
+  protection?: { kind: "heap" | "token" | "work"; operation: string; uri?: string; skipped?: number };
   needsConsent?: boolean;
   needsRebuild?: boolean;
   workerFailed?: boolean;

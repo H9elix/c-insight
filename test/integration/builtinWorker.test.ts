@@ -57,6 +57,58 @@ function client(bundlePath = bundle, workerData?: unknown) {
 }
 
 describe("bundled Built-in Index worker and persistent index", () => {
+  it("interrupts low-headroom work without losing the committed generation or replacing a good snapshot", async () => {
+    const limited = path.join(temporary, "limited.cjs");
+    const control = new Int32Array(new SharedArrayBuffer(4));
+    await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: limited,
+      alias: { "web-tree-sitter": path.resolve("node_modules/web-tree-sitter/web-tree-sitter.cjs") },
+      plugins: [{ name: "heap-probe", setup(b) {
+        b.onLoad({ filter: /heapProtection\.ts$/ }, async args => ({ loader: "ts",
+          contents: 'import { workerData } from "node:worker_threads";\n' + (await readFile(args.path, "utf8"))
+            .replace("const reserve =", "if(workerData?.pressure && Atomics.load(workerData.pressure,0)) heap.total_available_size=0; const reserve =") }));
+      } }] });
+    const file = path.join(temporary, "guard.c"), uri = pathToFileURL(file).href;
+    const cacheFile = path.join(temporary, "guard.gz");
+    const config = { assets, maximumBytes: 16 * 1024 * 1024, cacheFile, key: "guard" };
+    const sync = { ...config, files: [{ uri, path: file }], maximumFileSize: 1024 };
+    await writeFile(file, "int old_name;");
+    const c = client(limited, { pressure: control });
+    const find = (query: string) => c.send("query", { method: "workspace/symbol", params: { query }, documents: [], openUris: [] });
+    try {
+      await c.send("initialize", config);
+      const { stats } = await c.send("sync", sync);
+      await c.send("flush", {});
+      const bytes = await readFile(cacheFile);
+      await writeFile(file, "int replacement;");
+      Atomics.store(control, 0, 1);
+      await assert.rejects(c.send("sync", { ...sync, mode: "incremental" }), /heap headroom/);
+      await assert.rejects(find("old"), /heap headroom/);
+      const stopped = (await c.send("stats", {})).stats;
+      assert.equal(stopped.protection?.operation, "workspace/symbol");
+      assert.equal(stopped.generation, stats.generation);
+      Atomics.store(control, 0, 0);
+      assert.equal((await find("old")).result.length, 1);
+      assert.equal((await c.send("clearProtection", {})).stats.protection, undefined);
+      await c.send("sync", sync);
+      Atomics.store(control, 0, 1);
+      assert.equal((await c.send("flush", {})).stats.protection?.operation, "save");
+      assert.deepEqual(await readFile(cacheFile), bytes);
+      Atomics.store(control, 0, 0);
+      assert.equal((await find("replacement")).result.length, 1);
+      await c.send("sync", sync);
+      assert.equal((await c.send("flush", {})).stats.cacheSaved, true);
+      assert.notDeepEqual(await readFile(cacheFile), bytes);
+    } finally { await c.stop(); }
+    const warm = client(limited, { pressure: control });
+    try {
+      await warm.send("initialize", { assets, maximumBytes: config.maximumBytes });
+      Atomics.store(control, 0, 1);
+      await assert.rejects(warm.send("checkCache", config), /heap headroom/);
+      Atomics.store(control, 0, 0);
+      assert.equal((await warm.send("checkCache", config)).result, true);
+    } finally { await warm.stop(); }
+  });
+
   it("reparses unchanged files with a new parser and replaces all posting tables on a forced rebuild", async () => {
     const observedBundle = path.join(temporary, "rebuild-worker.cjs");
     await build({ entryPoints: ["src/builtin/indexWorker.ts"], bundle: true, platform: "node", format: "cjs", outfile: observedBundle, logLevel: "silent",

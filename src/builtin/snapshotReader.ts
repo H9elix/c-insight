@@ -5,6 +5,7 @@ import { unpackFile, type PackedFile } from "./codec";
 import type { IndexedFile } from "./model";
 import type { SourceMetadata } from "./sourceBuilder";
 import { MiB } from "./resourceLimits";
+import { checkHeap } from "./heapProtection";
 
 export type SnapshotEntry = [string, SourceMetadata & { model: IndexedFile }];
 export interface Snapshot { schema: string; key: string; files: SnapshotEntry[] }
@@ -24,6 +25,7 @@ export async function readSnapshot(file: string, budget: number,
   let header: { schema: string; key: string } | undefined;
   let depth = 0, quoted = false, escaped = false, ended = false, partial = "";
   function append(row: string) {
+    checkHeap();
     const [uri, entry] = JSON.parse(row) as [string, SourceMetadata & { model: PackedFile }];
     if (typeof uri !== "string" || entry.model.uri !== uri) throw new Error("Invalid snapshot entry");
     // The serialized byte count on disk is not a trusted limit.
@@ -34,6 +36,7 @@ export async function readSnapshot(file: string, budget: number,
   }
   await pipeline(createReadStream(file), createGunzip({ chunkSize: 64 * 1024 }), async source => {
     for await (const bytes of source) {
+      checkHeap();
       total += bytes.length;
       if (total > limit) throw new Error("Oversized index snapshot");
       const chunk = decoder.decode(bytes, { stream: true });

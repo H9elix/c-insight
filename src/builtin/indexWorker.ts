@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex, documentOutline } from "./index";
-import { QueryGuard } from "./queryGuard";
+import { QueryGuard, QueryLimit } from "./queryGuard";
+import { checkHeap, heapSample } from "./heapProtection";
 import { packFile, unpackFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type IgnoreRule, type SkipGroup, type SkipPage } from "./model";
 import { fileURLToPath } from "node:url";
@@ -36,8 +37,17 @@ const overlays = new Map<string, IndexedFile>(), overlaySizes = new Map<string, 
 const overlayDirty = new Map<string, boolean>();
 let overlayBytes = 0, pending: Promise<unknown> = Promise.resolve();
 const writer = new SnapshotScheduler<SnapshotJob>(saveSnapshot, publishPersistence, 750, error => {
+  if (error instanceof QueryLimit) { protect(error.kind, "save"); return; }
   parentPort?.postMessage({ warning: `Snapshot writer failed: ${String(error)}` });
 });
+
+const release = () => index.clearQueryCaches();
+function protect(kind: "heap" | "work" | "token", operation: string, uri?: string, count?: number) {
+  if (kind !== "token") release();
+  stats.heap = heapSample();
+  stats.protection = { kind, operation, uri, skipped: count };
+  parentPort?.postMessage({ stats, protection: stats.protection });
+}
 
 if (isSourceBuilder) installSourceBuilder();
 else parentPort?.on("message", (message: WorkerMessage) => {
@@ -51,11 +61,14 @@ else parentPort?.on("message", (message: WorkerMessage) => {
       parentPort?.postMessage({ id: message.id, result, stats: inspect ? undefined : stats, generation });
     }
     catch (error) {
+      if (error instanceof QueryLimit) {
+        protect(error.kind, busy ? message.params.method : message.method, message.params.params?.textDocument?.uri);
+      }
       if ((message.method === "sync" || message.method === "initialize") && !String(error).includes("superseded")) {
         stats.state = available ? "ready" : "failed"; stats.updating = false; stats.updateError = String(error);
         builder?.dispose(); builder = undefined;
       }
-      parentPort?.postMessage({ id: message.id, error: String(error), stats });
+      parentPort?.postMessage({ id: message.id, error: String(error), guarded: error instanceof QueryLimit, stats });
     } finally { if (busy) foreground--; }
   };
   // A build awaits a different CPU thread. Queries and invalidation never queue behind it.
@@ -75,12 +88,16 @@ async function handle(method: string, params: any): Promise<unknown> {
     initialized = true; refreshStats(); return true;
   }
   if (!initialized) throw new Error("Built-in Index worker is not initialized");
+  if (method === "clearProtection") {
+    stats.protection = undefined; stats.heap = heapSample(); return true;
+  }
   if (method === "checkCache") {
     await configureCache(params);
     refreshStats();
     return available && stats.cacheLoaded && key === params.key && snapshotKey === (params.snapshotKey ?? params.key);
   }
   if (method === "documentOutline") {
+    checkHeap(release);
     // A local outline must not populate disk models, overlays, snapshots or project statistics.
     return documentOutline(parser.parse(params.uri, params.text));
   }
@@ -114,12 +131,14 @@ async function handle(method: string, params: any): Promise<unknown> {
   }
   if (method === "query") {
     if (!available) throw new Error("Source index is not ready for this workspace");
+    checkHeap(release);
     for (const document of params.documents ?? []) {
       if (Buffer.byteLength(document.text) > fileLimit(params.maximumFileSize, document.approvedBytes)) throw new Error("Open document exceeds cInsight.builtin.maximumFileSize");
       if (index.files.get(document.uri)?.hash !== createHash("sha256").update(document.text).digest("hex")) {
         const packed = packFile(parser.parse(document.uri, document.text)), size = Buffer.byteLength(JSON.stringify(packed));
         const bytes = overlayBytes - (overlaySizes.get(document.uri) ?? 0) + size;
         if (bytes > maximumBytes) throw new Error("Unsaved source models exceed cInsight.builtin.maximumIndexSize");
+        checkHeap(release);
         const model = unpackFile(packed);
         index.update(model); overlays.set(document.uri, model); overlayBytes = bytes; overlaySizes.set(document.uri, size);
       }
@@ -129,9 +148,12 @@ async function handle(method: string, params: any): Promise<unknown> {
     for (const uri of overlays.keys()) if (!open.has(uri)) restoreOverlay(uri);
     const proof = params.params.item?.data?.cInsightSource;
     if (proof && proof.hash !== index.files.get(params.params.item.uri)?.hash) throw new Error("Source index item is stale; refresh the result before expanding it");
-    const guard = new QueryGuard(undefined, params.params.cancelled);
+    const guard = new QueryGuard(() => checkHeap(release), params.params.cancelled);
     if (params.method === "textDocument/semanticTokens") {
-      return index.semanticTokens(params.params.textDocument.uri, params.params, guard);
+      const uri = params.params.textDocument.uri;
+      const result = index.semanticTokens(uri, params.params, guard);
+      if (result && guard.skipped) protect("token", params.method, uri, guard.skipped);
+      return result;
     }
     refreshStats();
     if (params.method === "textDocument/completion") {
@@ -148,6 +170,7 @@ async function handle(method: string, params: any): Promise<unknown> {
       return context ? index.guarded(guard, () => index.complete(file, context)) : { items: [], incomplete: false };
     }
     const result = index.guarded(guard, () => index.query(params.method, params.params));
+    checkHeap(release);
     return tagSourceResult(result, index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method, disk);
   }
   if (method === "stats") return stats;
@@ -161,7 +184,10 @@ async function synchronize(params: any): Promise<unknown> {
   const transaction = epoch;
   const current = () => { if (transaction !== epoch) throw new Error("Source build superseded"); };
   const rebuild = params.rebuild === true;
-  const checkMemory = () => { if (rebuild) assertRebuildHeadroom(getHeapStatistics()); };
+  const checkMemory = () => {
+    checkHeap(release);
+    if (rebuild) assertRebuildHeadroom(getHeapStatistics());
+  };
   const full = rebuild || params.mode !== "incremental";
   if (!full && key !== params.key) throw new Error("Full synchronization is required after an index configuration change");
   if (key && key !== params.key) available = false;
@@ -270,8 +296,12 @@ async function synchronize(params: any): Promise<unknown> {
   stats.maximumFileSize = params.maximumFileSize;
   summarizeDisk();
   if (changed) { revision++; generation++; }
+  stats.heap = heapSample();
+  stats.protection = undefined;
   refreshStats();
-  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved)) writer.schedule({ cache, key: snapshotKey, revision, changed: revision !== persistedRevision });
+  if (cache.location.cacheFile && (changed || !cache.status.cacheSaved || revision !== persistedRevision)) {
+    writer.schedule({ cache, key: snapshotKey, revision, changed: revision !== persistedRevision });
+  }
   publishPersistence();
   if (samples) parentPort?.postMessage({ encodingSamples: samples, changed, progressId: params.progressId });
   if (changed) parentPort?.postMessage({ committed: generation, stats });
@@ -339,12 +369,14 @@ async function saveSnapshot(job: SnapshotJob, current: () => boolean): Promise<v
   while (foreground && current()) await new Promise(resolve => setTimeout(resolve, 2));
   if (!current()) return;
   // Capture committed immutable entries only; builder drafts never enter this map.
+  checkHeap(release);
   const entries = [...disk.entries()];
   const outcome = await job.cache.save(job.changed, async function* () {
     yield `{"schema":${JSON.stringify(BUILTIN_SCHEMA)},"key":${JSON.stringify(job.key)},"files":[`;
     let first = true, started = performance.now();
     for (const [uri, entry] of entries) {
       if (!current()) return;
+      checkHeap(release);
       if (!first) yield ","; first = false;
       yield JSON.stringify([uri, { ...entry, model: packFile(entry.model) }]);
       if (performance.now() - started >= 4) {
@@ -367,16 +399,26 @@ async function configureCache(params: BuiltinCacheLocation & { key?: string; sna
   available = false; disk.clear(); candidates.clear(); skipped.clear(); overlays.clear(); overlaySizes.clear(); overlayDirty.clear(); overlayBytes = 0; diskBytes = 0;
   resetEncodingStats(); key = ""; stats = emptyBuiltinStats(); index.replace([]); revision++; persistedRevision = -1;
   summarizeDisk();
-  const saved = await cache.load(maximumBytes, params.snapshotKey ?? params.key);
+  const saved = await cache.load(maximumBytes, params.snapshotKey ?? params.key).catch(error => {
+    cacheIdentity = ""; throw error;
+  });
   if (saved) {
     try {
       const decoded = saved.files;
       disk = new Map(decoded); diskBytes = decoded.reduce((bytes, [, entry]) => bytes + entry.modelBytes, 0);
       for (const [, entry] of decoded) countEncoding(entry, 1);
       key = params.key ?? saved.key; snapshotKey = saved.key;
-      stats.cacheLoaded = true; index.replace(decoded.map(([, entry]) => entry.model)); available = true; generation++;
+      for (const [, entry] of decoded) {
+        checkHeap(release);
+        index.update(entry.model);
+      }
+      stats.heap = heapSample();
+      stats.cacheLoaded = true; available = true; generation++;
       if (cache.status.cacheSaved) persistedRevision = revision;
-    } catch { disk.clear(); diskBytes = 0; resetEncodingStats(); }
+    } catch (error) {
+      disk.clear(); diskBytes = 0; resetEncodingStats(); index.replace([]);
+      if (error instanceof QueryLimit) { cacheIdentity = ""; throw error; }
+    }
   }
   summarizeDisk();
   Object.assign(stats, cache.status);

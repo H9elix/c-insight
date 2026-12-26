@@ -8,6 +8,7 @@ import { createGzip } from "node:zlib";
 import { readSnapshot, snapshotReadLimit, type Snapshot } from "./snapshotReader";
 import { BUILTIN_SCHEMA, type BuiltinIndexStats } from "./model";
 import { CACHE_WARNINGS, type BuiltinCacheLocation } from "./cachePolicy";
+import { QueryLimit } from "./queryGuard";
 
 type CacheStatus = Pick<BuiltinIndexStats, "cacheMode" | "cacheFile" | "cacheWarning" | "cacheSaved">;
 
@@ -69,8 +70,10 @@ export class SnapshotCache {
         this.upgradePending = false;
         return "upgraded";
       }
-    } catch {
-      this.saved = false; this.warning = CACHE_WARNINGS.saveFailed;
+    } catch (error) {
+      this.saved = false;
+      if (error instanceof QueryLimit) throw error;
+      this.warning = CACHE_WARNINGS.saveFailed;
     } finally {
       if (temporary) await unlink(temporary).catch(() => undefined);
     }
@@ -91,7 +94,10 @@ export class SnapshotCache {
           schema === "c-insight-builtin-v6-ownership-c0.24.1-cpp0.23.4";
         return false;
       });
-    } catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") this.loadReason = "missing"; }
+    } catch (error) {
+      if (error instanceof QueryLimit) throw error;
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") this.loadReason = "missing";
+    }
     return undefined;
   }
 
