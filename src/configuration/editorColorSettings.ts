@@ -13,9 +13,18 @@ const wildcard = "[*]";
 type Settings = Record<string, unknown>;
 export interface ColorBackup {
   semantic: Record<string, { original?: unknown; applied?: unknown }>;
+  /** Excludes dormant selectors tracked only to detect subsequent manual edits. */
+  managedSemantic?: number;
   syntax: EditorColorRules["syntax"];
   exceptions: string[];
   created: string[];
+}
+
+export function managedSemanticCount(backup: ColorBackup): number {
+  // Older journals did not distinguish an explicitly managed rule equal to
+  // the original. Count only provable overrides until the next sync.
+  return backup.managedSemantic ?? Object.values(backup.semantic)
+    .filter(entry => !isDeepStrictEqual(entry.original, entry.applied)).length;
 }
 
 function object(value: unknown): Settings {
@@ -87,6 +96,7 @@ export function editColorSettings(
     backup.semantic[key] = { original, applied: next[key] };
   }
 
+  backup.managedSemantic = Object.keys(desired?.semantic ?? {}).filter(key => Object.hasOwn(backup.semantic, key)).length;
   const removed: number[] = [];
   const replacements = new Map<number, unknown>();
   const added: unknown[] = [];

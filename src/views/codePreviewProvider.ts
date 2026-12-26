@@ -35,7 +35,7 @@ import {
 } from "./sourceHighlight";
 import { PreviewClearGuard } from "./previewClearGuard";
 import { PreviewOwnership } from "./previewOwnership";
-import { PREVIEW_CONTENT_SETTINGS, previewColorStyle } from "./previewColors";
+import { builtinPreviewTimeout, PREVIEW_CONTENT_SETTINGS, previewColorStyle } from "./previewColors";
 import { previewHeader, type PreviewHeader } from "./previewHeader";
 import { PREVIEW_HEADER_CLIENT } from "./previewHeaderClient";
 import { PreviewCandidates, type PreviewCandidate } from "./previewCandidates";
@@ -77,8 +77,18 @@ interface SemanticTokenDocument {
   legend: vscode.SemanticTokensLegend;
 }
 
+type SemanticFailure = "unavailable" | "notReady" | "timeout" | "empty" | "failed" | "decode";
+class SemanticTimeout extends Error {}
+
+export interface PreviewColorResult {
+  readonly semantic: boolean;
+  readonly syntax: boolean;
+  readonly syntaxUnavailable: boolean;
+  readonly reason?: SemanticFailure | "disabled" | "noMatch";
+}
+
 interface SemanticTokenCacheEntry {
-  promise: Promise<SemanticTokenDocument | undefined>;
+  promise: Promise<SemanticTokenDocument | SemanticFailure>;
   byteLength?: number;
 }
 
@@ -118,6 +128,19 @@ export class CodePreviewProvider
   private readonly scrollStates = new Map<string, PreviewScrollState>();
   private readonly disposables: vscode.Disposable[] = [];
   private readonly visibilityEmitter = new vscode.EventEmitter<void>();
+  private readonly colorEmitter = new vscode.EventEmitter<void>();
+  readonly onDidChangeColorResult = this.colorEmitter.event;
+  private lastColorResult?: PreviewColorResult;
+  get colorResult(): PreviewColorResult | undefined { return this.owner?.colorResult ?? this.lastColorResult; }
+
+  private recordColors(result: PreviewColorResult): void {
+    if (this.owner) return this.owner.recordColors(result);
+    const old = this.lastColorResult;
+    if (old && old.semantic === result.semantic && old.syntax === result.syntax &&
+      old.syntaxUnavailable === result.syntaxUnavailable && old.reason === result.reason) return;
+    this.lastColorResult = result;
+    this.colorEmitter.fire();
+  }
   private lastVisible = false;
   private emitVisibility(): void {
     const visible = this.visible;
@@ -494,6 +517,7 @@ export class CodePreviewProvider
     }
     this.disposables.forEach((item) => item.dispose());
     this.visibilityEmitter.dispose();
+    this.colorEmitter.dispose();
     this.view = undefined;
   }
 
@@ -822,8 +846,8 @@ export class CodePreviewProvider
       );
       const engine = this.analysis.analysisEngine;
       const version = document.version;
-      const [tokens, syntax] = await Promise.all([
-        semanticHighlighting ? this.semanticTokensFor(document, startLine, endLine) : undefined,
+      const [result, syntax] = await Promise.all([
+        semanticHighlighting ? this.semanticTokensFor(document, startLine, endLine) : "disabled" as const,
         engine === "builtin" ? this.syntax.highlight(document, startLine, endLine) : undefined,
       ]);
       if (generation !== this.renderGeneration || !this.view ||
@@ -831,7 +855,8 @@ export class CodePreviewProvider
         trace?.("discard=stale-render");
         return;
       }
-      trace?.(() => `lines=${startLine+1}-${endLine+1} scrollRestored=${!!restoredRange} semantic=${!!tokens} syntax=${!!syntax}`);
+      const tokens = typeof result === "string" ? undefined : result;
+      const usage = { semantic: false };
       this.rendered = { document, version: document.version, startLine, endLine, target: location };
       const lines = renderSourceLines(
         document,
@@ -840,6 +865,7 @@ export class CodePreviewProvider
         location.range,
         tokens,
         syntax,
+        usage,
       );
       const nonce = randomBytes(16).toString("base64");
       this.view.webview.html = htmlDocument(
@@ -865,6 +891,16 @@ export class CodePreviewProvider
         },
         this.colorStyle(),
       );
+      trace?.(() => `lines=${startLine+1}-${endLine+1} scrollRestored=${!!restoredRange} semantic=${usage.semantic} syntax=${!!syntax}`);
+      // Record the main preview only. Scrolling into a blank/comment-only
+      // batch must not replace the result for the target preview.
+      if (this.view.visible && !this.disposed && document.version === version && this.analysis.analysisEngine === engine &&
+          this.state && sameDefinitionLocation(this.state.location, location)) {
+        this.recordColors({
+          semantic: usage.semantic, syntax: !!syntax, syntaxUnavailable: engine === "builtin" && !syntax,
+          reason: usage.semantic ? undefined : typeof result === "string" ? result : tokens?.size ? "noMatch" : "empty",
+        });
+      }
     } catch (error) {
       if (generation !== this.renderGeneration || !this.view) return;
       this.rendered = undefined;
@@ -929,7 +965,7 @@ export class CodePreviewProvider
         expansion.addedStartLine,
         expansion.addedEndLine,
         this.state.location.range,
-        current ? tokens : undefined,
+        current && typeof tokens !== "string" ? tokens : undefined,
         current ? syntax : undefined,
       );
       rendered.startLine = expansion.startLine;
@@ -964,19 +1000,21 @@ export class CodePreviewProvider
     document: vscode.TextDocument,
     startLine: number,
     endLine: number,
-  ): Promise<Map<number, SemanticTokenSpan[]> | undefined> {
-    if (this.analysis.awaitingEngine) return undefined;
+  ): Promise<Map<number, SemanticTokenSpan[]> | SemanticFailure> {
+    if (this.analysis.awaitingEngine) return "unavailable";
     if (this.analysis.analysisEngine === "builtin") {
       const colors = this.analysis.builtinColors;
-      if (!colors) return undefined;
+      if (!colors) return "unavailable";
       const range = new vscode.Range(document.lineAt(startLine).range.start, document.lineAt(endLine).range.end);
       const timeout = vscode.workspace.getConfiguration("cInsight.codePreview").get<number>("semanticTokenTimeout", 1_500);
       const request = this.colorRequest = new vscode.CancellationTokenSource();
       try {
-        const data = await settleWithin(colors.tokens(document, range, request.token), Math.min(timeout, 250));
-        return data && decodeSemanticTokens(data, builtinLegend, startLine, endLine);
-      } catch {
-        return undefined;
+        const data = await settleWithin(colors.tokens(document, range, request.token), builtinPreviewTimeout(timeout));
+        if (!data) return this.analysis.sourceIndexStatus?.available === false ? "notReady" : "unavailable";
+        try { return decodeSemanticTokens(data, builtinLegend, startLine, endLine); }
+        catch { return "decode"; }
+      } catch (error) {
+        return error instanceof SemanticTimeout ? "timeout" : "failed";
       } finally {
         if (this.colorRequest === request) this.colorRequest = undefined;
         request.cancel();
@@ -1001,13 +1039,13 @@ export class CodePreviewProvider
         if (this.semanticTokens.get(key) !== created) {
           return;
         }
-        created.byteLength = result?.data.byteLength ?? 0;
+        created.byteLength = typeof result === "string" ? 0 : result.data.byteLength;
         this.trimSemanticTokenCache();
       });
     }
     this.trimSemanticTokenCache();
     const result = await entry.promise;
-    if (!result) return undefined;
+    if (typeof result === "string") return result;
     try {
       return decodeSemanticTokens(result.data, result.legend, startLine, endLine);
     } catch {
@@ -1015,7 +1053,7 @@ export class CodePreviewProvider
         runtimeDiagnostics.increment("microsoft.preview.semanticTokens.postProcessingFailed");
         runtimeDiagnostics.increment("microsoft.preview.lexicalFallback");
       }
-      return undefined;
+      return "decode";
     }
   }
 
@@ -1110,6 +1148,7 @@ function renderSourceLines(
   targetRange: vscode.Range,
   tokens?: ReadonlyMap<number, readonly SemanticTokenSpan[]>,
   syntax?: readonly (readonly SyntaxSpan[])[],
+  usage?: { semantic: boolean },
 ): string {
   const lines: string[] = [];
   const targetLine = targetRange.start.line;
@@ -1118,7 +1157,7 @@ function renderSourceLines(
     lines.push(
       `<div class="line${line === targetLine ? " target" : ""}" data-line="${line}">` +
         `<span class="number">${line + 1}</span>` +
-        `<code data-line="${line}">${highlightPreviewLine(source, line, targetRange, tokens?.get(line), syntax?.[line - startLine])}</code>` +
+        `<code data-line="${line}">${highlightPreviewLine(source, line, targetRange, tokens?.get(line), syntax?.[line - startLine], usage)}</code>` +
         "</div>",
     );
   }
@@ -1147,12 +1186,13 @@ function highlightPreviewLine(
   range: vscode.Range,
   semanticTokens?: readonly SemanticTokenSpan[],
   syntax?: readonly SyntaxSpan[],
+  usage?: { semantic: boolean },
 ): string {
   if (syntax) {
     const targetStart = line === range.start.line ? range.start.character : 0;
     const targetEnd = line === range.end.line ? range.end.character : source.length;
     const marked = line >= range.start.line && line <= range.end.line;
-    return renderSyntaxLine(source, syntax, marked ? targetStart : 0, marked ? targetEnd : 0, semanticTokens);
+    return renderSyntaxLine(source, syntax, marked ? targetStart : 0, marked ? targetEnd : 0, semanticTokens, false, usage);
   }
   if (semanticTokens) {
     const target =
@@ -1163,7 +1203,7 @@ function highlightPreviewLine(
               line === range.end.line ? range.end.character : source.length,
           }
         : undefined;
-    return highlightSemanticLine(source, semanticTokens, target);
+    return highlightSemanticLine(source, semanticTokens, target, usage);
   }
   if (line < range.start.line || line > range.end.line) {
     return highlightCppLine(source);
@@ -1176,7 +1216,7 @@ function highlightPreviewLine(
 async function requestSemanticTokens(
   document: vscode.TextDocument,
   microsoft: boolean,
-): Promise<SemanticTokenDocument | undefined> {
+): Promise<SemanticTokenDocument | SemanticFailure> {
   if (microsoft) runtimeDiagnostics.increment("microsoft.preview.semanticTokens.queries");
   try {
     const request = Promise.all([
@@ -1198,7 +1238,7 @@ async function requestSemanticTokens(
         runtimeDiagnostics.increment("microsoft.preview.semanticTokens.empty");
         runtimeDiagnostics.increment("microsoft.preview.lexicalFallback");
       }
-      return undefined;
+      return "empty";
     }
     if (microsoft) runtimeDiagnostics.increment("microsoft.preview.semanticTokens.completed");
     return { data: tokens.data, legend };
@@ -1209,7 +1249,7 @@ async function requestSemanticTokens(
       );
       runtimeDiagnostics.increment("microsoft.preview.lexicalFallback");
     }
-    return undefined;
+    return error instanceof SemanticTimeout ? "timeout" : "failed";
   }
 }
 
@@ -1220,7 +1260,7 @@ async function settleWithin<T>(request: PromiseLike<T>, timeout: number): Promis
       Promise.resolve(request),
       new Promise<T>((_resolve, reject) => {
         timer = setTimeout(
-          () => reject(new Error(`Semantic tokens timed out after ${timeout} ms`)),
+          () => reject(new SemanticTimeout(`Semantic tokens timed out after ${timeout} ms`)),
           timeout,
         );
       }),

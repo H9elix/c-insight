@@ -67,6 +67,7 @@ export function highlightSemanticLine(
   source: string,
   tokens: readonly SemanticTokenSpan[],
   target?: { start: number; end: number },
+  usage?: { semantic: boolean },
 ): string {
   const normalized = tokens
     .map((token) => ({
@@ -80,7 +81,7 @@ export function highlightSemanticLine(
     }))
     .filter((token) => token.length > 0)
     .sort((left, right) => left.start - right.start);
-  return renderSyntaxLine(source, lexicalSpans(source), target?.start ?? 0, target?.end ?? 0, normalized, true);
+  return renderSyntaxLine(source, lexicalSpans(source), target?.start ?? 0, target?.end ?? 0, normalized, true, usage);
 }
 
 const lexicalClasses: Partial<Record<SyntaxSpan["category"], string>> = {
@@ -89,7 +90,7 @@ const lexicalClasses: Partial<Record<SyntaxSpan["category"], string>> = {
 const protectedSyntax = new Set(["comment", "string", "escape", "format", "variadic", "directive", "attribute"]);
 
 export function renderSyntaxLine(source: string, syntaxSpans: readonly SyntaxSpan[], targetStart: number, targetEnd: number,
-  tokens: readonly SemanticTokenSpan[] = [], lexical = false): string {
+  tokens: readonly SemanticTokenSpan[] = [], lexical = false, usage?: { semantic: boolean }): string {
   const spans = fillSyntaxGaps(source, syntaxSpans);
   targetStart = Math.max(0, Math.min(targetStart, source.length));
   targetEnd = Math.max(targetStart, Math.min(targetEnd, source.length));
@@ -118,6 +119,7 @@ export function renderSyntaxLine(source: string, syntaxSpans: readonly SyntaxSpa
     const syntax = span && span.start <= start ? span.category : undefined;
     if (token && token.start <= start && !(syntax && protectedSyntax.has(syntax)) &&
         !(syntax === "memberAccess" && token.type === "operator")) {
+      if (usage) usage.semantic = true;
       segment = `<span class="${semanticTokenClasses(token)}">${segment}</span>`;
     } else if (syntax) {
       const className = lexical && lexicalClasses[syntax] || `syn-${syntax}`;

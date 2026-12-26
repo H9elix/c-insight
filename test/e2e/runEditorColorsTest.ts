@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { runTests } from "@vscode/test-electron";
@@ -16,7 +16,11 @@ async function main() {
     launchArgs: [...args, "--disable-workspace-trust"], extensionTestsEnv: { COLOR_TEST: phase },
   });
   try {
-    await launch(isolatedTestLaunchArgs(folder), "folder");
+    const initial = isolatedTestLaunchArgs(folder);
+    const profile = join(initial.find(arg => arg.startsWith("--user-data-dir="))!.slice("--user-data-dir=".length), "User");
+    await mkdir(profile, { recursive: true });
+    await writeFile(join(profile, "settings.json"), JSON.stringify({ "cInsight.engine": "builtin" }));
+    await launch(initial, "folder");
     await writeFile(workspace, JSON.stringify({ folders: [{ path: "." }], settings: {
       "cInsight.engine": "builtin", "cInsight.codePreview.colorScheme": "source-dark",
       "editor.semanticTokenColorCustomizations": { rules: { "function:c": "#110011" } },

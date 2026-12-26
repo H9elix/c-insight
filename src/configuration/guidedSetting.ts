@@ -99,7 +99,7 @@ export async function saveGuidedSetting(change: SettingChange): Promise<{ effect
   }
   const choice = await vscode.window.showQuickPick(rows, numberInput ? {
     title: `${numberInput.title} · ${scopeName(inspected)}: ${format(before)}`,
-    placeHolder: vscode.l10n.t("Choose where to save. Next, enter the new limit."),
+    placeHolder: vscode.l10n.t("Choose where to save. Next, enter the new value."),
   } : {
     title: `C Insight · ${key}: ${format(before)} → ${format(value)}`,
     placeHolder: vscode.l10n.t("Select where to save. Enter to apply, Esc to cancel."),
@@ -116,7 +116,7 @@ export async function saveGuidedSetting(change: SettingChange): Promise<{ effect
   }
   const selected = field(choice.target);
   if (identity !== settingsIdentity() || (change.valid && !change.valid())) {
-    if (numberInput) void vscode.window.showWarningMessage(vscode.l10n.t("Index context changed. Reopen Project Diagnostics and try again."));
+    if (numberInput) void vscode.window.showWarningMessage(vscode.l10n.t("Settings context changed. Reopen Project Diagnostics and try again."));
     return;
   }
   if (before !== config().get<Value>(name) || inspected?.[selected] !== config().inspect<Value>(name)?.[selected]) {

@@ -78,6 +78,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     private readonly engine: AnalysisEngine = configuredAnalysisEngine(),
     private readonly callRepository?: CallHierarchyRepository,
     private readonly databaseLog?: DatabaseLog,
+    private readonly colorDiagnostics?: TreeNode,
   ) {}
 
   async refresh(
@@ -463,6 +464,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       ...(this.engine === "clangd"
         ? [indexProgressNode(this.manager.currentIndexProgress)]
         : []),
+      ...(this.colorDiagnostics ? [this.colorDiagnostics] : []),
       group(
         this.engine === "builtin" ? vscode.l10n.t("Compilation database: not used") : databasePath
           ? vscode.l10n.t("Compilation database: found")

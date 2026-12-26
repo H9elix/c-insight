@@ -10,6 +10,16 @@ import {
 } from "../../src/views/sourceHighlight";
 
 describe("code preview highlighting", () => {
+  it("CI-REG-020 reports semantic coloring only for spans actually painted", () => {
+    const usage = { semantic: false };
+    const token = { line: 0, start: 2, length: 1, type: "variable", modifiers: [] };
+    highlightSemanticLine("//x", [token], undefined, usage);
+    assert.equal(usage.semantic, false);
+    renderSyntaxLine('" x "', [{ start: 0, end: 5, category: "string" }], 0, 0, [token], false, usage);
+    assert.equal(usage.semantic, false);
+    highlightSemanticLine("  x", [token], undefined, usage);
+    assert.equal(usage.semantic, true);
+  });
   it("CI-REG-020 distinguishes lexical details without matching comment text or decimal points", () => {
     const macro = highlightCppLine("#define PRINT(...) printf(__VA_ARGS__)");
     assert.match(macro, /syn-directive">#define/);

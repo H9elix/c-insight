@@ -6,13 +6,25 @@ import * as onig from "vscode-oniguruma";
 import { Registry, parseRawGrammar, INITIAL } from "vscode-textmate";
 import { previewPalette, PREVIEW_TOKEN_TYPES } from "../../src/views/previewColors";
 import { editorColorRules, rulePrefix } from "../../src/configuration/editorColorRules";
-import { editColorSettings, shadowedUserRules, syncSetting, syntaxKey } from "../../src/configuration/editorColorSettings";
+import { editColorSettings, managedSemanticCount, shadowedUserRules, syncSetting, syntaxKey } from "../../src/configuration/editorColorSettings";
 
 const palette = (name: string, colors = {}) => editorColorRules(previewPalette(name, colors));
 const semanticKey = "editor.semanticTokenColorCustomizations";
 const fixed = palette("source-dark");
 
 describe("CI-REG-020 editor colors", () => {
+  it("reports only active rules, including after a preset change or reopening an older backup", () => {
+    const theme = editColorSettings("{}", false, palette("theme"));
+    assert(Object.keys(theme.backup.semantic).length);
+    assert.equal(managedSemanticCount(theme.backup), 0);
+    const active = editColorSettings(theme.text, false, fixed, theme.backup);
+    assert.equal(managedSemanticCount(active.backup), Object.keys(fixed.semantic).length);
+    const custom = palette("theme", { function: "#123456" });
+    const subset = editColorSettings(active.text, false, custom, active.backup);
+    assert.equal(managedSemanticCount(subset.backup), Object.keys(custom.semantic).length);
+    delete subset.backup.managedSemantic;
+    assert.equal(managedSemanticCount(subset.backup), Object.keys(custom.semantic).length);
+  });
   it("applies generated syntax rules to real C/C++ grammar tokens", async () => {
     await onig.loadWASM(readFileSync(require.resolve("vscode-oniguruma/release/onig.wasm")));
     const colors = previewPalette("source-dark", { macroDefinition: "#123456", variadic: "#ABCDEF" });
@@ -106,6 +118,9 @@ describe("CI-REG-020 editor colors", () => {
     syntax.shift();
     syntax[0].settings.foreground = "#111111";
     const b = editColorSettings(JSON.stringify(changed), false, palette("fixed-light"), a.backup);
+    assert.equal(managedSemanticCount(b.backup), Object.keys(fixed.semantic).length - 2);
+    assert.equal(b.backup.syntax.length, fixed.syntax.length - 2);
+    assert.equal(b.backup.exceptions.length, 4);
     assert.equal(parse(b.text)[semanticKey].rules["struct:c"], undefined);
     assert.equal(parse(b.text)[syntaxKey]["[*]"].textMateRules.length, syntax.length);
     const c = editColorSettings(b.text, false, palette("theme"), b.backup);

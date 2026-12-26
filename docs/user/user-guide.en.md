@@ -403,6 +403,16 @@ When the limit is reached, a persistent status warns that both the inventory and
 
 Project Diagnostics explains missing or incomplete results: selected engine and provider status, clangd process/index state, compilation-database selection, the active translation-unit command, search paths, definitions, diagnostics and runtime counters. Copy or export a Text/JSON report, select a database, or inspect a source diagnostic. Detailed logs and reliability appear in the diagnostics section below.
 
+#### 3.15.1 Semantic Highlighting and Colors
+
+Expand **Project Diagnostics → Semantic Highlighting and Colors** to check three groups:
+
+- **Code Preview** shows the preset, custom color count, invalid categories, semantic highlighting switch and timeout. Choose a preset, toggle semantic highlighting or adjust the timeout, then pick Workspace or User settings. Press Esc to cancel. **Edit Custom Colors…** opens `cInsight.codePreview.tokenColors`. The Built-in Index waits at most 250 ms even when the configured timeout is longer.
+- **Editor** shows the theme, C and C++ semantic highlighting settings, sync switch, actual sync status and destination path. **Configure Editor Highlighting…** opens the native setting. **Sync Code Preview Colors to Editor…** selects or changes where C/C++ rules are written.
+- **Color Backup and Restore** shows backup availability and the number of managed semantic and TextMate rules. Expand **Preserved manual edits** to see which rules no longer follow the preview. **Restore Original Editor Colors** restores unchanged managed rules. When another workspace controls User colors, confirm takeover before restoring.
+
+If semantic highlighting is enabled but colors look wrong, check **Last preview**. It reports the last target rendered in a standalone or combined preview, including whether any semantic tokens were actually applied. **Fallback reason** can identify a timeout, an unavailable index or a range with no applicable tokens. Opening diagnostics does not request tokens. If only the editor looks different, check its highlighting settings, workspace overrides and sync status.
+
 <a id="layouts"></a>
 
 <a id="view-text-search"></a>

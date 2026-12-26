@@ -5,7 +5,7 @@ import { logger } from "../diagnostics/logger";
 import { previewPalette, type PreviewColorScheme } from "../views/previewColors";
 import { workspaceSettingsFile } from "./guidedSetting";
 import { editorColorRules } from "./editorColorRules";
-import { editColorSettings, semanticKey, shadowedUserRules, syncSetting, syntaxKey, type ColorBackup } from "./editorColorSettings";
+import { editColorSettings, managedSemanticCount, semanticKey, shadowedUserRules, syncSetting, syntaxKey, type ColorBackup } from "./editorColorSettings";
 
 const stateKey = "editorColorSync.v1";
 interface Session {
@@ -100,10 +100,14 @@ async function readDocument(file: vscode.Uri): Promise<vscode.TextDocument | und
   return doc;
 }
 
-function notify(session: Session, scheme: PreviewColorScheme) {
+export function colorBrightnessMismatch(scheme: PreviewColorScheme): boolean {
   const kind = vscode.window.activeColorTheme.kind;
   const light = kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight;
-  if (!session.mismatchShown && scheme !== "theme" && light !== (scheme === "fixed-light")) {
+  return scheme !== "theme" && light !== (scheme === "fixed-light");
+}
+
+function notify(session: Session, scheme: PreviewColorScheme) {
+  if (!session.mismatchShown && colorBrightnessMismatch(scheme)) {
     session.mismatchShown = true;
     void vscode.window.showWarningMessage(vscode.l10n.t("C Insight: Preview and editor have different background brightness. Original preview text colors are used and may be hard to read."));
   }
@@ -133,7 +137,25 @@ function warnIfShadowed(session: Session, rules: ReturnType<typeof editorColorRu
   session.shadowed = shadowed;
 }
 
-export function registerEditorColorSync(context: vscode.ExtensionContext): void {
+export interface EditorColorSync {
+  readonly onDidChange: vscode.Event<void>;
+  snapshot(): {
+    enabled: boolean;
+    paused?: string;
+    backup?: {
+      target: vscode.Uri;
+      path: string;
+      user: boolean;
+      owned: boolean;
+      shadowed: boolean;
+      semantic: number;
+      syntax: number;
+      exceptions: readonly string[];
+    };
+  };
+}
+
+export function registerEditorColorSync(context: vscode.ExtensionContext): EditorColorSync {
   const state = context.workspaceState;
   const session = () => state.get<Session>(stateKey);
   const shared = () => context.globalState.get<Session>(stateKey);
@@ -141,6 +163,24 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
   let queue = Promise.resolve();
   let disposed = false;
   let declined = false;
+  let paused: string | undefined;
+  const changes = new vscode.EventEmitter<void>();
+
+  function snapshot(): ReturnType<EditorColorSync["snapshot"]> {
+    const local = session();
+    const profile = shared();
+    const owned = !!local && (!local.userLease || local.userLease === profile?.userLease);
+    const current = owned ? local : profile;
+    const status = { enabled: enabled(), paused };
+    if (!current) return status;
+    const target = vscode.Uri.parse(current.target);
+    return { ...status, backup: {
+      target, path: pathLabel(target), user: !!current.userLease, owned,
+      shadowed: owned && !!current.shadowed,
+      semantic: managedSemanticCount(current.backup), syntax: current.backup.syntax.length,
+      exceptions: [...current.backup.exceptions],
+    } };
+  }
 
   async function synchronize(command?: "enable" | "restore" | "release"): Promise<void> {
     let previous = session();
@@ -149,7 +189,8 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
     if (!command && ((!active && !previous) || (active && declined))) return;
     const workspace = workspaceSettingsFile();
     if (!workspace || !vscode.workspace.isTrusted || vscode.workspace.fs.isWritableFileSystem(workspace.scheme) === false) {
-      if (command) void vscode.window.showWarningMessage(vscode.l10n.t("C Insight: Open a trusted, saved, writable workspace to sync or restore editor colors."));
+      paused = vscode.l10n.t("C Insight: Open a trusted, saved, writable workspace to sync or restore editor colors.");
+      if (command) void vscode.window.showWarningMessage(paused);
       return;
     }
     const priorUser = shared();
@@ -157,6 +198,7 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
       // A different window took over the profile. Never replay this window's
       // old backup, even when its own effective switch is later disabled.
       await state.update(stateKey, undefined);
+      paused = undefined;
       declined = true;
       if (command) void vscode.window.showWarningMessage(vscode.l10n.t("C Insight: Another workspace took over User colors. Shared rules were not changed. Run Sync again to choose a destination."));
       return;
@@ -248,6 +290,7 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
         throw error;
       }
     }
+    paused = undefined;
     if (command !== "release" && (command || (active && !previous) || !active)) {
       const message = active
         ? vscode.l10n.t("C Insight: Editor color sync enabled. {path}", { path: pathLabel(file) })
@@ -267,8 +310,9 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
         : error.message === "inheritedWildcard"
         ? vscode.l10n.t("C Insight: Sync paused to avoid hiding inherited [*] TextMate rules. Move them to the ordinary textMateRules list before retrying.")
         : vscode.l10n.t("C Insight: Editor color sync paused. Check the settings files for unsaved edits, invalid or duplicate entries, then retry sync or restore.");
+      paused = message;
       void vscode.window.showWarningMessage(message);
-    });
+    }).finally(() => { if (!disposed) changes.fire(); });
     return queue;
   }
 
@@ -278,6 +322,7 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
     else declined = false;
   }
   context.subscriptions.push(
+    changes,
     vscode.commands.registerCommand(COMMANDS.SYNC_PREVIEW_COLORS, () => enqueue("enable")),
     vscode.commands.registerCommand(COMMANDS.RESTORE_EDITOR_COLORS, () => enqueue("restore")),
     vscode.workspace.onDidChangeConfiguration(event => {
@@ -289,4 +334,5 @@ export function registerEditorColorSync(context: vscode.ExtensionContext): void 
     { dispose() { disposed = true; clearTimeout(timer); } },
   );
   schedule();
+  return { snapshot, onDidChange: changes.event };
 }

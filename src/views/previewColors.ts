@@ -1,5 +1,7 @@
 export type PreviewColorScheme = "theme" | "fixed-dark" | "fixed-light" | "source-dark";
 
+export const builtinPreviewTimeout = (configured: number) => Math.min(configured, 250);
+
 /** Keys are shared by semantic spans and the lexical fallback. No CSS input. */
 export const PREVIEW_TOKEN_TYPES = [
   "namespace", "type", "class", "struct", "interface", "enum", "typeParameter",

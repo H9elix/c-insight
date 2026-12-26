@@ -28,6 +28,7 @@ ${objectLiteral("COMMANDS", commandIds)}
 
 export const INTERNAL_COMMANDS = {
   BUILTIN_FILE_ACTION: "cInsight.internal.builtinFileAction",
+  COLOR_ACTION: "cInsight.internal.colorAction",
   PREVIEW_LOCATION: "cInsight.previewLocation",
   ACTIVATE_TREE_LOCATION: "cInsight.activateTreeLocation",
   REFERENCES_FOCUS: "cInsight.references.focus",
