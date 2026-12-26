@@ -62,6 +62,13 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
     return editor ? { uri: editor.document.uri, position: editor.selection.active } : undefined;
   };
   const d = dependencies;
+  for (const id of [
+    COMMANDS.CALLERS_COLLAPSE_ALL, COMMANDS.CALLEES_COLLAPSE_ALL,
+    COMMANDS.INCLUDES_COLLAPSE_ALL, COMMANDS.INCLUDED_BY_COLLAPSE_ALL,
+    COMMANDS.SUPERTYPES_COLLAPSE_ALL, COMMANDS.SUBTYPES_COLLAPSE_ALL,
+    COMMANDS.BOOKMARKS_COLLAPSE_ALL, COMMANDS.REFERENCES_COLLAPSE_ALL, COMMANDS.REFERENCES_EXPAND_ALL,
+    COMMANDS.SYMBOLS_COLLAPSE_ALL, COMMANDS.SYMBOLS_EXPAND_ALL, COMMANDS.STATUS_COLLAPSE_ALL, COMMANDS.STATUS_EXPAND_ALL,
+  ]) register(id, () => d.views.setBranches(id.slice(0, id.lastIndexOf(".")), id.endsWith(".expandAll")));
   register(COMMANDS.HISTORY_BACK, () => d.views.preview.moveHistory(-1));
   register(COMMANDS.HISTORY_FORWARD, () => d.views.preview.moveHistory(1));
   registerViewCommands(register, d.viewDiscovery);

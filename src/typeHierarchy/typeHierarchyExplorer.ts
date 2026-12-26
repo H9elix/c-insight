@@ -207,6 +207,7 @@ export class TypeHierarchyExplorer implements vscode.Disposable {
   }
 
   stopExpansion(): void {
+    if (this.cancellation) this.views.forEach(view => view.setExpanding?.(false));
     this.cancellation?.cancel();
     this.cancellation?.dispose();
     this.cancellation = undefined;
@@ -402,6 +403,7 @@ export class TypeHierarchyExplorer implements vscode.Disposable {
     this.stopExpansion();
     const cancellation = new vscode.CancellationTokenSource();
     this.cancellation = cancellation;
+    this.views.get(direction)?.setExpanding?.(true);
     try {
       const visit = async (nodes: TreeNode[], current: number): Promise<void> => {
         if (
@@ -442,6 +444,7 @@ export class TypeHierarchyExplorer implements vscode.Disposable {
     } finally {
       if (this.cancellation === cancellation) {
         this.cancellation = undefined;
+        this.views.get(direction)?.setExpanding?.(false);
       }
       cancellation.dispose();
     }

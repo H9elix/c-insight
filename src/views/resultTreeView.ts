@@ -16,6 +16,7 @@ export interface ResultTreeView extends vscode.Disposable {
     expand?: boolean | number; focus?: boolean; select?: boolean;
   }): Promise<void>;
   collapseAll(): Promise<void>;
+  setExpanding?(active: boolean): void;
   focus?(): Promise<void>;
 }
 
@@ -39,6 +40,39 @@ export interface ResultTreeOptions {
 
 export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
+  private filtered = false;
+  private readonly flags: Record<string, boolean> = {};
+  private readonly flagEmitter = new vscode.EventEmitter<void>();
+  readonly onDidChangeToolbar = this.flagEmitter.event;
+
+  toolbarFlags(): Readonly<Record<string, boolean>> {
+    return {
+      [this.id + "Expanding"]: false,
+      [this.id + "Expanded"]: false,
+      [this.id + "HasBranches"]: false,
+      ...this.flags,
+    };
+  }
+
+  private setFlag(suffix: string, value: boolean): void {
+    const key = this.id + suffix;
+    if (!!this.flags[key] === value) return;
+    this.flags[key] = value;
+    if (!this.embedded) void vscode.commands.executeCommand("setContext", key, value);
+    this.flagEmitter.fire();
+  }
+
+  setExpanding(active: boolean): void {
+    for (const tree of this.allPresentations()) tree.setFlag("Expanding", active);
+  }
+
+  async setBranches(expand: boolean): Promise<void> {
+    if (this.filtered) {
+      await this.view?.webview.postMessage({type:"filterExpansion",expand});
+    } else if (expand) await this.model.expandLoaded();
+    else await this.model.collapseAll();
+  }
+
   private ready = false;
   private disposed = false;
   private dirty = true;
@@ -85,6 +119,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     private readonly provider: MutableTreeProvider,
     private readonly extensionUri: vscode.Uri,
     private readonly options: ResultTreeOptions = {},
+    private readonly embedded = false,
   ) {
     this.model = new ResultTreeModel({
       roots: () => provider.getRoots(),
@@ -92,9 +127,9 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       children: (node) => provider.getChildren(node),
       prepareExpansion: node => provider.prepareExpansion(node),
       parent: (node) => provider.getParent(node),
-      loadedChildren: options.filterLoadedChildren ? node => node.children ?? [] : undefined,
+      loadedChildren: options.filterLoadedChildren || options.sharedFilter ? node => node.children ?? [] : undefined,
     });
-    if (options.filterLoadedChildren && !options.persistentFilter) this.model.setFilterEnabled(false);
+    if (!options.persistentFilter) this.model.setFilterEnabled(false);
     this.disposables.push(
       this.model.onChange(() => this.publish()),
       this.model.onExpansion((node, expanded) => {
@@ -113,7 +148,8 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
   get visible(): boolean { return this.view?.visible ?? false; }
 
   createPresentation(view: vscode.WebviewView): WebviewResultTree {
-    const presentation = new WebviewResultTree(this.id, this.provider, this.extensionUri, this.options);
+    const presentation = new WebviewResultTree(this.id, this.provider, this.extensionUri, this.options, true);
+    presentation.setExpanding(!!this.flags[this.id + "Expanding"]);
     this.presentations.add(presentation);
     presentation.setStatus(this.status);
     const listeners = [
@@ -184,6 +220,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       hideCollapseAll: this.options.hideCollapseAll,
       trackInteraction: this.options.trackInteraction,
       callTree: !!this.options.callLayout,
+      treeControls: !!(this.options.filterLoadedChildren || this.options.sharedFilter),
       clearTitle: this.options.clearTitle ?? vscode.l10n.t("Clear filter"),
       noMatchesTitle: this.options.noMatchesTitle ?? vscode.l10n.t("No matching results"),
       expandTitle: vscode.l10n.t("Expand"),
@@ -286,6 +323,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     this.interactionEmitter.dispose(); this.viewportEmitter.dispose();
     this.presentations.forEach(view => view.dispose()); this.presentations.clear();
     this.effectiveVisibilityEmitter.dispose();
+    this.flagEmitter.dispose();
     this.presentationEmitter.dispose();
   }
 
@@ -347,6 +385,14 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       this.dirty = true;
       if (this.visible) await this.refresh();
       this.setAutomaticFollowBlocked(this.automaticFollowBlocked);
+      return;
+    }
+    if (message.type === "treeState") {
+      this.filtered = message.filtered;
+      if (this.id === "cInsight.symbols" || this.id === "cInsight.status" || this.id === "cInsight.references") {
+        this.setFlag("Expanded", message.expanded);
+        if (this.id === "cInsight.references") this.setFlag("HasBranches", message.branches);
+      }
       return;
     }
     if (message.type === "filterVisibility") {

@@ -156,6 +156,7 @@ export class IncludeHierarchyExplorer implements vscode.Disposable {
       ? [direction]
       : (["includes", "includedBy"] as const);
     for (const current of directions) {
+      if (this.cancellation[current]) this.views.get(current)?.setExpanding?.(false);
       this.cancellation[current]?.cancel();
       this.cancellation[current]?.dispose();
       delete this.cancellation[current];
@@ -440,6 +441,7 @@ export class IncludeHierarchyExplorer implements vscode.Disposable {
     this.stopExpansion(direction);
     const cancellation = new vscode.CancellationTokenSource();
     this.cancellation[direction] = cancellation;
+    this.views.get(direction)?.setExpanding?.(true);
     const visit = async (nodes: TreeNode[], current: number): Promise<void> => {
       if (
         current >= depth ||
@@ -473,6 +475,7 @@ export class IncludeHierarchyExplorer implements vscode.Disposable {
       }
       if (this.cancellation[direction] === cancellation) {
         delete this.cancellation[direction];
+        this.views.get(direction)?.setExpanding?.(false);
       }
       cancellation.dispose();
     }

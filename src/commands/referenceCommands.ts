@@ -56,6 +56,4 @@ export function registerReferenceCommands(
   register("cInsight.references.exportText", () => views.referenceExplorer.exportResults("text"));
   register("cInsight.references.exportJson", () => views.referenceExplorer.exportResults("json"));
   register("cInsight.references.openList", () => views.referenceExplorer.openResultList());
-  register("cInsight.references.expandAll", () => views.referenceExplorer.expandAll());
-  register("cInsight.references.collapseAll", () => views.referenceExplorer.collapseAll());
 }

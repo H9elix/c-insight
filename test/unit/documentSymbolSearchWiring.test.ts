@@ -16,7 +16,7 @@ describe("document symbol persistent search wiring", () => {
     const registry = readFileSync("src/views/viewRegistry.ts", "utf8");
     assert.match(registry, /id === VIEWS\.SYMBOLS \? \{\s*persistentFilter: true, filterLoadedChildren: true/);
     const adapter = readFileSync("src/views/resultTreeView.ts", "utf8");
-    assert.match(adapter, /loadedChildren: options\.filterLoadedChildren \? node => node\.children \?\? \[\] : undefined/);
+    assert.match(adapter, /loadedChildren: options\.filterLoadedChildren \|\| options\.sharedFilter \? node => node\.children \?\? \[\] : undefined/);
     assert.match(adapter, /node && options\.persistentFilter && options\.filterLoadedChildren && this\.model\.filterSnapshot\(\)/);
     assert.match(adapter, /filterRows: this\.model\.filterSnapshot\(\)\?\.map/);
     assert.match(registry, /filterText: info\.name/);
@@ -42,7 +42,7 @@ describe("document symbol persistent search wiring", () => {
     assert.match(registry, /id === VIEWS\.SYMBOLS \? \{\s*persistentFilter: true, filterLoadedChildren: true, selectFirstMatchOnFilter: true/);
     assert.match(files, /persistentFilter: true, selectFirstMatchOnFilter: true/);
     assert.match(adapter, /selectFirstMatchOnFilter: this\.options\.selectFirstMatchOnFilter/);
-    assert.match(adapter, /new WebviewResultTree\(this\.id, this\.provider, this\.extensionUri, this\.options\)/);
+    assert.match(adapter, /new WebviewResultTree\(this\.id, this\.provider, this\.extensionUri, this\.options, true\)/);
   });
 
   it("places an independent lock pair in the same slot beside sort and refresh", () => {

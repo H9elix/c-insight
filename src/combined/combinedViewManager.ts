@@ -133,12 +133,13 @@ export class CombinedViewManager implements vscode.Disposable {
       const pane: Pane = {view, generation: ++this.nextDocumentGeneration, collapsed: false}; surface.panes.set(role, pane);
       view.setVisible(surface.view.visible);
       pane.tree = this.factory.create(role, view);
+      pane.tree?.onDidChangeToolbar?.(() => this.publish(slot, surface));
     }
     this.publish(slot, surface);
   }
 
-  private actions(role: CombinedRole): PaneAction[] {
-    const flags = this.factory.flags(), id = `cInsight.${role}`;
+  private actions(role: CombinedRole, pane?: Pane): PaneAction[] {
+    const flags = {...this.factory.flags(), ...pane?.tree?.toolbarFlags?.()}, id = `cInsight.${role}`;
     const result: PaneAction[] = [];
     for (const menu of this.menus) {
       if (!matchesPaneCondition(menu.when ?? "", id, flags)) continue;
@@ -159,7 +160,7 @@ export class CombinedViewManager implements vscode.Disposable {
       panes: [...surface.panes].map(([role, pane]) => {
         const html = pane.sentGeneration === pane.generation ? undefined : embeddedDocument(pane.view.webview.html, surface.nonce, pane.generation);
         pane.sentGeneration = pane.generation;
-        return {role, title: this.names.get(role) ?? role, generation: pane.generation, html, actions: this.actions(role)};
+        return {role, title: this.names.get(role) ?? role, generation: pane.generation, html, actions: this.actions(role, pane)};
       }),
     });
   }
@@ -214,7 +215,7 @@ export class CombinedViewManager implements vscode.Disposable {
       pane.view.webview.receiveMessage(message.message);
     } else if (message.type === "paneMenu") {
       await this.interact(slot, async () => {
-        const entries: Array<vscode.QuickPickItem & {command: string; layoutAction: string}> = this.actions(role)
+        const entries: Array<vscode.QuickPickItem & {command: string; layoutAction: string}> = this.actions(role, pane)
           .filter(action => !action.primary)
           .map(action => ({label: action.title, command: action.command, layoutAction: ""}));
         if (entries.length) entries.push({label: "", kind: vscode.QuickPickItemKind.Separator, command: "", layoutAction: ""});
@@ -230,7 +231,7 @@ export class CombinedViewManager implements vscode.Disposable {
           {label: vscode.l10n.t("Move Pane Later"), command: "", layoutAction: "later"},
           {label: vscode.l10n.t("Remove Pane"), command: "", layoutAction: "remove"});
         const selected = await vscode.window.showQuickPick(entries, {title: this.names.get(role)});
-        if (selected?.command) await this.runAction(role, selected.command);
+        if (selected?.command) await this.runAction(role, selected.command, pane);
         else if (selected?.layoutAction) {
           if (selected.layoutAction === "hoverSize" || selected.layoutAction === "resetHoverSize") {
             await this.configureHoverSize(slot, role, selected.layoutAction === "resetHoverSize"); return;
@@ -248,7 +249,7 @@ export class CombinedViewManager implements vscode.Disposable {
           await this.save(slot, layout);
         }
       });
-    } else if (message.type === "action" && typeof message.command === "string") await this.interact(slot, () => this.runAction(role, message.command as string));
+    } else if (message.type === "action" && typeof message.command === "string") await this.interact(slot, () => this.runAction(role, message.command as string, pane));
   }
   private directionLabel(direction: CombinedHoverDirection, vertical: boolean): string {
     return direction === "both" ? vscode.l10n.t("Both Directions") : direction === "backward"
@@ -294,8 +295,11 @@ export class CombinedViewManager implements vscode.Disposable {
     if (percentage === undefined) delete hoverSizePercentages[role]; else hoverSizePercentages[role] = percentage;
     await this.save(slot, {...latest, hoverSizePercentages});
   }
-  private async runAction(role: CombinedRole, command: string): Promise<void> {
-    if (this.actions(role).some(action => action.command === command)) await vscode.commands.executeCommand(command);
+  private async runAction(role: CombinedRole, command: string, pane: Pane): Promise<void> {
+    if (this.actions(role, pane).some(action => action.command === command)) {
+      if (pane.tree && /\.(expandAll|collapseAll)$/.test(command)) await pane.tree.setBranches(command.endsWith(".expandAll"));
+      else await vscode.commands.executeCommand(command);
+    }
     this.refreshActions();
   }
   private async interact(slot: CombinedSlot, operation: () => Promise<void>): Promise<void> {

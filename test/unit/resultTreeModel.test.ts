@@ -76,6 +76,19 @@ describe("custom result tree model", () => {
     assert.equal(f.loads(), 0);
   });
 
+  it("expands all materialized groups in one refresh without loading unrelated lazy branches", async () => {
+    const f = fixture([{key:"outer",children:[{key:"inner",children:[{key:"match"}]}]},
+      {key:"unloaded",load:async()=>[]}], true);
+    f.model.setFilterEnabled(false);
+    await f.model.refresh();
+    await f.model.expandLoaded();
+    assert.deepEqual(f.model.snapshot().map(row=>row.label), ["outer","inner","match","unloaded"]);
+    assert.equal(f.loads(),0);
+    assert.equal(f.model.filterSnapshot(),undefined);
+    await f.model.collapseAll();
+    assert.equal(f.model.snapshot().length,2);
+  });
+
   it("keeps duplicate search identities distinct and drops obsolete materialized rows", async () => {
     const root: Node = { key: "Codec", children: [{ key: "same" }, { key: "same" }] };
     const f = fixture([root], true); await f.model.refresh();

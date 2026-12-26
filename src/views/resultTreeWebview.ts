@@ -2,6 +2,7 @@ import { horizontalCallClient, horizontalCallStyles } from "./horizontalCallClie
 
 export type ResultTreeMessage =
   | { type: "ready" | "collapseAll" | "focus" }
+  | { type: "treeState"; filtered: boolean; expanded: boolean; branches: boolean }
   | { type: "filterVisibility"; visible: boolean }
   | { type: "filter"; query: string }
   | { type: "interaction"; focused: boolean; inputRevision: number }
@@ -16,6 +17,9 @@ export function parseResultTreeMessage(value: unknown): ResultTreeMessage | unde
   const item = value as Record<string, unknown>;
   if (item.type === "ready" || item.type === "collapseAll" || item.type === "focus") {
     return { type: item.type };
+  }
+  if (item.type === "treeState" && typeof item.filtered === "boolean" && typeof item.expanded === "boolean" && typeof item.branches === "boolean") {
+    return {type:item.type,filtered:item.filtered,expanded:item.expanded,branches:item.branches};
   }
   if (item.type === "filterVisibility" && typeof item.visible === "boolean") return {type:item.type,visible:item.visible};
   if (item.type === "filter" && typeof item.query === "string" && item.query.length <= 16384) return {type:item.type,query:item.query};
@@ -58,6 +62,7 @@ interface ResultTreeWebviewOptions {
   noMatchesTitle?: string;
   trackInteraction?: boolean;
   callTree?: boolean;
+  treeControls?: boolean;
 }
 
 export function renderResultTreeWebview(options: ResultTreeWebviewOptions): string {
@@ -109,7 +114,7 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     @media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none !important; } }
     ${options.callTree ? horizontalCallStyles : ""}
   </style></head><body>
-  <div id="toolbar" ${options.persistentFilter ? "" : "hidden"} data-ci-hover-pause data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
+  <div id="toolbar" ${options.persistentFilter ? "" : "hidden"} data-ci-hover-pause data-tree-controls="${!!options.treeControls}" data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
     <div id="filter-box" class="${options.persistentFilter ? "persistent" : ""}">
       <input id="filter" ${options.persistentFilter ? "" : "hidden"} type="search" maxlength="16384" spellcheck="false" autocomplete="off" aria-controls="tree" aria-label="${escape(options.filterTitle)}" placeholder="${escape(options.filterTitle)}">
       <button id="filter-clear" hidden type="button" title="${escape(options.clearTitle ?? "Clear")}" aria-label="${escape(options.clearTitle ?? "Clear")}">×</button>
@@ -279,6 +284,7 @@ export const resultTreeClientScript = String.raw`
       draw();
     } else post({ type: 'expand', id: row.id, expanded });
   }
+  let lastReport, lastRows, lastQuery;
   function draw() {
     scheduled = false;
     const needle = sharedFilter ? '' : filter.value.toLocaleLowerCase();
@@ -292,6 +298,16 @@ export const resultTreeClientScript = String.raw`
     } else {
       filteredBranches = undefined;
       visibleRows = !needle ? rows : rows.filter(row => row.searchText.includes(needle));
+    }
+    if (toolbar.dataset.treeControls === 'true' && (lastRows !== visibleRows || lastQuery !== needle)) {
+      lastRows = visibleRows; lastQuery = needle;
+      const expanded = visibleRows.some(row => row.expanded);
+      const branches = expanded || visibleRows.some(row => row.expandable);
+      const report = [!!needle,expanded,branches].join(':');
+      if (report !== lastReport) {
+        lastReport = report;
+        post({type:'treeState',filtered:!!needle,expanded,branches});
+      }
     }
     if (clearFilter) clearFilter.hidden = !filter.value;
     if (empty) empty.hidden = sharedFilter || !filter.value || visibleRows.length > 0;

@@ -30,7 +30,6 @@ import { MutableTreeProvider, TreeNode, viewStatusNode } from "./treeNode";
 import type { ReferenceSessionState } from "../session/workspaceSession";
 import { encodeExportWithinBudget } from "../utils/exportBudget";
 import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
-import type { ResultTreeView } from "./resultTreeView";
 
 type GroupMode =
   | "file"
@@ -74,7 +73,6 @@ export class ReferenceExplorer implements vscode.Disposable {
   private displayedLimit = 200;
   private restoredDisplayedLimit?: number;
   private generation = 0;
-  private treeView?: ResultTreeView;
   private loadingStarted?: number;
   private lastDurationMs?: number;
   private macroSymbol = false;
@@ -114,9 +112,6 @@ export class ReferenceExplorer implements vscode.Disposable {
     ]);
   }
 
-  attachTreeView(treeView: ResultTreeView): void {
-    this.treeView = treeView;
-  }
 
   update(
     locations: LocationResult[],
@@ -536,25 +531,6 @@ export class ReferenceExplorer implements vscode.Disposable {
         vscode.l10n.t("C Insight: Opened the first {count} references and omitted {omitted} due to cInsight.export.maximumResults.", { count: records.length, omitted }),
       );
     }
-  }
-
-  async expandAll(): Promise<void> {
-    if (!this.treeView) {
-      return;
-    }
-    for (const root of this.roots) {
-      if (root.children) {
-        await this.treeView.reveal(root, {
-          expand: true,
-          focus: false,
-          select: false,
-        });
-      }
-    }
-  }
-
-  async collapseAll(): Promise<void> {
-    await this.treeView?.collapseAll();
   }
 
   async groupExpansionConfigurationChanged(): Promise<void> {

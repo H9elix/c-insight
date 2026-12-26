@@ -150,6 +150,20 @@ export class ResultTreeModel<T extends object> {
     await this.refresh();
   }
 
+  /** For fully materialized trees only (symbols, groups and diagnostics). */
+  async expandLoaded(): Promise<void> {
+    // Reuse the same stable keys as the filtered presentation, including duplicate siblings.
+    const temporary = !this.filterEnabled;
+    if (temporary) this.setFilterEnabled(true);
+    for (const row of this.filterRows ?? []) {
+      if (row.expandable && this.source.loadedChildren?.(row.node).length) {
+        this.expansion.set(row.id, { expanded: true, initial: row.initiallyExpanded });
+      }
+    }
+    if (temporary) this.setFilterEnabled(false);
+    await this.refresh();
+  }
+
   async collapseAll(): Promise<void> {
     for (const state of this.expansion.values()) state.expanded = false;
     for (const row of this.rows) {

@@ -76,8 +76,6 @@ export const COMMANDS = {
   REFERENCES_EXPORT_TEXT: "cInsight.references.exportText",
   REFERENCES_EXPORT_JSON: "cInsight.references.exportJson",
   REFERENCES_OPEN_LIST: "cInsight.references.openList",
-  REFERENCES_EXPAND_ALL: "cInsight.references.expandAll",
-  REFERENCES_COLLAPSE_ALL: "cInsight.references.collapseAll",
   CALLERS_TOGGLE_LAYOUT: "cInsight.callers.toggleLayout",
   CALLEES_TOGGLE_LAYOUT: "cInsight.callees.toggleLayout",
   CALLERS_EXPAND_TO_DEPTH: "cInsight.callers.expandToDepth",
@@ -133,6 +131,19 @@ export const COMMANDS = {
   TEXT_SEARCH_OPEN_RESULTS: "cInsight.textSearch.openResults",
   HISTORY_BACK: "cInsight.history.back",
   HISTORY_FORWARD: "cInsight.history.forward",
+  CALLERS_COLLAPSE_ALL: "cInsight.callers.collapseAll",
+  CALLEES_COLLAPSE_ALL: "cInsight.callees.collapseAll",
+  SUPERTYPES_COLLAPSE_ALL: "cInsight.supertypes.collapseAll",
+  SUBTYPES_COLLAPSE_ALL: "cInsight.subtypes.collapseAll",
+  INCLUDES_COLLAPSE_ALL: "cInsight.includes.collapseAll",
+  INCLUDED_BY_COLLAPSE_ALL: "cInsight.includedBy.collapseAll",
+  REFERENCES_COLLAPSE_ALL: "cInsight.references.collapseAll",
+  SYMBOLS_COLLAPSE_ALL: "cInsight.symbols.collapseAll",
+  STATUS_COLLAPSE_ALL: "cInsight.status.collapseAll",
+  BOOKMARKS_COLLAPSE_ALL: "cInsight.bookmarks.collapseAll",
+  REFERENCES_EXPAND_ALL: "cInsight.references.expandAll",
+  SYMBOLS_EXPAND_ALL: "cInsight.symbols.expandAll",
+  STATUS_EXPAND_ALL: "cInsight.status.expandAll",
 } as const;
 
 export const INTERNAL_COMMANDS = {

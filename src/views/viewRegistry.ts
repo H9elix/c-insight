@@ -209,6 +209,11 @@ export class ViewRegistry implements vscode.Disposable {
     }
   }
 
+  async setBranches(id: string, expand: boolean): Promise<void> {
+    const tree = this.lifecycle.get(id as ViewId);
+    if (tree instanceof WebviewResultTree) await (tree.visible ? tree : tree.activePresentation).setBranches(expand);
+  }
+
   async resultTreeInteractionForTest(id: ViewId, message?: unknown): Promise<unknown> {
     const view = this.lifecycle.get(id);
     return view instanceof WebviewResultTree ? view.interactionForTest(message) : undefined;
@@ -327,9 +332,6 @@ export class ViewRegistry implements vscode.Disposable {
             }
           }),
         );
-      }
-      if (id === VIEWS.REFERENCES) {
-        this.referenceExplorer.attachTreeView(treeView);
       }
       if (id === VIEWS.SUPERTYPES) {
         typeHierarchy.attachTreeView("supertypes", treeView);
@@ -1206,7 +1208,13 @@ export class ViewRegistry implements vscode.Disposable {
     await this.expandCallHierarchy(direction, Number(value), true);
   }
 
+  private markCallExpansion(direction?: "incoming" | "outgoing"): void {
+    this.lifecycle.get(VIEWS.CALLERS)?.setExpanding?.(direction === "incoming");
+    this.lifecycle.get(VIEWS.CALLEES)?.setExpanding?.(direction === "outgoing");
+  }
+
   stopCallExpansion(): void {
+    if (this.callExpansion) this.markCallExpansion();
     this.callExpansion?.cancel();
     this.callExpansion?.dispose();
     this.callExpansion = undefined;
@@ -1378,6 +1386,7 @@ export class ViewRegistry implements vscode.Disposable {
     } finally {
       if (this.callExpansion === cancellation) {
         this.callExpansion = undefined;
+        this.markCallExpansion();
       }
       cancellation.dispose();
     }
@@ -1454,6 +1463,8 @@ export class ViewRegistry implements vscode.Disposable {
     this.callExpansion = cancellation;
     try {
       for (const direction of directions) {
+        if (cancellation.token.isCancellationRequested) break;
+        this.markCallExpansion(direction);
         await this.expandDirection(direction, depth, cancellation.token, !manualDirection);
       }
     } catch {
@@ -1461,6 +1472,7 @@ export class ViewRegistry implements vscode.Disposable {
     } finally {
       if (this.callExpansion === cancellation) {
         this.callExpansion = undefined;
+        this.markCallExpansion();
       }
       cancellation.dispose();
     }
@@ -1474,6 +1486,7 @@ export class ViewRegistry implements vscode.Disposable {
     this.stopCallExpansion();
     const cancellation = new vscode.CancellationTokenSource();
     this.callExpansion = cancellation;
+    this.markCallExpansion(direction);
     try {
       await vscode.window.withProgress(
         {
@@ -1523,6 +1536,7 @@ export class ViewRegistry implements vscode.Disposable {
     } finally {
       if (this.callExpansion === cancellation) {
         this.callExpansion = undefined;
+        this.markCallExpansion();
       }
       cancellation.dispose();
     }
