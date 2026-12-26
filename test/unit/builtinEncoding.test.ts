@@ -6,6 +6,15 @@ import { decodeSource, encodingFingerprint, SourceDecodingError } from "../../sr
 const text = "/* 中文注释：检查参数并返回错误，保留原始编码。 */\r\n#define CI_GUARD(v) (v)\r\nint run(void) { return CI_GUARD(1); }\r\n";
 const policy = (encoding: string, autoGuessEncoding = false, candidateGuessEncodings: string[] = []) => ({ encoding, autoGuessEncoding, candidateGuessEncodings });
 describe("Built-in Index source encoding", () => {
+  it("only offers GB18030 for failed automatic UTF-8 reads without a signature", () => {
+    const legacy = iconv.encode("中文", "gbk");
+    const eligible = (expected: boolean) => (err: unknown) => err instanceof SourceDecodingError && err.canTryGB18030 === expected;
+    assert.throws(() => decodeSource(legacy, policy("utf8")), eligible(true));
+    assert.throws(() => decodeSource(legacy, { ...policy("utf8"), override: "utf8" }), eligible(false));
+    assert.throws(() => decodeSource(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), legacy])), eligible(false));
+    assert.throws(() => decodeSource(Buffer.from([0x81]), policy("gbk")), eligible(false));
+    assert.throws(() => decodeSource(Buffer.from([0x81]), { ...policy("utf8"), gb18030Fallback: true }), eligible(false));
+  });
   it("CI-REG-064: recovers sparse GBK beyond the sample without a permissive single-byte guess", () => {
     const guessing = policy("utf8", true, ["utf8", "gb2312"]);
     const mixed = { ...guessing, gb18030Fallback: true };

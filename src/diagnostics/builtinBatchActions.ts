@@ -72,12 +72,12 @@ function candidate(file: BuiltinSkippedFile, ignored: boolean, op: FileOperation
 }
 
 // Snapshot pages are fetched only for the requested operation, independent of tree expansion.
-async function candidates(service: Service, op: FileOperation): Promise<Candidate[]> {
+async function candidates(service: Service, op: FileOperation, activeOnly = false): Promise<Candidate[]> {
   const stats = service.status, revision = stats.skipRevision!;
   checkRevision(service, revision);
   const specific = op === "allow" ? "size" : op === "encoding" ? "encoding" : undefined;
   const groups: SkipGroup[] = specific ? [specific] : reasons.filter(reason => op !== "ignore" || reason !== "binary");
-  if (op !== "ignore" && (!specific || stats.ignoredReasons?.[specific])) groups.push("ignored");
+  if (!activeOnly && op !== "ignore" && (!specific || stats.ignoredReasons?.[specific])) groups.push("ignored");
   const count = (group: SkipGroup) => group === "ignored" ? ignoredCount(stats) : activeCount(stats, group);
   const load = async (token?: vscode.CancellationToken) => {
     const rows: Candidate[] = [];
@@ -237,7 +237,24 @@ export async function runBatchFileAction(service: Service, entry: "batch" | "ign
   checkScope(scope);
   if (op === "limits") return revokeLimits(service, scope);
   if (op === "ignored") return restoreWarnings(service, scope);
-  const rows = await candidates(service, op);
+  return applyBatch(service, scope, op, await candidates(service, op));
+}
+
+/** Status actions only offer outstanding warnings. Reuse the page snapshot for retry. */
+export async function repairCandidates(service: Service, op: "encoding" | "allow") {
+  const scope = indexScopeId();
+  if (!scope || !service.status.available) return;
+  const rows = await candidates(service, op, true);
+  checkScope(scope);
+  if (!rows.length) return;
+  return {
+    files: rows.map(row => row.file),
+    apply: () => applyBatch(service, scope, op, rows),
+    retry: () => applyBatch(service, scope, "retry", rows),
+  };
+}
+
+async function applyBatch(service: Service, scope: string, op: FileOperation, rows: Candidate[]): Promise<void> {
   checkScope(scope);
   if (!rows.length) return;
   const selected = await pick(op, rows);

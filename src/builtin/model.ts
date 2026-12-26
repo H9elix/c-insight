@@ -62,7 +62,7 @@ export interface BuiltinIndexStats {
 }
 export type BuiltinSkipReason = "encoding" | "binary" | "size" | "read" | "budget" | "parse";
 export interface BuiltinSkippedFile {
-  uri: string; reason: BuiltinSkipReason; size?: number; modelBytes?: number; warning?: string;
+  uri: string; reason: BuiltinSkipReason; size?: number; modelBytes?: number; warning?: string; canTryGB18030?: boolean;
 }
 export const SKIP_PAGE_SIZE = 100;
 export type SkipGroup = BuiltinSkipReason | "ignored";

@@ -40,7 +40,30 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     assert(tooltip.includes(`${builtin.status.skipped} files were skipped`));
     const api = vscode.window as any, original = api.showQuickPick;
     let pick = "Review Skipped Files";
-    api.showQuickPick = async (items: vscode.QuickPickItem[]) => {
+    let repair: string | undefined;
+    const flow: string[] = [];
+    api.showQuickPick = async (items: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
+      if (items.some(row => row.label.includes("Review Skipped Files"))) {
+        const actions = items.filter(row => row.kind !== vscode.QuickPickItemKind.Separator);
+        assert.match(actions[0].label, /Resolve Decoding Failures/);
+        assert.match(actions[1].label, /Review Skipped Files/);
+        if (repair) { flow.push("status"); return actions[0]; }
+      }
+      if (repair && options.title?.startsWith("Resolve Decoding Failures")) {
+        flow.push("advice");
+        assert.equal(items[0].label, "Set Index Encoding for Selected Files…");
+        assert.equal(items.at(-1)?.label, "Retry Selected Files");
+        return items.find(row => row.label.includes(repair!));
+      }
+      if (repair && options.canPickMany) {
+        flow.push("files");
+        assert(items.every(row => row.label.includes("encoding-")));
+        return items;
+      }
+      if (repair && options.title?.startsWith("Index encoding ·")) {
+        flow.push("codec");
+        return;
+      }
       if (items[0].label === "This Workspace Only") {
         assert.equal(items[1].label, "Set as User Default");
         assert.match(items[0].detail!, /GB18030/);
@@ -61,6 +84,15 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
     };
     try {
       await vscode.commands.executeCommand("cInsight.setup");
+      repair = "Set Index Encoding";
+      await vscode.commands.executeCommand("cInsight.setup");
+      assert.deepEqual(flow, ["status", "advice", "files", "codec"]);
+      assert.equal(builtin.fileEncodings.size, 0);
+      flow.length = 0;
+      repair = "Retry Selected Files";
+      await vscode.commands.executeCommand("cInsight.setup");
+      assert.deepEqual(flow, ["status", "advice", "files"]);
+      repair = undefined;
       const scans = builtin.status.fullScans, generation = builtin.status.generation;
       await act("encoding", "encoding-guard.h", "Ignore This Warning");
       assert.equal(status.backgroundColor?.id, "statusBarItem.warningBackground");
@@ -86,7 +118,9 @@ export async function verifyEncoding(builtin: BuiltinService, analysis: Analysis
       const original = config().inspect(key);
       try {
         await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
-        await act("encoding", "encoding-guard.h", "Enable GB18030 Fallback");
+        repair = "Enable GB18030 Fallback";
+        await vscode.commands.executeCommand("cInsight.setup");
+        repair = undefined;
         assert.equal(config().inspect(key)?.workspaceValue, true);
         assert.equal(config().inspect(key)?.globalValue, original?.globalValue);
         assert.equal((await builtin.fileCoverage([header.toString()]))[0], "indexed");

@@ -180,7 +180,8 @@ async function synchronize(params: any): Promise<unknown> {
     current();
     if (result.kind === "skip") {
       if (samples && samples.length < 10) samples.push({uri: file.uri, detail: "skip=" + result.reason});
-      nextSkipped.set(file.uri, { uri: file.uri, reason: result.reason, size: result.size, warning: result.warning });
+      nextSkipped.set(file.uri, { uri: file.uri, reason: result.reason, size: result.size, warning: result.warning,
+        ...(result.canTryGB18030 ? { canTryGB18030: true } : {}) });
       change(file.uri, undefined);
       if (result.warning && nextSkipped.size <= 10) parentPort?.postMessage({ warning: `Skipped source file ${file.uri}: ${result.warning}` });
       return "skipped";

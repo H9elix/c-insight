@@ -5,12 +5,13 @@ import { BuiltinParser } from "./parser";
 import { functionValueSites } from "../callHierarchy/functionValueSites";
 import { packFile, type PackedFile } from "./codec";
 import { decodeSource, encodingFingerprint, SourceDecodingError, type SourceEncodingPolicy, type DecodedSource } from "./sourceEncoding";
-import type { BuiltinSkipReason } from "./model";
+import type { BuiltinSkippedFile, BuiltinSkipReason } from "./model";
 export { SourceParserClient as SourceBuilder } from "./sourceParserClient";
 
 export interface SourceFile { uri: string; path: string; encodingPolicy?: SourceEncodingPolicy; approvedBytes?: number }
 export interface SourceMetadata { mtime: number; ctime: number; size: number; modelBytes: number; encodingPolicy: string; encoding: string; origin: DecodedSource["origin"]; fallback: boolean }
-export type PreparedSource = { kind: "reuse" } | { kind: "entry"; metadata: SourceMetadata; model?: PackedFile } | { kind: "skip"; reason: BuiltinSkipReason; size?: number; warning?: string };
+export type PreparedSource = { kind: "reuse" } | { kind: "entry"; metadata: SourceMetadata; model?: PackedFile }
+  | ({ kind: "skip" } & Omit<BuiltinSkippedFile, "uri" | "modelBytes">);
 export interface PreviousSource extends SourceMetadata { hash: string }
 
 
@@ -51,7 +52,10 @@ async function prepareFile(parser: BuiltinParser, params: { file: SourceFile; pr
     return { kind: "entry", model, metadata: { mtime: info.mtimeMs, ctime: info.ctimeMs, size: info.size,
       modelBytes: model ? Buffer.byteLength(JSON.stringify(model)) : previous!.modelBytes, encodingPolicy: policy,
       encoding: decoded.encoding, origin: decoded.origin, fallback: decoded.fallback } };
-  } catch (error) { return { kind: "skip", reason: error instanceof SourceDecodingError ? error.reason : reason, size, warning: String(error).slice(0, 512) }; }
+  } catch (error) {
+    return { kind: "skip", reason: error instanceof SourceDecodingError ? error.reason : reason, size,
+      canTryGB18030: error instanceof SourceDecodingError && error.canTryGB18030, warning: String(error).slice(0, 512) };
+  }
 }
 
 export const isSourceBuilder = workerData?.cInsightSourceBuilder === true;

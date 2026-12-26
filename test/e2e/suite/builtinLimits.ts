@@ -42,16 +42,28 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     if (rows.some(row => row.label.includes("Review Skipped Files"))) {
       steps.push("status");
       const actions = rows.filter(row => row.kind !== vscode.QuickPickItemKind.Separator);
-      if (ignoredBudget) {
-        assert.match(actions[0].label, /Review Skipped Files \(1\)/);
+      if (ignoredBudget || !builtin.status.skipReasons?.budget) {
+        assert.match(actions[0].label, /Review File Size Limit/);
+        assert.match(actions[1].label, /Review Skipped Files \(1\)/);
         assert(!actions.some(row => row.label.includes("Review Index Budget")));
-        return;
+        return ignoredBudget ? undefined : actions[0];
       }
       assert.match(actions[0].label, /Review Index Budget/);
-      assert.match(actions[1].label, /Review Skipped Files/);
-      assert.match(actions[2].label, /Review File Size Limit/);
+      assert.match(actions[1].label, /Review File Size Limit/);
+      assert.match(actions[2].label, /Review Skipped Files/);
       assert.match(actions[0].detail!, /Estimated budget with headroom: 48 MiB/);
       return refreshDuringInput ? acceptQuickInput(showQuickPick(rows, options)) : actions[0];
+    }
+    if (options.title?.startsWith("File size limit:")) {
+      assert.match(options.title, /2.00 MiB.*1 affected/);
+      assert.deepEqual(rows.map(row => row.label), ["Increase File Size Limit…", "Allow Larger Files Individually…", "Check Index Exclusions"]);
+      return rows.find(row => row.label.includes(pick));
+    }
+    if (options.title === "Allow Larger Files Individually…") {
+      assert(options.canPickMany);
+      assert.equal(rows.length, 1);
+      assert.match(rows[0].label, /large\.c$/);
+      return rows;
     }
     if (rows[0].label === "Increase Index Budget…") {
       steps.push("advice");
@@ -160,6 +172,10 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     await vscode.workspace.fs.writeFile(large, Buffer.from("/*" + "x".repeat(2 * MiB) + "*/\nint big_file_marker;"));
     await builtin.refresh();
     assert.equal(builtin.status.skipReasons?.size, 1);
+    pick = "Allow Larger Files";
+    await vscode.commands.executeCommand("cInsight.setup");
+    assert.deepEqual(errors, []);
+    assert.equal(builtin.fileLimits.size, 0, "Cancelling the exception must not write it");
     pick = "Allow This File";
     await act(await file("large.c"));
     assert.equal(builtin.fileLimits.size, 0);
@@ -173,7 +189,8 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     assert.equal(builtin.fileLimits.size, 0);
     assert.equal(builtin.status.skipReasons?.size, 1);
     pick = "Increase File Size";
-    await act(await file("large.c"));
+    await vscode.commands.executeCommand("cInsight.setup");
+    assert.deepEqual(errors, []);
     assert.equal(config().inspect("maximumFileSize")?.workspaceValue, 3);
     assert.equal(config().inspect("maximumFileSize")?.globalValue, original[1]?.globalValue);
     assert.equal(builtin.status.skipReasons?.size, undefined);

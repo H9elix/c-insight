@@ -30,16 +30,20 @@ export async function reviewIndexBudget(service: Service): Promise<void> {
   // The skipped models and the estimate belong to the last committed index.
   const model = modelUsage({ ...stats, progress: undefined });
   const increase = increaseLimit(service, "maximumIndexSize");
-  const exclude: FileOption = {
-    label: vscode.l10n.t("Check Index Exclusions"),
-    detail: increase ? vscode.l10n.t("Exclude generated code or other directories you do not need.") : budgetAdvice(stats),
-    run: () => vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude"),
-  };
+  const exclude = exclusionOption(increase ? undefined : budgetAdvice(stats));
   const choice = await vscode.window.showQuickPick(increase ? [increase, exclude] : [exclude], {
     title: [vscode.l10n.t("Index model budget"), model?.usage].filter(Boolean).join(" · "),
     matchOnDetail: true,
   });
   await choice?.run();
+}
+
+export function exclusionOption(detail = vscode.l10n.t("Exclude generated code or other directories you do not need.")): FileOption {
+  return {
+    label: vscode.l10n.t("Check Index Exclusions"),
+    detail,
+    run: () => vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude"),
+  };
 }
 
 export function impact(): string {

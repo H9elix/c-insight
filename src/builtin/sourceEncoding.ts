@@ -9,7 +9,7 @@ export interface SourceEncodingPolicy {
 }
 export interface DecodedSource { text: string; encoding: string; origin: "bom" | "utf16" | "guess" | "configured" | "gb18030" | "manual"; fallback: boolean }
 export class SourceDecodingError extends Error {
-  constructor(readonly reason: "encoding" | "binary", message: string) { super(message); }
+  constructor(readonly reason: "encoding" | "binary", message: string, readonly canTryGB18030 = false) { super(message); }
 }
 const DEFAULT_POLICY: SourceEncodingPolicy = { encoding: "utf8", autoGuessEncoding: false, candidateGuessEncodings: [] };
 const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -60,7 +60,9 @@ export function decodeSource(bytes: Buffer, value?: Partial<SourceEncodingPolicy
     origin = "manual";
   }
   let text: string;
-  try { text = decodeValidated(bytes, encoding); }
+  // Only failed, unforced UTF-8 reads can benefit from enabling this fallback.
+  const canTryGB18030 = policy.encoding === "utf8" && !policy.gb18030Fallback && (origin === "configured" || origin === "guess");
+  try { text = decodeValidated(bytes, encoding, canTryGB18030); }
   catch (error) {
     if (origin === "configured" && policy.gb18030Fallback && error instanceof SourceDecodingError && error.reason === "encoding") {
       const decoded = decodeValidated(bytes, "gb18030");
@@ -69,11 +71,11 @@ export function decodeSource(bytes: Buffer, value?: Partial<SourceEncodingPolicy
     }
     if (origin !== "guess" || encoding === policy.encoding) throw error;
     // A sample can look valid while later bytes disprove it. Try only the configured fallback.
-    text = decodeValidated(bytes, policy.encoding); encoding = policy.encoding; origin = "configured"; fallback = true;
+    text = decodeValidated(bytes, policy.encoding, canTryGB18030); encoding = policy.encoding; origin = "configured"; fallback = true;
   }
   return { text, encoding, origin, fallback };
 }
-function decodeValidated(bytes: Buffer, encoding: string): string {
+function decodeValidated(bytes: Buffer, encoding: string, canTryGB18030 = false): string {
   if (!iconv.encodingExists(encoding)) throw new SourceDecodingError("encoding", `Unsupported source encoding: ${encoding}`);
   if (!encoding.startsWith("utf16") && bytes.includes(0)) throw new SourceDecodingError("binary", "Binary source file");
   let text: string;
@@ -88,7 +90,7 @@ function decodeValidated(bytes: Buffer, encoding: string): string {
     if ((!validator || validated !== text) && text.includes("\ufffd") && !iconv.encode(text, encoding).equals(bytes)) {
       throw new Error("Decoder replacement characters");
     }
-  } catch { throw new SourceDecodingError("encoding", `Source bytes are not valid ${encoding}`); }
+  } catch { throw new SourceDecodingError("encoding", `Source bytes are not valid ${encoding}`, canTryGB18030); }
   if (text.includes("\0")) throw new SourceDecodingError("binary", "Decoded source contains NUL characters");
   return text;
 }

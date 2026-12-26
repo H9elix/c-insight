@@ -11,7 +11,7 @@ import { builtinReliability, cacheWarningMessage } from "../diagnostics/analysis
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
 import { actionableSkips, activeCount } from "../builtin/model";
-import { SKIPS_ID } from "../diagnostics/builtinFileDiagnostics";
+import { reviewEncodingFailures, reviewFileSizeLimit, SKIPS_ID } from "../diagnostics/builtinFileDiagnostics";
 import { budgetAdvice, reviewIndexBudget } from "../diagnostics/builtinLimitActions";
 
 export interface SetupContext {
@@ -166,8 +166,12 @@ function setupRows(context: SetupContext): Action[] {
         group(vscode.l10n.t("Skipped files"),
           ...(index && activeCount(source, "budget") ? [action("database", vscode.l10n.t("Review Index Budget"),
             () => reviewIndexBudget(index), budgetAdvice(source))] : []),
-          command("list-tree", vscode.l10n.t("Review Skipped Files ({count})", { count }), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID),
-          ...(activeCount(source, "size") ? [command("file", vscode.l10n.t("Review File Size Limit"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":size")] : []));
+          ...(index && activeCount(source, "size") ? [action("file", vscode.l10n.t("Review File Size Limit"),
+            () => reviewFileSizeLimit(index))] : []),
+          ...(index && activeCount(source, "encoding") ? [action("symbol-string",
+            vscode.l10n.t("Resolve Decoding Failures ({count})", { count: activeCount(source, "encoding") }),
+            () => reviewEncodingFailures(index))] : []),
+          command("list-tree", vscode.l10n.t("Review Skipped Files ({count})", { count }), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID));
       }
       if (source.cacheWarning) {
         group(vscode.l10n.t("Index cache unavailable"),

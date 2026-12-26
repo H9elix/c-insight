@@ -5,9 +5,9 @@ import { actionableSkips, activeCount, ignoredCount, SKIP_PAGE_SIZE, type Builti
 import { INTERNAL_COMMANDS } from "../ids";
 import { indexScopeId } from "../builtin/indexConsent";
 import { saveGuidedSetting } from "../configuration/guidedSetting";
-import { budgetAdvice, fileException, increaseLimit, type FileOption } from "./builtinLimitActions";
+import { budgetAdvice, exclusionOption, fileException, increaseLimit, type FileOption } from "./builtinLimitActions";
 import { advice, byteSize, modelUsage, reasonLabel, reasons } from "./builtinSkipLabels";
-import { chooseIndexEncoding, pickEncodingFiles, runBatchFileAction } from "./builtinBatchActions";
+import { chooseIndexEncoding, pickEncodingFiles, repairCandidates, runBatchFileAction } from "./builtinBatchActions";
 import { fileLimit, MiB, workspaceMaxMiB } from "../builtin/resourceLimits";
 import type { TreeNode } from "../views/treeNode";
 
@@ -100,6 +100,62 @@ export function builtinFileNodes(stats?: BuiltinIndexStats, service?: Service): 
   return nodes;
 }
 
+function fallbackOption(service: Service, uri: vscode.Uri, enabled: boolean, revision: number | undefined): FileOption {
+  const scope = indexScopeId();
+  const impact = enabled ? vscode.l10n.t("Some GB-encoded files may be skipped after the index updates.")
+    : vscode.l10n.t("Updates the index. Other non-UTF-8 files may be misread as GB18030.");
+  return {
+    label: enabled ? vscode.l10n.t("Disable GB18030 Fallback…") : vscode.l10n.t("Enable GB18030 Fallback…"),
+    detail: impact,
+    async run() {
+      const result = await saveGuidedSetting({
+        key: "cInsight.builtin.gb18030Fallback", value: !enabled, resource: uri, impact,
+        valid: () => scope === indexScopeId() && !!service.status.available && service.status.skipRevision === revision,
+      });
+      if (result?.effective && scope === indexScopeId()) await service.whenIdle();
+    },
+  };
+}
+
+export async function reviewFileSizeLimit(service: Service): Promise<void> {
+  const scope = indexScopeId();
+  const stats = service.status, count = activeCount(stats, "size");
+  if (!scope || !stats.available || !count || !stats.maximumFileSize) return;
+  const increase = increaseLimit(service, "maximumFileSize");
+  const options: FileOption[] = increase ? [increase] : [];
+  options.push({
+    label: vscode.l10n.t("Allow Larger Files Individually…"),
+    run: async () => (await repairCandidates(service, "allow"))?.apply(),
+  }, exclusionOption());
+  const choice = await vscode.window.showQuickPick(options, {
+    title: vscode.l10n.t("File size limit: {size} · {count} affected file(s)", { size: byteSize(stats.maximumFileSize), count }),
+  });
+  if (scope === indexScopeId()) await choice?.run();
+}
+
+export async function reviewEncodingFailures(service: Service): Promise<void> {
+  const revision = service.status.skipRevision;
+  const repairs = await repairCandidates(service, "encoding");
+  if (!repairs) return;
+  const options: FileOption[] = [{ label: vscode.l10n.t("Set Index Encoding for Selected Files…"), run: repairs.apply }];
+  // In multi-root workspaces, resolve resource settings against the affected folder.
+  const folders = new Set<number>();
+  const overrides = service.fileEncodings;
+  for (const file of repairs.files) {
+    if (!file.canTryGB18030 || overrides.has(file.uri)) continue;
+    const uri = vscode.Uri.parse(file.uri), folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (!folder || folders.has(folder.index)) continue;
+    folders.add(folder.index);
+    if (vscode.workspace.getConfiguration("cInsight.builtin", uri).get("gb18030Fallback")) continue;
+    options.push({ ...fallbackOption(service, uri, false, revision), description: folder.name });
+  }
+  options.push({ label: vscode.l10n.t("Retry Selected Files"), run: repairs.retry });
+  const choice = await vscode.window.showQuickPick(options, {
+    title: vscode.l10n.t("Resolve Decoding Failures ({count})", { count: repairs.files.length }),
+  });
+  await choice?.run();
+}
+
 export async function runBuiltinFileAction(service: Service, arg: unknown): Promise<void> {
   const scope = indexScopeId();
   if (arg === "sources" || arg === "encodings") return pickEncodingFiles(service, arg === "encodings");
@@ -122,16 +178,7 @@ export async function runBuiltinFileAction(service: Service, arg: unknown): Prom
     options.push({ label: vscode.l10n.t("Set Index Encoding…"), description: service.fileEncodings.get(file.uri)?.toUpperCase(),
       run: () => chooseIndexEncoding(service, [{ uri: file.uri, reason: file.reason, ignored: action.reason === "ignored" }]) });
     const enabled = vscode.workspace.getConfiguration("cInsight.builtin", uri).get<boolean>("gb18030Fallback", false);
-    options.push({ label: enabled ? vscode.l10n.t("Disable GB18030 Fallback…") : vscode.l10n.t("Enable GB18030 Fallback…"),
-      async run() {
-        const result = await saveGuidedSetting({
-          key: "cInsight.builtin.gb18030Fallback", value: !enabled, resource: uri,
-          impact: enabled ? vscode.l10n.t("Some GB-encoded files may be skipped after the index updates.")
-            : vscode.l10n.t("Updates the index. Other non-UTF-8 files may be misread as GB18030."),
-          valid: () => scope === indexScopeId() && !!service.status.available && service.status.skipRevision === action.revision,
-        });
-        if (result?.effective && scope === indexScopeId()) await service.whenIdle();
-      } });
+    if (enabled || file.canTryGB18030) options.push(fallbackOption(service, uri, enabled, action.revision));
     setting(vscode.l10n.t("Check File Encoding"), "files.encoding");
   }
   if (file.reason === "size" && file.size) {
