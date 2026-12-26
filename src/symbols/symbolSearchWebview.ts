@@ -99,6 +99,11 @@ export function renderSymbolSearchWebview(
     const status = document.getElementById('status');
     const results = document.getElementById('results');
 
+    document.addEventListener('keydown', event => {
+      if (!event.isComposing && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault(); query.focus(); query.select();
+      }
+    });
     query.addEventListener('input', () => {
       vscode.postMessage({ type: 'query', query: query.value });
     });

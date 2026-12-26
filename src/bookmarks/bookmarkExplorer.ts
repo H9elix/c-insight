@@ -139,13 +139,16 @@ export class BookmarkExplorer implements vscode.Disposable {
       value: this.filterQuery,
     });
     if (query !== undefined) {
-      this.filterQuery = query.trim();
-      this.publish();
+      this.setSearchText(query);
     }
   }
 
-  clearSearch(): void {
-    this.filterQuery = "";
+  get searchText(): string { return this.filterQuery; }
+
+  clearSearch(): void { this.setSearchText(""); }
+
+  setSearchText(query: string): void {
+    this.filterQuery = query.trim();
     this.publish();
   }
 

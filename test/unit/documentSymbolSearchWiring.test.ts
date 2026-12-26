@@ -17,7 +17,7 @@ describe("document symbol persistent search wiring", () => {
     assert.match(registry, /id === VIEWS\.SYMBOLS \? \{\s*persistentFilter: true, filterLoadedChildren: true/);
     const adapter = readFileSync("src/views/resultTreeView.ts", "utf8");
     assert.match(adapter, /loadedChildren: options\.filterLoadedChildren \? node => node\.children \?\? \[\] : undefined/);
-    assert.match(adapter, /node && options\.filterLoadedChildren && this\.model\.filterSnapshot\(\)/);
+    assert.match(adapter, /node && options\.persistentFilter && options\.filterLoadedChildren && this\.model\.filterSnapshot\(\)/);
     assert.match(adapter, /filterRows: this\.model\.filterSnapshot\(\)\?\.map/);
     assert.match(registry, /filterText: info\.name/);
     assert.match(registry, /filterText: document\.name/);
@@ -29,7 +29,7 @@ describe("document symbol persistent search wiring", () => {
       expandTitle: "Expand", collapseNodeTitle: "Collapse", persistentFilter: true,
       clearTitle: "Clear symbol filter", noMatchesTitle: "No matching symbols" });
     assert.match(html, /id="filter"\s+type="search"/);
-    assert.match(html, /id="filter-toggle" hidden/);
+    assert.doesNotMatch(html, /id="(?:filter-toggle|collapse)"/);
     assert.match(html, /id="filter-clear" hidden[^>]*title="Clear symbol filter"/);
     assert.match(html, /id="empty" hidden[^>]*>No matching symbols</);
   });

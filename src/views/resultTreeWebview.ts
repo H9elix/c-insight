@@ -2,6 +2,8 @@ import { horizontalCallClient, horizontalCallStyles } from "./horizontalCallClie
 
 export type ResultTreeMessage =
   | { type: "ready" | "collapseAll" | "focus" }
+  | { type: "filterVisibility"; visible: boolean }
+  | { type: "filter"; query: string }
   | { type: "interaction"; focused: boolean; inputRevision: number }
   | { type: "viewportClipped"; id: string; inputRevision: number }
   | { type: "activate"; id: string; intent: "preview" | "open"; inputRevision?: number }
@@ -15,6 +17,8 @@ export function parseResultTreeMessage(value: unknown): ResultTreeMessage | unde
   if (item.type === "ready" || item.type === "collapseAll" || item.type === "focus") {
     return { type: item.type };
   }
+  if (item.type === "filterVisibility" && typeof item.visible === "boolean") return {type:item.type,visible:item.visible};
+  if (item.type === "filter" && typeof item.query === "string" && item.query.length <= 16384) return {type:item.type,query:item.query};
   const revision = typeof item.inputRevision === "number" && Number.isSafeInteger(item.inputRevision) && item.inputRevision >= 0
     ? item.inputRevision : undefined;
   if (item.type === "interaction" && typeof item.focused === "boolean" && revision !== undefined) {
@@ -73,10 +77,10 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     button:hover { background: var(--vscode-toolbar-hoverBackground); }
     button:focus-visible, input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
     #filter { width: 100%; min-width: 0; height: 23px; padding: 2px 5px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
-    #filter[hidden] { display: none; }
+    #toolbar[hidden], #filter[hidden] { display: none; }
     #filter-box { position: relative; display: flex; flex: 1; min-width: 0; }
-    #filter-box.persistent #filter { padding-right: 27px; }
-    #filter-box.persistent #filter::-webkit-search-cancel-button { -webkit-appearance: none; }
+    #filter-box #filter { padding-right: 27px; }
+    #filter-box #filter::-webkit-search-cancel-button { -webkit-appearance: none; }
     #filter-clear { position: absolute; right: 2px; top: 1px; width: 23px; height: 21px; }
     #filter-clear[hidden] { display: none; }
     #empty, #status { flex: 0 0 auto; padding: 4px 8px; color: var(--vscode-descriptionForeground); font-size: .9em; }
@@ -88,6 +92,9 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     .row.selected { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground); }
     #tree:focus .row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); outline: 1px solid var(--vscode-list-focusOutline, transparent); outline-offset: -1px; }
     .row[data-navigable="true"] .label { cursor: pointer; }
+    .row.action { cursor: pointer; }
+    .row.action .label { padding: 1px 6px; border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, var(--vscode-focusBorder))); border-radius: 3px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+    .row.action:hover .label { background: var(--vscode-button-secondaryHoverBackground); }
     .twistie { flex: 0 0 18px; width: 18px; height: 22px; }
     .twistie:disabled { visibility: hidden; }
     .icon { width: 19px; flex: 0 0 19px; color: var(--vscode-icon-foreground); }
@@ -102,13 +109,11 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     @media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none !important; } }
     ${options.callTree ? horizontalCallStyles : ""}
   </style></head><body>
-  <div id="toolbar" data-ci-hover-pause data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
+  <div id="toolbar" ${options.persistentFilter ? "" : "hidden"} data-ci-hover-pause data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
     <div id="filter-box" class="${options.persistentFilter ? "persistent" : ""}">
-      <input id="filter" ${options.persistentFilter ? "" : "hidden"} type="search" spellcheck="false" autocomplete="off" aria-controls="tree" aria-label="${escape(options.filterTitle)}" placeholder="${escape(options.filterTitle)}">
+      <input id="filter" ${options.persistentFilter ? "" : "hidden"} type="search" maxlength="16384" spellcheck="false" autocomplete="off" aria-controls="tree" aria-label="${escape(options.filterTitle)}" placeholder="${escape(options.filterTitle)}">
       <button id="filter-clear" hidden type="button" title="${escape(options.clearTitle ?? "Clear")}" aria-label="${escape(options.clearTitle ?? "Clear")}">×</button>
     </div>
-    <button id="filter-toggle" ${options.persistentFilter ? "hidden" : ""} title="${escape(options.filterTitle)}" aria-label="${escape(options.filterTitle)}"><span class="codicon codicon-filter"></span></button>
-    <button id="collapse" ${options.hideCollapseAll ? "hidden" : ""} title="${escape(options.collapseTitle)}" aria-label="${escape(options.collapseTitle)}"><span class="codicon codicon-collapse-all"></span></button>
   </div>
   <div id="empty" hidden role="status">${escape(options.noMatchesTitle ?? "")}</div>
   <div id="status" hidden role="status"></div>
@@ -229,7 +234,7 @@ export const resultTreeClientScript = String.raw`
     else if ((index + 1) * rowHeight > tree.scrollTop + tree.clientHeight) tree.scrollTop = (index + 1) * rowHeight - tree.clientHeight;
     tree.focus({ preventScroll: true });
     draw(); persist();
-    if (preview && (row.navigable || row.actionable)) post({ type: 'activate', id: row.id, intent: 'preview' });
+    if (preview && row.navigable) post({ type: 'activate', id: row.id, intent: 'preview' });
   }
   function labelContents(element, text, highlights) {
     let position = 0;
@@ -276,19 +281,20 @@ export const resultTreeClientScript = String.raw`
   }
   function draw() {
     scheduled = false;
-    const needle = filter.value.toLocaleLowerCase();
-    if (horizontal && needle) {
+    const needle = sharedFilter ? '' : filter.value.toLocaleLowerCase();
+    const source = filterRows || rows;
+    if ((horizontal || filterRows) && needle) {
       // Scrolling must not rebuild and remeasure the complete filtered tree.
-      if (filteredBranches?.source !== rows || filteredBranches.revision !== inputRevision) {
-        filteredBranches = { source: rows, revision: inputRevision, matches: matchingHierarchy(needle, rows) };
+      if (filteredBranches?.source !== source || filteredBranches.revision !== inputRevision) {
+        filteredBranches = { source, revision: inputRevision, matches: matchingHierarchy(needle, source) };
       }
       visibleRows = filteredBranches.matches;
     } else {
       filteredBranches = undefined;
-      visibleRows = !needle ? rows : filterRows ? matchingHierarchy(needle, filterRows) : rows.filter(row => row.searchText.includes(needle));
+      visibleRows = !needle ? rows : rows.filter(row => row.searchText.includes(needle));
     }
-    if (clearFilter) clearFilter.hidden = !persistentFilter || !filter.value;
-    if (empty) empty.hidden = !persistentFilter || !filter.value || visibleRows.length > 0;
+    if (clearFilter) clearFilter.hidden = !filter.value;
+    if (empty) empty.hidden = sharedFilter || !filter.value || visibleRows.length > 0;
     if (!horizontal) canvas.style.height = (visibleRows.length * rowHeight) + 'px';
     if (restoreScroll && rows.length) { tree.scrollTop = restoreScroll; restoreScroll = 0; }
     if (selectFirstMatchOnFilter && needle && (selectFilteredFirst ||
@@ -346,6 +352,11 @@ export const resultTreeClientScript = String.raw`
         icon.style.color = 'var(--vscode-symbolIcon-' + symbol + 'Foreground, var(--vscode-icon-foreground))';
       }
       const label = document.createElement('span'); label.className = 'label';
+      if (data.actionable && !data.navigable) {
+        row.classList.toggle('action',true);
+        label.setAttribute('role','button');
+        row.setAttribute('aria-keyshortcuts', 'Enter Space');
+      }
       labelContents(label, data.label, data.highlights);
       const description = document.createElement('span'); description.className = 'description' + (data.error ? ' error' : '');
       description.textContent = data.error || data.description || '';
@@ -383,7 +394,7 @@ export const resultTreeClientScript = String.raw`
     const now = Date.now();
     const open = pendingClick?.id === row.id && now - pendingClick.time <= interval;
     pendingClick = open ? undefined : { id: row.id, time: now };
-    if (row.navigable || row.actionable) post({ type: 'activate', id: row.id, intent: open ? 'open' : 'preview' });
+    if (row.navigable || (row.actionable && event.detail <= 1)) post({ type: 'activate', id: row.id, intent: open ? 'open' : 'preview' });
     // Keep DOM under the pointer until the full click sequence has finished.
     for (const element of canvas.children) {
       if (!element.dataset.id) continue;
@@ -414,8 +425,6 @@ export const resultTreeClientScript = String.raw`
     } else if ((event.key === 'Enter' || event.key === ' ') && row) {
       event.preventDefault(); pendingClick = undefined;
       if (row.navigable || row.actionable) post({ type: 'activate', id: row.id, intent: event.key === 'Enter' ? 'open' : 'preview' });
-    } else if ((event.ctrlKey || event.metaKey) && event.key === 'f') {
-      event.preventDefault(); filter.hidden = false; filter.focus();
     } else if ((event.shiftKey && event.key === 'F10') && row) {
       event.preventDefault(); showMenu(row, 8, 30);
     }
@@ -451,31 +460,63 @@ export const resultTreeClientScript = String.raw`
     }
   });
   document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) hideMenu(); });
-  document.getElementById('collapse').addEventListener('click', () => {
-    pendingClick = undefined;
-    if ((filterRows || horizontal) && filter.value) {
-      for (const row of filterRows || rows) collapsedMatches.add(row.id);
-      filteredBranches = undefined;
-      draw();
+  const toolbar = document.getElementById('toolbar');
+  let beforeFilter, sharedFilter = false, pendingQuery, sentQuery;
+  function showFilter() {
+    if (!persistentFilter && toolbar.hidden) {
+      beforeFilter = { selected, top: tree.scrollTop, left: tree.scrollLeft };
+      toolbar.hidden = false;
+      filter.hidden = false;
+      if (!sharedFilter) post({type:'filterVisibility',visible:true});
     }
-    else post({ type: 'collapseAll' });
+    pendingClick = undefined; hideMenu(); filter.focus(); filter.select?.();
+  }
+  function submitFilter() {
+    if (!sharedFilter || composing) return;
+    clearTimeout(pendingQuery);
+    const submit = () => {
+      pendingQuery = undefined;
+      sentQuery = filter.value.trim();
+      post({type:'filter',query:sentQuery});
+    };
+    if (filter.value) pendingQuery = setTimeout(submit, 140);
+    else submit();
+  }
+  function closeFilter() {
+    if (persistentFilter) { resetFilter(); return; }
+    inputRevision++; collapsedMatches.clear(); pendingClick = undefined;
+    filter.value = ''; filter.hidden = toolbar.hidden = true;
+    if (sharedFilter) submitFilter(); else post({type:'filterVisibility',visible:false});
+    if (beforeFilter) {
+      selected = beforeFilter.selected;
+      restoreScroll = beforeFilter.top;
+      tree.scrollLeft = beforeFilter.left;
+      beforeFilter = undefined;
+    }
+    draw(); tree.focus({preventScroll:true});
+  }
+  document.addEventListener('keydown', event => {
+    if (event.isComposing || composing || event.keyCode === 229) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault(); event.stopPropagation(); showFilter();
+    } else if (event.key === 'Escape' && !persistentFilter && !toolbar.hidden && menu.hidden) {
+      event.preventDefault(); closeFilter();
+    }
   });
-  document.getElementById('filter-toggle').addEventListener('click', () => { pendingClick = undefined; filter.hidden = !filter.hidden; if (!filter.hidden) filter.focus(); else { filter.value = ''; draw(); } });
   function resetFilter() {
     inputRevision++;
     collapsedMatches.clear();
     filter.value = ''; tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; selectFilteredFirst = false; draw();
-    if (persistentFilter) filter.focus();
+    submitFilter(); filter.focus();
     if (trackInteraction) interaction(true);
   }
   clearFilter?.addEventListener('click', resetFilter);
-  filter.addEventListener('input', () => { inputRevision++; collapsedMatches.clear(); if (trackInteraction) interaction(true); tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; selectFilteredFirst = selectFirstMatchOnFilter && !!filter.value; if (persistentFilter) scheduleDraw(); else draw(); });
+  filter.addEventListener('input', () => { inputRevision++; collapsedMatches.clear(); submitFilter(); if (trackInteraction) interaction(true); tree.scrollTop = 0; pendingClick = undefined; restoreScroll = 0; selectFilteredFirst = selectFirstMatchOnFilter && !!filter.value; if (persistentFilter) scheduleDraw(); else draw(); });
   filter.addEventListener('compositionstart', () => { composing = true; });
-  filter.addEventListener('compositionend', () => { composing = false; if (selectFirstMatchOnFilter) { selectFilteredFirst = !!filter.value; draw(); } });
+  filter.addEventListener('compositionend', () => { composing = false; submitFilter(); if (selectFirstMatchOnFilter) { selectFilteredFirst = !!filter.value; draw(); } });
   filter.addEventListener('keydown', event => {
     if (composing || event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'Escape') { if (persistentFilter) resetFilter(); else { filter.value = ''; filter.hidden = true; draw(); tree.focus(); } }
-    else if ((event.ctrlKey || event.metaKey) && event.key === 'f') { event.preventDefault(); filter.focus(); }
+    if (event.key === 'Escape') { event.stopPropagation?.(); closeFilter(); }
     else if (selectFirstMatchOnFilter && event.key === 'Enter') {
       event.preventDefault(); pendingClick = undefined;
       // Flush a pending animation-frame filter before choosing an open target.
@@ -490,6 +531,12 @@ export const resultTreeClientScript = String.raw`
   window.addEventListener('message', event => {
     const message = event.data;
     if (message?.type === 'state') {
+      sharedFilter = typeof message.sharedQuery === 'string';
+      if (sharedFilter && !pendingQuery && (sentQuery === undefined || sentQuery === message.sharedQuery)) {
+        sentQuery = undefined;
+        if (filter.value.trim() !== message.sharedQuery) filter.value = message.sharedQuery;
+        if (filter.value) toolbar.hidden = filter.hidden = false;
+      }
       applyLayout(!!message.horizontal);
       rows = message.rows.map(row => ({ ...row, searchText: (row.filterText ?? (row.label + ' ' + (row.description || ''))).toLocaleLowerCase() })); interval = message.doubleClickInterval || 500;
       filterRows = Array.isArray(message.filterRows) ? message.filterRows.map(row => ({ ...row, searchText: (row.filterText ?? row.label).toLocaleLowerCase() })) : undefined;
@@ -500,6 +547,10 @@ export const resultTreeClientScript = String.raw`
       if (status) { status.textContent = message.status || ''; status.hidden = !message.status; }
       if (selected && !rows.some(row => row.id === selected) && !filterRows?.some(row => row.id === selected)) { selected = undefined; pendingClick = undefined; }
       draw();
+    } else if (message?.type === 'filterExpansion' && filter.value && !sharedFilter) {
+      collapsedMatches.clear();
+      if (!message.expand) for (const row of filterRows || rows) collapsedMatches.add(row.id);
+      filteredBranches = undefined; draw();
     } else if (message?.type === 'callLayout' && callTree) {
       applyLayout(!!message.horizontal);
       draw();
@@ -514,7 +565,7 @@ export const resultTreeClientScript = String.raw`
     } else if (message?.type === 'reveal') {
       cancelResizeFollow();
       if (filterRows && filter.value && !message.focus && !message.select) return;
-      if (!persistentFilter) filter.value = '';
+      if (!persistentFilter && !sharedFilter) filter.value = '';
       draw();
       const row = visibleRows.find(row => row.id === message.id);
       if (!row) return;

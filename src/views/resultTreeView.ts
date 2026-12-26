@@ -30,6 +30,7 @@ export interface ResultTreeOptions {
   clearTitle?: string;
   noMatchesTitle?: string;
   filterLoadedChildren?: boolean;
+  sharedFilter?: { readonly searchText: string; setSearchText(value: string): void | Promise<void> };
   hideCollapseAll?: boolean;
   trackInteraction?: boolean;
   hideBookmarkAction?: boolean;
@@ -93,13 +94,14 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       parent: (node) => provider.getParent(node),
       loadedChildren: options.filterLoadedChildren ? node => node.children ?? [] : undefined,
     });
+    if (options.filterLoadedChildren && !options.persistentFilter) this.model.setFilterEnabled(false);
     this.disposables.push(
       this.model.onChange(() => this.publish()),
       this.model.onExpansion((node, expanded) => {
         (expanded ? this.expandEmitter : this.collapseEmitter).fire({ element: node });
       }),
       provider.onDidChangeTreeData(node => {
-        if (node && options.filterLoadedChildren && this.model.filterSnapshot()) this.refreshPresentations([node]);
+        if (node && options.persistentFilter && options.filterLoadedChildren && this.model.filterSnapshot()) this.refreshPresentations([node]);
         else this.scheduleRefresh();
       }),
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -176,14 +178,14 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       iconsUri: view.webview.asWebviewUri(vscode.Uri.joinPath(assets, "codicon.css")).toString(),
       label: view.title ?? this.id,
       collapseTitle: vscode.l10n.t("Collapse All"),
-      filterTitle: this.options.filterTitle ?? vscode.l10n.t("Filter visible results"),
+      filterTitle: this.options.filterTitle ?? vscode.l10n.t("Filter loaded results"),
       persistentFilter: this.options.persistentFilter,
       selectFirstMatchOnFilter: this.options.selectFirstMatchOnFilter,
       hideCollapseAll: this.options.hideCollapseAll,
       trackInteraction: this.options.trackInteraction,
       callTree: !!this.options.callLayout,
-      clearTitle: this.options.clearTitle ?? vscode.l10n.t("Clear file filter"),
-      noMatchesTitle: this.options.noMatchesTitle ?? vscode.l10n.t("No matching files"),
+      clearTitle: this.options.clearTitle ?? vscode.l10n.t("Clear filter"),
+      noMatchesTitle: this.options.noMatchesTitle ?? vscode.l10n.t("No matching results"),
       expandTitle: vscode.l10n.t("Expand"),
       collapseNodeTitle: vscode.l10n.t("Collapse"),
     });
@@ -347,6 +349,14 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       this.setAutomaticFollowBlocked(this.automaticFollowBlocked);
       return;
     }
+    if (message.type === "filterVisibility") {
+      if (!this.options.persistentFilter && this.options.filterLoadedChildren) this.model.setFilterEnabled(message.visible);
+      return;
+    }
+    if (message.type === "filter") {
+      await this.options.sharedFilter?.setSearchText(message.query);
+      return;
+    }
     if (message.type === "interaction") {
       if (this.options.trackInteraction) {
         this.focused = message.focused;
@@ -399,7 +409,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     void this.view?.webview.postMessage({
       type: "state", doubleClickInterval: readConfiguration().navigationDoubleClickInterval,
       horizontal: this.options.callLayout?.horizontal,
-      status: this.status,
+      status: this.status, sharedQuery: this.options.sharedFilter?.searchText,
       rows: this.model.snapshot().map(({ node, ...row }) => ({
         ...row, actions: this.actions(node),
       })),

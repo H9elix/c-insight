@@ -59,6 +59,7 @@ class Element {
 function harness(persistentFilter = false, trackInteraction = false, selectFirstMatch = false, deferFrames = false, callTree = false) {
   const elements = new Map(["tree", "canvas", "filter", "menu", "collapse", "filter-toggle", "toolbar", "filter-clear", "empty", "status"]
     .map((id) => [id, new Element()]));
+  elements.get("toolbar")!.hidden = !persistentFilter;
   elements.get("toolbar")!.dataset.persistentFilter = String(persistentFilter);
   elements.get("toolbar")!.dataset.trackInteraction = String(trackInteraction);
   elements.get("toolbar")!.dataset.selectFirstMatch = String(selectFirstMatch);
@@ -125,6 +126,8 @@ function harness(persistentFilter = false, trackInteraction = false, selectFirst
     return messages.at(-1)?.inputRevision ?? 0;
   };
   return { elements, messages, state, dispatch, receive, focus, input,
+    shortcut: (extra = {}) => documentListeners.get("keydown")!.forEach(listener =>
+      listener({key:"f",ctrlKey:true,preventDefault() {},stopPropagation() {},...extra})),
     filterKey: (key: string, extra = {}) => elements.get("filter")!.listeners.get("keydown")!({ key, preventDefault: () => undefined, ...extra }),
     flushFrames: () => { const pending = frames.splice(0); pending.forEach(frame => frame()); },
     advance: (ms: number) => { now += ms; },
@@ -134,6 +137,37 @@ function harness(persistentFilter = false, trackInteraction = false, selectFirst
 }
 
 describe("custom result tree browser interaction", () => {
+  it("opens only the focused local filter, searches folded descendants, and closes on Escape", () => {
+    const h = harness();
+    h.shortcut({shiftKey:true}); assert(h.elements.get("toolbar")!.hidden);
+    h.shortcut(); assert(h.elements.get("filter")!.focused);
+    assert.equal(h.messages.at(-1).type, "filterVisibility");
+    symbolHierarchy(h); h.input("frame");
+    assert.deepEqual(renderedIds(h), ["scope","nested","read","write"]);
+    h.filterKey("Escape"); assert(h.elements.get("toolbar")!.hidden);
+    assert.deepEqual(renderedIds(h), ["scope"]);
+  });
+
+  it("sends a single shared filter instead of refiltering paged results", () => {
+    const h = harness();
+    h.receive({type:"state",sharedQuery:"",rows:[{id:"r",label:"Line 7"}]});
+    h.shortcut(); h.input("query"); h.input("query text"); h.flushResize();
+    assert.deepEqual(h.messages.filter(m => m.type==="filter").map(m=>m.query), ["query text"]);
+    assert.deepEqual(renderedIds(h), ["r"]);
+    h.filterKey("Escape"); assert.equal(h.messages.at(-1).query, "");
+  });
+
+  it("does not execute actions on arrow focus or repeat the second click", () => {
+    const h = harness();
+    h.receive({type:"state",rows:[{id:"fix",label:"Fix",actionable:true}]});
+    h.dispatch("keydown",h.elements.get("tree")!,{key:"ArrowDown"});
+    const row = h.elements.get("canvas")!.children[0];
+    assert(row.classList.contains("action"));
+    assert(!h.messages.some(m => m.type==="activate"));
+    h.dispatch("click", row); h.dispatch("click", row, {detail:2});
+    assert.equal(h.messages.filter(m => m.type==="activate").length,1);
+  });
+
   it("switches call layouts locally and keeps navigation separate from expanding and filtering", () => {
     const h = harness(false, false, false, false, true);
     const tree = h.elements.get("tree")!, canvas = h.elements.get("canvas")!;
@@ -396,7 +430,7 @@ describe("custom result tree browser interaction", () => {
     symbolHierarchy(h, true); assert.deepEqual(renderedIds(h), ["scope"]);
     h.dispatch("keydown", h.elements.get("tree")!, { key: "ArrowRight" });
     assert.deepEqual(renderedIds(h), ["scope", "nested", "read", "write"]);
-    h.elements.get("collapse")!.listeners.get("click")!({});
+    h.receive({type:"filterExpansion",expand:false});
     assert.deepEqual(renderedIds(h), ["scope"]);
     h.input("read"); assert.deepEqual(renderedIds(h), ["scope", "nested", "read"]);
     h.elements.get("filter")!.listeners.get("keydown")!({ key: "Escape" });

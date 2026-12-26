@@ -48,7 +48,7 @@ for(const id of ['current','checked','all'])$(id).onclick=()=>send('plan',{mode:
 for(const id of ['previous','next'])$(id).onclick=()=>send(id);
 $('query').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();input();send('search');}};
 document.addEventListener('keydown',event=>{
-  if(!readOnly&&(event.ctrlKey||event.metaKey)&&['f','h'].includes(event.key.toLowerCase())){
+  if(!readOnly&&!event.isComposing&&!event.altKey&&!event.shiftKey&&(event.ctrlKey||event.metaKey)&&['f','h'].includes(event.key.toLowerCase())){
     event.preventDefault();event.stopPropagation();if(event.key.toLowerCase()==='h')send('toggle',{show:true});else{$('query').focus();$('query').select();}
   }
 });

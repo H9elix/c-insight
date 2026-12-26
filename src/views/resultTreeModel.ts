@@ -43,6 +43,7 @@ export class ResultTreeModel<T extends object> {
   private revision = 0;
   private rows: ResultTreeRow<T>[] = [];
   private byId = new Map<string, ResultTreeRow<T>>();
+  private filterEnabled = true;
   private filterRows?: ResultTreeRow<T>[];
   private filterById = new Map<string, ResultTreeRow<T>>();
   private readonly expansion = new Map<string, { expanded: boolean; initial: boolean }>();
@@ -191,8 +192,16 @@ export class ResultTreeModel<T extends object> {
     this.expansionListeners.clear();
   }
 
+  setFilterEnabled(enabled: boolean): void {
+    if (this.filterEnabled === enabled) return;
+    this.filterEnabled = enabled;
+    if (enabled) this.refreshFilterSnapshot();
+    else { this.filterRows = undefined; this.filterById.clear(); }
+    this.changed();
+  }
+
   private refreshFilterSnapshot(): void {
-    if (!this.source.loadedChildren) return;
+    if (!this.filterEnabled || !this.source.loadedChildren) return;
     const rows: ResultTreeRow<T>[] = [];
     const ancestors = new Set<T>();
     const visit = (nodes: readonly T[], parent?: string, depth = 0): void => {

@@ -61,6 +61,8 @@ export class ReferenceExplorer implements vscode.Disposable {
   private locations: LocationResult[] = [];
   private definitions: LocationResult[] = [];
   private declarations: LocationResult[] = [];
+  private records = new Map<LocationResult, ReferenceRecord>();
+  private readonly enhancements = new WeakMap<ReferenceRecord, Promise<void>>();
   private filtered: ReferenceRecord[] = [];
   private roots: TreeNode[] = [];
   private state: ExplorerState = "idle";
@@ -123,6 +125,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     callableSymbol = false,
     symbolName?: string,
   ): void {
+    this.records.clear();
     this.locations = locations;
     this.definitions = definitions;
     this.declarations = declarations;
@@ -131,7 +134,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     this.resultsStaleReason = undefined;
     this.highlightRequests.clear();
     this.parameterRequests.clear();
-    this.state = "ready";
+    this.state = "loading";
     this.errorMessage = undefined;
     if (this.loadingStarted !== undefined) {
       this.lastDurationMs = performance.now() - this.loadingStarted;
@@ -143,6 +146,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     const generation = ++this.generation;
     void this.detectSymbolOrigins().then((origins) => {
       if (generation === this.generation) {
+        this.state = "ready";
         this.macroSymbol = origins.macro;
         this.macroOrigin = origins.macroOrigin;
         this.templateSymbol = origins.template;
@@ -250,15 +254,19 @@ export class ReferenceExplorer implements vscode.Disposable {
     if (query === undefined) {
       return;
     }
+    await this.setSearchText(query);
+  }
+
+  get searchText(): string { return this.query; }
+
+  async setSearchText(query: string): Promise<void> {
     this.query = query.trim();
     this.displayedLimit = this.pageSize();
     await this.rebuild();
   }
 
   async clearSearch(): Promise<void> {
-    this.query = "";
-    this.displayedLimit = this.pageSize();
-    await this.rebuild();
+    await this.setSearchText("");
   }
 
   async chooseGrouping(): Promise<void> {
@@ -558,19 +566,20 @@ export class ReferenceExplorer implements vscode.Disposable {
   }
 
   private async rebuild(): Promise<void> {
+    if (this.state !== "ready") return;
     const generation = ++this.generation;
-    if (this.state !== "ready") {
-      return;
-    }
+    const config = readConfiguration();
     let records: ReferenceRecord[] = this.locations
-      .filter((location) => this.inScope(location))
+      .filter((location) => this.inScope(location, config))
       .map((location) => {
+        const existing = this.records.get(location);
+        if (existing) return existing;
         const kind = classifyReference(
           location,
           this.definitions,
           this.declarations,
         );
-        return {
+        const record = {
           location,
           kind,
           classification: enhanceReferenceClassification(location, kind, {
@@ -580,13 +589,19 @@ export class ReferenceExplorer implements vscode.Disposable {
             templateOrigin: this.templateOrigin,
           }),
         } satisfies ReferenceRecord;
+        this.records.set(location, record);
+        return record;
       });
 
     if (this.query) {
-      records = await mapLimit(records, 8, async (record) => {
-        await this.enhanceRecord(record);
-        return record;
+      // Search the complete scoped set before paging. Do not request highlights
+      // or call signatures just because a user typed into the filter.
+      await mapLimit(records, 8, async record => {
+        if (generation !== this.generation) return;
+        const { uri, range } = record.location;
+        record.source ??= await this.sourceLines.line(uri, range.start.line, range);
       });
+      if (generation !== this.generation) return;
       const query = this.query.toLocaleLowerCase();
       records = records.filter((record) => {
         const pathText = vscode.workspace.asRelativePath(record.location.uri);
@@ -602,7 +617,8 @@ export class ReferenceExplorer implements vscode.Disposable {
     if (this.groupMode === "function") {
       const symbolRequests = new Map<string, Promise<LspSymbol[]>>();
       records = await mapLimit(records, 4, async (record) => {
-        record.functionName = await this.enclosingFunction(
+        if (generation !== this.generation) return record;
+        record.functionName ??= await this.enclosingFunction(
           record.location,
           symbolRequests,
         );
@@ -727,7 +743,7 @@ export class ReferenceExplorer implements vscode.Disposable {
       .map(([label, values]) => ({
         label,
         description: `${values.length}`,
-        collapsibleState: autoExpandGroups
+        collapsibleState: this.query || autoExpandGroups
           ? vscode.TreeItemCollapsibleState.Expanded
           : vscode.TreeItemCollapsibleState.Collapsed,
         icon: new vscode.ThemeIcon(
@@ -779,8 +795,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     return node;
   }
 
-  private inScope(location: LocationResult): boolean {
-    const config = readConfiguration();
+  private inScope(location: LocationResult, config = readConfiguration()): boolean {
     const normalized = location.uri.fsPath.replaceAll("\\", "/");
     if (config.exclude.some((fragment) => normalized.includes(fragment))) {
       return false;
@@ -938,7 +953,16 @@ export class ReferenceExplorer implements vscode.Disposable {
     return [...banners, ...roots];
   }
 
-  private async enhanceRecord(record: ReferenceRecord): Promise<void> {
+  private enhanceRecord(record: ReferenceRecord): Promise<void> {
+    let work = this.enhancements.get(record);
+    if (!work) {
+      work = this.classifyRecord(record).catch(error => { this.enhancements.delete(record); throw error; });
+      this.enhancements.set(record, work);
+    }
+    return work;
+  }
+
+  private async classifyRecord(record: ReferenceRecord): Promise<void> {
     record.source =
       record.source ??
       (await this.sourceLines.line(

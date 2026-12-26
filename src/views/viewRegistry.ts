@@ -276,8 +276,10 @@ export class ViewRegistry implements vscode.Disposable {
           clearTitle: vscode.l10n.t("Clear symbol filter"),
           noMatchesTitle: vscode.l10n.t("No matching symbols"),
         } : id === VIEWS.CALLERS || id === VIEWS.CALLEES
-          ? { callLayout: { horizontal: layoutStorage.get<boolean>(id + ".horizontal", false) } }
-          : undefined);
+          ? { filterLoadedChildren: true, callLayout: { horizontal: layoutStorage.get<boolean>(id + ".horizontal", false) } }
+          : id === VIEWS.REFERENCES ? { sharedFilter: this.referenceExplorer, filterTitle: vscode.l10n.t("Match source text, file name, or path") }
+          : id === VIEWS.BOOKMARKS ? { sharedFilter: bookmarks, filterTitle: vscode.l10n.t("Match bookmark name, group, file path, or symbol") }
+          : { filterLoadedChildren: true });
       if (id === VIEWS.SYMBOLS && treeView instanceof WebviewResultTree) {
         this.documentSymbolFollow = new ResultTreeFollowController(treeView, {
           target: opened => this.documentSymbolFollowTarget(opened),
