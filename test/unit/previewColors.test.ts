@@ -9,6 +9,26 @@ import {
 } from "../../src/views/previewColors";
 
 describe("Code Preview fixed color palettes", () => {
+  it("CI-REG-020 maps scope, definitions and calls in all palettes, with scoped overrides winning", () => {
+    for (const scheme of ["theme", "fixed-dark", "fixed-light", "source-dark"]) {
+      const css = previewColorStyle(scheme, {}).css;
+      for (const [selector, key] of [
+        ["function.sem-mod-definition", "functionDefinition"], ["method.sem-mod-definition", "methodDefinition"],
+        ["macro.sem-mod-definition", "macroDefinition"], ["variable.sem-mod-fileScope", "fileVariable"],
+        ["variable.sem-mod-globalScope", "globalVariable"], ["variable.sem-mod-functionScope", "localVariable"],
+        ["variable.sem-mod-classScope", "property"], ["property.sem-mod-functionPointer", "functionPointer"],
+        ["parameter.sem-mod-indirectCall", "indirectCall"],
+      ]) assert(css.includes(".sem-" + selector + " { color: var(--ci-preview-" + key + "); }"), selector);
+      const overrides = previewColorStyle(scheme, { variable: "#abcdef", globalVariable: "#fedcba" }).css;
+      assert(overrides.includes(".sem-variable.sem-mod-functionScope { color: var(--ci-preview-variable); }"));
+      assert(overrides.includes(".sem-variable.sem-mod-globalScope { color: var(--ci-preview-globalVariable); }"));
+    }
+    const source = previewColorStyle("source-dark", {}).css;
+    assert.match(source, /--ci-preview-functionDefinition: #F8D68A;/);
+    assert.match(source, /--ci-preview-parameter: #85CAFF;/);
+    assert.match(source, /--ci-preview-property: #B7A9EB;/);
+  });
+
   it("keeps the existing theme mapping as the default and invalid-scheme fallback", () => {
     const theme = previewColorStyle(undefined, {});
     assert.equal(theme.scheme, "theme");
@@ -19,7 +39,7 @@ describe("Code Preview fixed color palettes", () => {
   });
 
   it("makes fixed dark and light palettes independent of editor theme variables", () => {
-    for (const scheme of ["fixed-dark", "fixed-light"]) {
+    for (const scheme of ["fixed-dark", "fixed-light", "source-dark"]) {
       const result = previewColorStyle(scheme, {});
       assert.equal(result.scheme, scheme);
       assert.equal(result.invalidTokens.length, 0);
@@ -85,7 +105,7 @@ describe("Code Preview color configuration and Webview wiring", () => {
 
   it("declares compatible defaults, strict colors, and every content-setting invalidator", () => {
     assert.equal(properties["cInsight.codePreview.colorScheme"].default, "theme");
-    assert.deepEqual(properties["cInsight.codePreview.colorScheme"].enum, ["theme", "fixed-dark", "fixed-light"]);
+    assert.deepEqual(properties["cInsight.codePreview.colorScheme"].enum, ["theme", "fixed-dark", "fixed-light", "source-dark"]);
     const colors = properties["cInsight.codePreview.tokenColors"];
     assert.deepEqual(colors.default, {});
     assert.equal(colors.additionalProperties, false);
@@ -103,7 +123,7 @@ describe("Code Preview color configuration and Webview wiring", () => {
   });
 
   it("keeps documented palette defaults and settings.json examples aligned with runtime colors", () => {
-    const styles = ["fixed-dark", "fixed-light"].map(scheme => previewColorStyle(scheme, {}).css);
+    const styles = ["fixed-dark", "fixed-light", "source-dark"].map(scheme => previewColorStyle(scheme, {}).css);
     for (const path of [
       "docs/user/user-guide.zh-CN.md", "docs/user/user-guide.en.md",
       "docs/validation/code-preview-fixed-colors.zh-CN.md",

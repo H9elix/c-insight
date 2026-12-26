@@ -10,6 +10,28 @@ import {
 } from "../../src/views/sourceHighlight";
 
 describe("code preview highlighting", () => {
+  it("CI-REG-020 distinguishes lexical details without matching comment text or decimal points", () => {
+    const macro = highlightCppLine("#define PRINT(...) printf(__VA_ARGS__)");
+    assert.match(macro, /syn-directive">#define/);
+    assert.match(macro, /syn-macroDefinition">PRINT/);
+    assert.match(macro, /syn-variadic">__VA_ARGS__/);
+    const line = highlightCppLine('[[nodiscard]] static int x = p->a.b + 0.5; printf("%04d\\n", x); goto done;');
+    for (const category of ["attribute", "modifier", "primitive", "escape", "format", "label"]) {
+      assert(line.includes("syn-" + category), category);
+    }
+    assert.equal(line.match(/syn-memberAccess/g)?.length, 2);
+    assert.match(highlightCppLine("done: return 0;"), /syn-label">done/);
+    assert.doesNotMatch(highlightCppLine('/* goto done; */ "__VA_ARGS__ ->" // [[nodiscard]]'), /syn-/);
+    assert.doesNotMatch(highlightCppLine("default: a::b(...);"), /syn-label/);
+  });
+
+  it("keeps the full string context at the highlight boundary and preserves semantic label navigation", () => {
+    const html = highlightTarget('printf("%d\\n");', 8, 10);
+    assert.match(html, /<mark class="target-symbol"><span class="syn-format">%d<\/span><\/mark>/);
+    assert.match(html, /syn-escape/);
+    const label = highlightSemanticLine("goto done;", [{line: 0, start: 5, length: 4, type: "label", modifiers: []}]);
+    assert.match(label, /sem-label sem-navigable/);
+  });
   it("overlays builtin roles on syntax while protecting strings, comments and the target", () => {
     const html = renderSyntaxLine('int x = "x"; // <x>', [
       {start: 0, end: 3, category: "keyword"}, {start: 4, end: 5, category: "variable"},
@@ -107,7 +129,7 @@ describe("code preview highlighting", () => {
       ],
       { start: 19, end: 22 },
     );
-    assert.equal(html.includes('<span class="kw">const</span>'), true);
+    assert.equal(html.includes('<span class="syn-modifier">const</span>'), true);
     assert.equal(
       html.includes(
         '<span class="sem sem-variable sem-navigable sem-mod-readonly">result</span>',

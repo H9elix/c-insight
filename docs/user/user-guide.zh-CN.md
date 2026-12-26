@@ -300,9 +300,13 @@ build/compile_commands.json
 
 默认的主题配色（Theme）使用公开的 VS Code 颜色变量映射语义类别，因此可能与编辑器最终配色不同。
 
-通过 `cInsight.codePreview.colorScheme` 选择主题配色 `"theme"`（默认）、固定深色（Fixed Dark）`"fixed-dark"` 或固定浅色（Fixed Light）`"fixed-light"`。固定模式同时设定源码背景、普通文字、行号、目标行和目标符号颜色，不随 VS Code 明暗主题改变；预览标题及工具栏仍跟随 VS Code 主题。配色设置适用于 TextMate 语法类别、语义类别和词法回退，保留参数/只读斜体与弃用删除线。
+通过 `cInsight.codePreview.colorScheme` 选择主题配色 `"theme"`（默认）、固定深色（Fixed Dark）`"fixed-dark"`、固定浅色（Fixed Light）`"fixed-light"` 或源码深色（Source Dark）`"source-dark"`。固定模式同时设定源码背景、普通文字、行号、目标行和目标符号颜色，不随 VS Code 明暗主题改变；预览标题及工具栏仍跟随 VS Code 主题。配色设置适用于 TextMate 语法类别、语义类别和词法回退。
 
-`cInsight.codePreview.tokenColors` 可在任意模式下覆盖指定类别，其余类别沿用所选模式。每个键独立生效，例如 `function` 不会同时修改 `method`，`type` 不会同时修改 `class` 或 `struct`。仅接受不含透明度的六位十六进制颜色 `#RRGGBB`；无效值回退到预设并给出一次去重提示，不会作为 CSS 执行。下面示例只覆盖部分颜色，其余沿用固定深色；完整默认表和配置说明见下方，验收边界见[固定配色使用与验证](../validation/code-preview-fixed-colors.zh-CN.md)。
+`source-dark` 使用金色函数定义、蓝色形参、紫色成员和橙色全局变量，函数、类型及宏定义加粗，普通形参用正体，只读符号用斜体。若已有自定义 `tokenColors`，先移除对应覆盖项才能看到原始预设。改变预览配色不会改变编辑器的颜色主题、语义令牌规则或 TextMate 规则。
+
+基础类别的自定义颜色也用于其细分类，单独配置细分类时优先使用后者。例如同时设置 `variable` 和 `globalVariable`，只有全局变量使用后者。变量作用域、函数指针与间接调用取决于引擎提供的语义信息；间接调用优先于函数指针，文件作用域优先于静态修饰符。`goto` 标签、`[[nodiscard]]`、`__VA_ARGS__`、`->`、`.`、转义和格式占位符也可以在语法层着色。
+
+`cInsight.codePreview.tokenColors` 可在任意模式下覆盖指定类别，其余类别沿用所选模式。不同基础类别互不影响，例如 `function` 不会同时修改 `method`，`type` 不会同时修改 `class` 或 `struct`。仅接受不含透明度的六位十六进制颜色 `#RRGGBB`；无效值回退到预设并给出一次去重提示，不会作为 CSS 执行。下面示例只覆盖部分颜色，其余沿用固定深色；完整默认表和配置说明见下方，验收边界见[固定配色使用与验证](../validation/code-preview-fixed-colors.zh-CN.md)。
 
 ```json
 {
@@ -324,44 +328,61 @@ build/compile_commands.json
 
 ##### 3.2.6.1 固定预设的默认颜色
 
-当 `cInsight.codePreview.tokenColors` 未设置或为 `{}` 时，固定预设使用以下 22 类颜色。`theme` 模式使用当前主题公开变量，因此没有跨主题固定的十六进制颜色表。类别由提供程序决定；词法回退没有识别到的标识符使用普通文字色。
+当 `cInsight.codePreview.tokenColors` 未设置或为 `{}` 时，固定预设使用以下 39 类颜色。`theme` 模式使用当前主题公开变量，因此没有跨主题固定的十六进制颜色表。类别由提供程序决定；词法回退没有识别到的标识符使用普通文字色。
 
-| 类别键 | 中文含义 | 固定深色 | 固定浅色 |
-| --- | --- | --- | --- |
-| `namespace` | 命名空间 | `#4EC9B0` | `#267F99` |
-| `type` | 类型 | `#4EC9B0` | `#267F99` |
-| `class` | 类 | `#4EC9B0` | `#267F99` |
-| `struct` | 结构体 | `#4EC9B0` | `#267F99` |
-| `interface` | 接口 | `#4EC9B0` | `#267F99` |
-| `enum` | 枚举 | `#4EC9B0` | `#267F99` |
-| `typeParameter` | 类型参数 | `#4EC9B0` | `#267F99` |
-| `function` | 函数 | `#DCDCAA` | `#795E26` |
-| `method` | 方法 | `#DCDCAA` | `#795E26` |
-| `variable` | 变量 | `#9CDCFE` | `#001080` |
-| `parameter` | 参数 | `#9CDCFE` | `#001080` |
-| `property` | 成员 | `#9CDCFE` | `#001080` |
-| `enumMember` | 枚举项 | `#B5CEA8` | `#098658` |
-| `event` | 事件 | `#9CDCFE` | `#001080` |
-| `macro` | 宏 | `#C586C0` | `#AF00DB` |
-| `label` | 标签 | `#C8C8C8` | `#000000` |
-| `decorator` | 装饰器 | `#DCDCAA` | `#795E26` |
-| `keyword` | 关键字 | `#C586C0` | `#0000FF` |
-| `string` | 字符串 | `#CE9178` | `#A31515` |
-| `comment` | 注释 | `#6A9955` | `#008000` |
-| `number` | 数字 | `#B5CEA8` | `#098658` |
-| `operator` | 运算符 | `#D4D4D4` | `#000000` |
+| 类别键 | 中文含义 | 固定深色 | 固定浅色 | 源码深色 |
+| --- | --- | --- | --- | --- |
+| `namespace` | 命名空间 | `#4EC9B0` | `#267F99` | `#76BCC0` |
+| `type` | 类型 | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `class` | 类 | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `struct` | 结构体 | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `interface` | 接口 | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `enum` | 枚举 | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `typeParameter` | 类型参数 | `#4EC9B0` | `#267F99` | `#8FD5C2` |
+| `function` | 函数 | `#DCDCAA` | `#795E26` | `#E7C279` |
+| `method` | 方法 | `#DCDCAA` | `#795E26` | `#E7C279` |
+| `variable` | 变量 | `#9CDCFE` | `#001080` | `#CED6E0` |
+| `parameter` | 参数 | `#9CDCFE` | `#001080` | `#85CAFF` |
+| `property` | 成员 | `#9CDCFE` | `#001080` | `#B7A9EB` |
+| `enumMember` | 枚举项 | `#B5CEA8` | `#098658` | `#B3D98C` |
+| `event` | 事件 | `#9CDCFE` | `#001080` | `#B7A9EB` |
+| `macro` | 宏 | `#C586C0` | `#AF00DB` | `#E19BD7` |
+| `label` | 标签 | `#C8C8C8` | `#000000` | `#E49CB5` |
+| `decorator` | 装饰器 | `#DCDCAA` | `#795E26` | `#CE9BDE` |
+| `keyword` | 关键字 | `#C586C0` | `#0000FF` | `#EF92A9` |
+| `string` | 字符串 | `#CE9178` | `#A31515` | `#E9AF87` |
+| `comment` | 注释 | `#6A9955` | `#008000` | `#839C8A` |
+| `number` | 数字 | `#B5CEA8` | `#098658` | `#AED48B` |
+| `operator` | 运算符 | `#D4D4D4` | `#000000` | `#A8B5C6` |
+| `functionDefinition` | 函数定义 | `#FFE495` | `#634414` | `#F8D68A` |
+| `methodDefinition` | 方法定义 | `#F8D68A` | `#704113` | `#F8D68A` |
+| `localVariable` | 局部变量 | `#9CDCFE` | `#001080` | `#CED6E0` |
+| `globalVariable` | 全局变量 | `#FFBA92` | `#924421` | `#FFAC86` |
+| `fileVariable` | 文件内变量 | `#F3A479` | `#934F0C` | `#F4A478` |
+| `staticVariable` | 静态变量 | `#F5A879` | `#8D4910` | `#F4A478` |
+| `functionPointer` | 函数指针 | `#C0A8FF` | `#6438A5` | `#C1A7F3` |
+| `indirectCall` | 间接调用 | `#FFD08A` | `#865700` | `#F6CC88` |
+| `macroDefinition` | 宏定义 | `#EAA4DA` | `#952884` | `#E19BD7` |
+| `directive` | 预处理指令 | `#B693D9` | `#793696` | `#B48ACA` |
+| `primitive` | 内置类型 | `#75BFFF` | `#125CA1` | `#89AFE3` |
+| `modifier` | 声明修饰符 | `#89AAE2` | `#345B95` | `#9EAED3` |
+| `escape` | 转义序列 | `#D7BA7D` | `#955800` | `#E7C279` |
+| `format` | 格式占位符 | `#F6CA83` | `#85430D` | `#E7C279` |
+| `variadic` | 可变参数宏占位符 | `#E6A1C8` | `#8F2865` | `#E19BD7` |
+| `memberAccess` | 成员与作用域访问符 | `#B4C5D9` | `#485971` | `#A8B5C6` |
+| `attribute` | 属性标注 | `#D9B2F3` | `#814487` | `#CE9BDE` |
 
 源码区域也有固定预设，以下元素不是 `tokenColors` 可配置的类别键：
 
-| 源码区域元素 | 固定深色 | 固定浅色 |
-| --- | --- | --- |
-| 源码背景 | `#1E1E1E` | `#FFFFFF` |
-| 普通文字／未分类标识符 | `#D4D4D4` | `#000000` |
-| 行号 | `#858585` | `#6E7681` |
-| 目标行背景 | `#264F78` | `#DCEBFA` |
-| 目标行左边线 | `#007ACC` | `#007ACC` |
-| 目标符号背景 | `#5B4B18` | `#FFF2B2` |
-| 目标符号轮廓 | `#D7BA7D` | `#B89500` |
+| 源码区域元素 | 固定深色 | 固定浅色 | 源码深色 |
+| --- | --- | --- | --- |
+| 源码背景 | `#1E1E1E` | `#FFFFFF` | `#161B22` |
+| 普通文字／未分类标识符 | `#D4D4D4` | `#000000` | `#C7CED8` |
+| 行号 | `#858585` | `#6E7681` | `#8090A3` |
+| 目标行背景 | `#264F78` | `#DCEBFA` | `#24394B` |
+| 目标行左边线 | `#007ACC` | `#007ACC` | `#60B9D4` |
+| 目标符号背景 | `#5B4B18` | `#FFF2B2` | `#534327` |
+| 目标符号轮廓 | `#D7BA7D` | `#B89500` | `#DDB568` |
 
 ##### 3.2.6.2 settings.json 配置与恢复
 
@@ -1631,7 +1652,7 @@ clangd 模式下的可靠性判断依据：
 | `cInsight.codePreview.linesBefore` | number | `6` | 0–100 | 目标行之前显示的源码行数 |
 | `cInsight.codePreview.linesAfter` | number | `8` | 0–100 | 目标行之后显示的源码行数 |
 | `cInsight.codePreview.semanticHighlighting` | boolean | `true` | `true` / `false` | 控制三种引擎的预览语义着色，关闭后保留语法着色 |
-| `cInsight.codePreview.colorScheme` | string | `"theme"` | `"theme"`、`"fixed-dark"`、`"fixed-light"` | 跟随主题、固定深色或固定浅色；只改变预览源码配色 |
+| `cInsight.codePreview.colorScheme` | string | `"theme"` | `"theme"`、`"fixed-dark"`、`"fixed-light"`、`"source-dark"` | 跟随主题、固定深色、固定浅色或源码深色；只改变预览源码配色 |
 | `cInsight.codePreview.tokenColors` | object | `{}` | 类别名到 `#RRGGBB` 字符串的映射 | 独立覆盖指定语义或词法类别的颜色；未指定类别使用所选预设 |
 | `cInsight.codePreview.semanticTokenTimeout` | number | `1500` | 100–10000 | 等待语义令牌的最长毫秒数；内置索引最多等待 250 ms，超时保留语法着色 |
 | `cInsight.codePreview.semanticTokenCacheSize` | number | `32` | 1–256 | clangd 和微软模式按文档版本缓存的语义令牌结果数上限 |

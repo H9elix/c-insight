@@ -21,7 +21,15 @@ export interface SyntaxRequest {
 }
 
 const categories: ReadonlyArray<readonly [RegExp, PreviewTokenType]> = [
-  [/^(entity\.name\.function\.preprocessor|keyword\.control\.directive|punctuation\.definition\.directive|constant\.other\.macro)\b/, "macro"],
+  [/^(keyword\.control\.directive|punctuation\.definition\.directive)\b/, "directive"],
+  [/^entity\.name\.other\.preprocessor\.macro\.predefined\..*VA_(ARGS|OPT)\b/, "variadic"],
+  [/^(entity\.name\.function\.preprocessor|constant\.other\.macro)\b/, "macro"],
+  [/^entity\.name\.label\b/, "label"],
+  [/^(entity\.other|support\.other|punctuation\.section)\.attribute\b/, "attribute"],
+  [/^punctuation\.separator\.(pointer-access|dot-access|scope-resolution)\b/, "memberAccess"],
+  [/^storage\.modifier\.(pointer|reference)\b/, "operator"],
+  [/^(storage\.modifier|storage\.type\.modifier|keyword\.other\.typedef)\b/, "modifier"],
+  [/^(storage\.type\.(built-in|primitive)|support\.type\.primitive)\b/, "primitive"],
   [/^(constant\.numeric|keyword\.other\.unit)\b/, "number"],
   [/^keyword\.operator\b/, "operator"],
   [/^entity\.name\.function\.member\b/, "method"],
@@ -29,7 +37,8 @@ const categories: ReadonlyArray<readonly [RegExp, PreviewTokenType]> = [
   [/^variable\.parameter\b/, "parameter"],
   [/^(variable\.other\.(property|member|object\.property)|entity\.name\.variable\.field)\b/, "property"],
   [/^entity\.name\.namespace\b/, "namespace"],
-  [/^(entity\.name\.type|support\.type|storage\.type\.built-in)\b/, "type"],
+  [/^entity\.name\.type\.template\b/, "typeParameter"],
+  [/^(entity\.name\.type|support\.type|support\.class)\b/, "type"],
   [/^(keyword|storage|constant\.language)\b/, "keyword"],
   [/^variable\./, "variable"],
 ];
@@ -37,7 +46,11 @@ const categories: ReadonlyArray<readonly [RegExp, PreviewTokenType]> = [
 function categoryFor(scopes: readonly string[]): PreviewTokenType | undefined {
   for (const scope of scopes) {
     if (scope.startsWith("comment.")) return "comment";
-    if (scope.startsWith("string.")) return "string";
+    if (scope.startsWith("string.")) {
+      if (scopes.some(s => s.startsWith("constant.character.escape"))) return "escape";
+      if (scopes.some(s => s.startsWith("constant.other.placeholder"))) return "format";
+      return "string";
+    }
   }
   for (let index = scopes.length - 1; index >= 0; index--) {
     const category = categories.find(([pattern]) => pattern.test(scopes[index]));
@@ -93,8 +106,13 @@ async function tokenize(request: SyntaxRequest): Promise<SyntaxSpan[][] | undefi
     if (!cached.tail || line + 1 >= cached.tail[0]) cached.tail = [line + 1, state];
     if (line < request.start) continue;
     const spans: SyntaxSpan[] = [];
+    const macro = /^\s*#\s*define\s+/.exec(source)?.[0].length;
     for (const token of tokens.tokens) {
-      const category = categoryFor(token.scopes);
+      let category = categoryFor(token.scopes);
+      if (token.startIndex === macro && category === "macro") category = "macroDefinition";
+      if (category === "function" && token.scopes.some(scope => scope.startsWith("meta.function.definition.parameters."))) {
+        category = "functionDefinition";
+      }
       const end = Math.min(token.endIndex, source.length);
       if (category && end > token.startIndex) {
         const previous = spans.at(-1);

@@ -81,6 +81,12 @@ export async function verifyPreviewColors(): Promise<void> {
     preview.configurationChanged(event("tokenColors"));
     assert.match(messages.at(-1)!.css, /--ci-preview-property: #ABCDEF;/);
     assert.match(messages.at(-1)!.css, /--ci-preview-function: #795E26;/);
+    await config.update("colorScheme", "source-dark", vscode.ConfigurationTarget.Global);
+    preview.configurationChanged(event("colorScheme"));
+    assert.match(messages.at(-1)!.css, /--ci-preview-background: #161B22;/);
+    assert.match(messages.at(-1)!.css, /--ci-preview-functionDefinition: #F8D68A;/);
+    assert.match(messages.at(-1)!.css, /--ci-preview-property: #ABCDEF;/);
+    assert.doesNotMatch(messages.at(-1)!.css, /--vscode-/);
     assert.equal(htmlWrites, 1, "Color changes rebuilt the preview HTML");
     assert.equal(tokenRequests, 1, "Color changes requested semantic tokens");
     assert.equal(probe.semanticTokens.get("sentinel"), tokenSentinel);

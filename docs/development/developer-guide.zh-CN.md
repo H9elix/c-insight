@@ -194,8 +194,9 @@ AnalysisService（调度、计时、统一结果）
 | `treeNode.ts` | 通用树节点结构、状态节点和 `MutableTreeProvider`；为带源码位置的普通节点绑定统一激活命令和窗口作用域。 |
 | `codePreviewProvider.ts` | 代码预览 Webview、CSP、源码加载、语义着色、可点击符号、单/双击导航、历史、增量滚动、相同目标元数据更新、锁定（Lock）、滚动/指针交互与上下文代次的写入仲裁、编辑范围感知与 200 ms 重绘合并，以及源码 `<code>` 元素的宿主预格式样式重置。 |
 | `previewTextMate.ts`、`previewTextMateWorker.ts` | 内置索引的预览按需启动共享工作线程，使用随包提供的 C/C++ 语法和 Oniguruma WASM，缓存跨行状态并返回 UTF-16 着色区间。 |
-| `sourceHighlight.ts` | C/C++ 词法回退高亮、语义令牌（Semantic Tokens）解码、与语法区间合并、HTML 转义及精确目标范围叠加。 |
-| `previewColors.ts` | 纯配色模型：主题变量/固定深浅预设、独立类别覆盖、严格六位颜色校验和样式生成；不访问 VS Code、源码或分析引擎。 |
+| `sourceHighlight.ts` | 语义令牌（Semantic Tokens）解码、与语法区间合并、HTML 转义及精确目标范围叠加。 |
+| `previewLexical.ts` | 逐行 C/C++ 词法回退；补全语法结果未覆盖的简单标签和属性标注，保留字符串与注释范围。 |
+| `previewColors.ts` | 纯配色模型：跟随主题、固定深色、固定浅色和源码深色预设；按作用域、定义与调用修饰符匹配颜色，支持 39 个可覆盖类别、严格六位颜色校验和样式生成；不访问 VS Code、源码或分析引擎。 |
 | `sourceLineCache.ts` | 引用和预览所需源码行的有界缓存。 |
 | `previewRange.ts` | 向上/向下加载、范围裁剪和恢复的纯算法。 |
 | `previewCandidates.ts` | 预览来源、候选定义／声明／工程同名符号的分组、位置去重、精确名称匹配和组内循环。 |

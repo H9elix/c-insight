@@ -138,52 +138,73 @@ An explicit tree, history, graph, or in-preview selection temporarily owns Code 
 
 <a id="code-preview-colors"></a>
 
-Set `cInsight.codePreview.colorScheme` to `"theme"` (default), `"fixed-dark"`, or `"fixed-light"`. Theme mode maps token categories to public VS Code color variables and may differ from the editor's final colors. Fixed modes define source background, foreground, gutter and target highlights as well as token colors, independently of the editor theme. The preview header and toolbar still follow VS Code.
+Set `cInsight.codePreview.colorScheme` to `"theme"` (default), `"fixed-dark"`, `"fixed-light"` or `"source-dark"`. Theme mode maps token categories to public VS Code color variables and may differ from the editor's final colors. Fixed modes define source background, foreground, gutter and target highlights as well as token colors, independently of the editor theme. The preview header and toolbar still follow VS Code.
 
-`cInsight.codePreview.tokenColors` defaults to `{}` and accepts independent category overrides. Only opaque six-digit `#RRGGBB` values are accepted; invalid entries fall back to the selected palette with a deduplicated warning. Function and method, or type and class, are separate keys. All 22 keys, preset colors and copyable settings appear below; validation boundaries remain in the [Chinese configuration and validation guide](../validation/code-preview-fixed-colors.zh-CN.md).
+Source Dark uses warm gold function definitions, blue parameters, violet members and orange globals. It bolds function, type and macro definitions. Ordinary parameters are upright; readonly symbols are italic. Changing a preview palette never edits the main editor theme, semantic rules or TextMate rules.
 
-With Built-in Index, Code Preview uses TextMate to classify the current document, including unsaved edits. It falls back to line-by-line highlighting for files above 2 MiB or when a batch fails or exceeds 250 ms. `cInsight.codePreview.semanticHighlighting` controls the symbol layer for all three engines. Built-in Index overlays its own classifications on the initial and newly loaded lines, with a wait of at most 250 ms or the configured semantic token timeout, whichever is shorter. Turning it off keeps TextMate coloring. Color-setting and theme changes update a dedicated style element without replacing source HTML, clearing token/scroll caches, querying the engine, or changing lock/history state. Hidden views defer style work until shown or ready. Existing parameter/readonly italics and deprecated strikethrough remain unchanged.
+`cInsight.codePreview.tokenColors` defaults to `{}` and accepts category overrides. Only opaque six-digit `#RRGGBB` values are accepted; invalid entries fall back to the selected palette with a deduplicated warning. Function and method, or type and class, are separate keys. All 39 keys, preset colors and copyable settings appear below; validation boundaries remain in the [Chinese configuration and validation guide](../validation/code-preview-fixed-colors.zh-CN.md).
+
+A custom base color applies to its subcategories unless a more specific color is set. For example, `globalVariable` overrides `variable` for globals. Scope, function pointers and indirect calls depend on provider data. Indirect calls take precedence over pointer coloring, and file scope takes precedence over static storage. Syntax highlighting also recognizes `goto` labels, `[[nodiscard]]`, `__VA_ARGS__`, member access, escapes and format placeholders.
+
+With Built-in Index, Code Preview uses TextMate to classify the current document, including unsaved edits. It falls back to line-by-line highlighting for files above 2 MiB or when a batch fails or exceeds 250 ms. `cInsight.codePreview.semanticHighlighting` controls the symbol layer for all three engines. Built-in Index overlays its own classifications on the initial and newly loaded lines, with a wait of at most 250 ms or the configured semantic token timeout, whichever is shorter. Turning it off keeps TextMate coloring. Color-setting and theme changes update a dedicated style element without replacing source HTML, clearing token/scroll caches, querying the engine, or changing lock/history state. Hidden views defer style work until shown or ready. Deprecated symbols retain their strikethrough.
 
 ##### 3.2.4.1 Default fixed-palette colors
 
-With `cInsight.codePreview.tokenColors` omitted or `{}`, the fixed schemes use the following 22 categories. Theme mode uses public theme variables and has no theme-independent hex table. Classification depends on the engine. Identifiers not classified during lexical fallback use the plain foreground.
+With `cInsight.codePreview.tokenColors` omitted or `{}`, the fixed schemes use the following 39 categories. Theme mode uses public theme variables and has no theme-independent hex table. Classification depends on the engine. Identifiers not classified during lexical fallback use the plain foreground.
 
-| Category key | Meaning | Fixed dark | Fixed light |
-| --- | --- | --- | --- |
-| `namespace` | namespace | `#4EC9B0` | `#267F99` |
-| `type` | type | `#4EC9B0` | `#267F99` |
-| `class` | class | `#4EC9B0` | `#267F99` |
-| `struct` | struct | `#4EC9B0` | `#267F99` |
-| `interface` | interface | `#4EC9B0` | `#267F99` |
-| `enum` | enum | `#4EC9B0` | `#267F99` |
-| `typeParameter` | typeParameter | `#4EC9B0` | `#267F99` |
-| `function` | function | `#DCDCAA` | `#795E26` |
-| `method` | method | `#DCDCAA` | `#795E26` |
-| `variable` | variable | `#9CDCFE` | `#001080` |
-| `parameter` | parameter | `#9CDCFE` | `#001080` |
-| `property` | property | `#9CDCFE` | `#001080` |
-| `enumMember` | enumMember | `#B5CEA8` | `#098658` |
-| `event` | event | `#9CDCFE` | `#001080` |
-| `macro` | macro | `#C586C0` | `#AF00DB` |
-| `label` | label | `#C8C8C8` | `#000000` |
-| `decorator` | decorator | `#DCDCAA` | `#795E26` |
-| `keyword` | keyword | `#C586C0` | `#0000FF` |
-| `string` | string | `#CE9178` | `#A31515` |
-| `comment` | comment | `#6A9955` | `#008000` |
-| `number` | number | `#B5CEA8` | `#098658` |
-| `operator` | operator | `#D4D4D4` | `#000000` |
+| Category key | Meaning | Fixed dark | Fixed light | Source Dark |
+| --- | --- | --- | --- | --- |
+| `namespace` | namespace | `#4EC9B0` | `#267F99` | `#76BCC0` |
+| `type` | type | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `class` | class | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `struct` | struct | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `interface` | interface | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `enum` | enum | `#4EC9B0` | `#267F99` | `#62D0B9` |
+| `typeParameter` | typeParameter | `#4EC9B0` | `#267F99` | `#8FD5C2` |
+| `function` | function | `#DCDCAA` | `#795E26` | `#E7C279` |
+| `method` | method | `#DCDCAA` | `#795E26` | `#E7C279` |
+| `variable` | variable | `#9CDCFE` | `#001080` | `#CED6E0` |
+| `parameter` | parameter | `#9CDCFE` | `#001080` | `#85CAFF` |
+| `property` | property | `#9CDCFE` | `#001080` | `#B7A9EB` |
+| `enumMember` | enumMember | `#B5CEA8` | `#098658` | `#B3D98C` |
+| `event` | event | `#9CDCFE` | `#001080` | `#B7A9EB` |
+| `macro` | macro | `#C586C0` | `#AF00DB` | `#E19BD7` |
+| `label` | label | `#C8C8C8` | `#000000` | `#E49CB5` |
+| `decorator` | decorator | `#DCDCAA` | `#795E26` | `#CE9BDE` |
+| `keyword` | keyword | `#C586C0` | `#0000FF` | `#EF92A9` |
+| `string` | string | `#CE9178` | `#A31515` | `#E9AF87` |
+| `comment` | comment | `#6A9955` | `#008000` | `#839C8A` |
+| `number` | number | `#B5CEA8` | `#098658` | `#AED48B` |
+| `operator` | operator | `#D4D4D4` | `#000000` | `#A8B5C6` |
+| `functionDefinition` | Function definition | `#FFE495` | `#634414` | `#F8D68A` |
+| `methodDefinition` | Method definition | `#F8D68A` | `#704113` | `#F8D68A` |
+| `localVariable` | Local variable | `#9CDCFE` | `#001080` | `#CED6E0` |
+| `globalVariable` | Global variable | `#FFBA92` | `#924421` | `#FFAC86` |
+| `fileVariable` | File-local variable | `#F3A479` | `#934F0C` | `#F4A478` |
+| `staticVariable` | Static variable | `#F5A879` | `#8D4910` | `#F4A478` |
+| `functionPointer` | Function pointer | `#C0A8FF` | `#6438A5` | `#C1A7F3` |
+| `indirectCall` | Indirect call | `#FFD08A` | `#865700` | `#F6CC88` |
+| `macroDefinition` | Macro definition | `#EAA4DA` | `#952884` | `#E19BD7` |
+| `directive` | Preprocessor directive | `#B693D9` | `#793696` | `#B48ACA` |
+| `primitive` | Primitive type | `#75BFFF` | `#125CA1` | `#89AFE3` |
+| `modifier` | Declaration modifier | `#89AAE2` | `#345B95` | `#9EAED3` |
+| `escape` | Escape sequence | `#D7BA7D` | `#955800` | `#E7C279` |
+| `format` | Format placeholder | `#F6CA83` | `#85430D` | `#E7C279` |
+| `variadic` | Variadic macro placeholder | `#E6A1C8` | `#8F2865` | `#E19BD7` |
+| `memberAccess` | Member and scope access | `#B4C5D9` | `#485971` | `#A8B5C6` |
+| `attribute` | Attribute | `#D9B2F3` | `#814487` | `#CE9BDE` |
 
 The source-surface defaults below are not supported `tokenColors` category keys:
 
-| Source element | Fixed dark | Fixed light |
-| --- | --- | --- |
-| Source background | `#1E1E1E` | `#FFFFFF` |
-| Plain text / unclassified identifiers | `#D4D4D4` | `#000000` |
-| Line numbers | `#858585` | `#6E7681` |
-| Target line background | `#264F78` | `#DCEBFA` |
-| Target line left border | `#007ACC` | `#007ACC` |
-| Target symbol background | `#5B4B18` | `#FFF2B2` |
-| Target symbol outline | `#D7BA7D` | `#B89500` |
+| Source element | Fixed dark | Fixed light | Source Dark |
+| --- | --- | --- | --- |
+| Source background | `#1E1E1E` | `#FFFFFF` | `#161B22` |
+| Plain text / unclassified identifiers | `#D4D4D4` | `#000000` | `#C7CED8` |
+| Line numbers | `#858585` | `#6E7681` | `#8090A3` |
+| Target line background | `#264F78` | `#DCEBFA` | `#24394B` |
+| Target line left border | `#007ACC` | `#007ACC` | `#60B9D4` |
+| Target symbol background | `#5B4B18` | `#FFF2B2` | `#534327` |
+| Target symbol outline | `#D7BA7D` | `#B89500` | `#DDB568` |
 
 ##### 3.2.4.2 settings.json examples and reset
 

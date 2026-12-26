@@ -2284,13 +2284,15 @@
           "enum": [
             "theme",
             "fixed-dark",
-            "fixed-light"
+            "fixed-light",
+            "source-dark"
           ],
           "default": "theme",
           "enumDescriptions": [
             "%configuration.cInsight.codePreview.colorScheme.theme%",
             "%configuration.cInsight.codePreview.colorScheme.fixedDark%",
-            "%configuration.cInsight.codePreview.colorScheme.fixedLight%"
+            "%configuration.cInsight.codePreview.colorScheme.fixedLight%",
+            "%configuration.cInsight.codePreview.colorScheme.sourceDark%"
           ],
           "description": "%configuration.cInsight.codePreview.colorScheme.description%"
         },
@@ -2487,6 +2489,91 @@
                   "body": "#B5CEA8"
                 }
               ]
+            },
+            "functionDefinition": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#FFE495" }]
+            },
+            "methodDefinition": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#F8D68A" }]
+            },
+            "localVariable": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#9CDCFE" }]
+            },
+            "globalVariable": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#FFBA92" }]
+            },
+            "fileVariable": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#F3A479" }]
+            },
+            "staticVariable": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#F5A879" }]
+            },
+            "functionPointer": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#C0A8FF" }]
+            },
+            "indirectCall": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#FFD08A" }]
+            },
+            "macroDefinition": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#EAA4DA" }]
+            },
+            "directive": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#B693D9" }]
+            },
+            "primitive": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#75BFFF" }]
+            },
+            "modifier": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#89AAE2" }]
+            },
+            "escape": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#D7BA7D" }]
+            },
+            "format": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#F6CA83" }]
+            },
+            "variadic": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#E6A1C8" }]
+            },
+            "memberAccess": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#B4C5D9" }]
+            },
+            "attribute": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "defaultSnippets": [{ "body": "#D9B2F3" }]
             },
             "operator": {
               "type": "string",

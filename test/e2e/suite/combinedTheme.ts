@@ -12,6 +12,7 @@ interface Inspection {
   theme: string;
   body: Record<string, string>;
   code?: Record<string, string>;
+  samples?: string[];
   input?: Record<string, string>;
   menu?: Record<string, string>;
   selected?: Record<string, string>;
@@ -38,6 +39,14 @@ window.addEventListener('message',event=>{
   if(event.data?.type!=='themeProbe')return;
   const code=document.querySelector('.code'),scroll=code||document.querySelector('#tree,#results');
   const input=document.querySelector('input');
+  const samples=code&&["sem-function sem-mod-definition","sem-parameter","sem-variable sem-mod-globalScope",
+    "sem-property sem-mod-functionPointer sem-mod-indirectCall","syn-escape"].map(classes=>{
+    const span=document.createElement('span');span.className="sem "+classes;
+    code.append(span);
+    const color=getComputedStyle(span).color;
+    span.remove();
+    return color;
+  });
   if(event.data.seed){
     document.body.dataset.marker='retained';document.body.classList.add('ci-local-class');
     if(input)input.value='keep this query';
@@ -45,6 +54,7 @@ window.addEventListener('message',event=>{
   }
   testApi.postMessage({type:'themeInspection',request:event.data.request,result:{
     theme:document.body.getAttribute('data-vscode-theme-kind'),
+    samples,
     body:properties(document.body,['font-family','font-size','font-weight','color','background-color','padding']),
     code:properties(document.querySelector('.line > code'),['font-family','font-size','font-weight','line-height','background-color','padding','border-radius']),
     input:properties(input,['font-family','font-size','color','background-color','border-color']),
@@ -115,6 +125,7 @@ export async function verifyCombinedTheme(): Promise<void> {
       preview: previewHtml,
       fixedPreview: previewHtml.replace(/(<style id="preview-colors">)[\s\S]*?(<\/style>)/,`$1${previewColorStyle("fixed-dark",{}).css}$2`),
       lightPreview: previewHtml.replace(/(<style id="preview-colors">)[\s\S]*?(<\/style>)/,`$1${previewColorStyle("fixed-light",{}).css}$2`),
+      sourcePreview: previewHtml.replace(/(<style id="preview-colors">)[\s\S]*?(<\/style>)/,`$1${previewColorStyle("source-dark",{}).css}$2`),
       symbols: renderResultTreeWebview({nonce,cspSource:combined.webview.cspSource,iconsUri:"",label:"Symbols",collapseTitle:"Collapse",filterTitle:"Filter",expandTitle:"Expand",collapseNodeTitle:"Collapse",persistentFilter:true}),
       workspaceSymbols: renderSymbolSearchWebview({nonce,cspSource:combined.webview.cspSource,placeholder:"Search",clearTitle:"Clear",resultsLabel:"Symbols"}),
     };
@@ -156,6 +167,10 @@ export async function verifyCombinedTheme(): Promise<void> {
         const native=await inspect(natives.get(role)!),embedded=await inspect(combined,role);
         assert.deepEqual(embedded.body,native.body,`${theme}: ${role} interface font/color/padding differs`);
         assert.deepEqual(embedded.code,native.code,`${theme}: ${role} source font/line styling differs`);
+        assert.deepEqual(embedded.samples,native.samples,`${theme}: ${role} token colors differ`);
+        if(role==="sourcePreview")assert.deepEqual(embedded.samples,[
+          "rgb(248, 214, 138)", "rgb(133, 202, 255)", "rgb(255, 172, 134)", "rgb(246, 204, 136)", "rgb(231, 194, 121)",
+        ]);
         assert.deepEqual(embedded.input,native.input,`${theme}: ${role} input differs`);
         assert.deepEqual(embedded.menu,native.menu,`${theme}: ${role} menu differs`);
         assert.deepEqual(embedded.selected,native.selected,`${theme}: ${role} selection differs`);
@@ -172,6 +187,7 @@ export async function verifyCombinedTheme(): Promise<void> {
         }
         if(role==="fixedPreview")assert.equal(embedded.background,"rgb(30, 30, 30)","The host theme must not replace the fixed palette");
         if(role==="lightPreview")assert.equal(embedded.background,"rgb(255, 255, 255)","The host theme must not replace the fixed light palette");
+        if(role==="sourcePreview")assert.equal(embedded.background,"rgb(22, 27, 34)","Source Dark must keep its background");
       }
       console.log(`COMBINED_THEME: ${theme}: native/embedded fonts, controls, scrollbars and retained DOM/scroll match.`);
     }
