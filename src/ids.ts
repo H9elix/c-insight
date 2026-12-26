@@ -144,6 +144,12 @@ export const COMMANDS = {
   REFERENCES_EXPAND_ALL: "cInsight.references.expandAll",
   SYMBOLS_EXPAND_ALL: "cInsight.symbols.expandAll",
   STATUS_EXPAND_ALL: "cInsight.status.expandAll",
+  CONTEXT_REFRESH: "cInsight.context.refresh",
+  PREVIEW_REFRESH: "cInsight.preview.refresh",
+  REFERENCES_REFRESH: "cInsight.references.refresh",
+  CALLERS_REFRESH: "cInsight.callers.refresh",
+  CALLEES_REFRESH: "cInsight.callees.refresh",
+  SYMBOLS_REFRESH: "cInsight.symbols.refresh",
 } as const;
 
 export const INTERNAL_COMMANDS = {

@@ -345,6 +345,19 @@ export class CallHierarchyRepository {
     return summarizeMicrosoftCalleeEvidence(this.microsoftOutgoingEvidence.values());
   }
 
+  invalidateDirection(direction: "incoming" | "outgoing"): void {
+    this.ensureFresh();
+    if (direction === "incoming") {
+      this.incomingCache.clear();
+      this.expandedMacroTargetCache.clear();
+      this.microsoftIncomingEvidence.clear();
+    } else {
+      this.outgoingCache.clear();
+      this.microsoftOutgoingEvidence.clear();
+    }
+    this.symbolLocationCache.clear();
+  }
+
   invalidate(): void {
     this.dirty = false;
     this.clearCaches();

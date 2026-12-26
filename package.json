@@ -951,6 +951,36 @@
         "command": "cInsight.status.expandAll",
         "title": "%command.cInsight.status.expandAll.title%",
         "icon": "$(expand-all)"
+      },
+      {
+        "command": "cInsight.context.refresh",
+        "title": "%command.cInsight.context.refresh.title%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cInsight.preview.refresh",
+        "title": "%command.cInsight.preview.refresh.title%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cInsight.references.refresh",
+        "title": "%command.cInsight.references.refresh.title%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cInsight.callers.refresh",
+        "title": "%command.cInsight.callers.refresh.title%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cInsight.callees.refresh",
+        "title": "%command.cInsight.callees.refresh.title%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cInsight.symbols.refresh",
+        "title": "%command.cInsight.symbols.refresh.title%",
+        "icon": "$(refresh)"
       }
     ],
     "keybindings": [
@@ -1033,6 +1063,62 @@
         },
         {
           "command": "cInsight.status.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.context.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.preview.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.references.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.callers.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.callees.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.symbols.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.bookmarks.search",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.bookmarks.clearSearch",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.references.search",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.references.clearSearch",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.callers.search",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.callees.search",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.includes.search",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.includedBy.search",
           "when": "false"
         }
       ],
@@ -1200,16 +1286,6 @@
           "command": "cInsight.unpinCallHierarchy",
           "when": "view == cInsight.callees && cInsight.callHierarchyPinned",
           "group": "navigation@1"
-        },
-        {
-          "command": "cInsight.refresh",
-          "when": "view =~ /cInsight\\.(context|preview|references|callers|callees)/",
-          "group": "navigation@3"
-        },
-        {
-          "command": "cInsight.refresh",
-          "when": "view == cInsight.symbols",
-          "group": "navigation@2"
         },
         {
           "command": "cInsight.diagnostics.refresh",
@@ -1565,6 +1641,36 @@
           "command": "cInsight.subtypes.search",
           "when": "view == cInsight.subtypes && cInsight.clangdEngine",
           "group": "navigation@3"
+        },
+        {
+          "command": "cInsight.context.refresh",
+          "when": "view == cInsight.context",
+          "group": "navigation@2"
+        },
+        {
+          "command": "cInsight.preview.refresh",
+          "when": "view == cInsight.preview",
+          "group": "navigation@3"
+        },
+        {
+          "command": "cInsight.references.refresh",
+          "when": "view == cInsight.references",
+          "group": "navigation@3"
+        },
+        {
+          "command": "cInsight.callers.refresh",
+          "when": "view == cInsight.callers",
+          "group": "navigation@3"
+        },
+        {
+          "command": "cInsight.callees.refresh",
+          "when": "view == cInsight.callees",
+          "group": "navigation@3"
+        },
+        {
+          "command": "cInsight.symbols.refresh",
+          "when": "view == cInsight.symbols",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [

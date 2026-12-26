@@ -37,6 +37,7 @@ export function registerReferenceCommands(
         callRoots.length > 0,
         callRoots[0]?.raw.name,
         true,
+        target,
       );
       await views.focusView(VIEWS.REFERENCES);
     } catch (error) {

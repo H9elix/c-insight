@@ -304,5 +304,11 @@
   "command.cInsight.status.collapseAll.title": "C Insight：全部折叠",
   "command.cInsight.bookmarks.collapseAll.title": "C Insight：全部折叠",
   "command.cInsight.symbols.expandAll.title": "C Insight：全部展开",
-  "command.cInsight.status.expandAll.title": "C Insight：全部展开"
+  "command.cInsight.status.expandAll.title": "C Insight：全部展开",
+  "command.cInsight.context.refresh.title": "C Insight：刷新上下文",
+  "command.cInsight.preview.refresh.title": "C Insight：刷新代码预览",
+  "command.cInsight.references.refresh.title": "C Insight：刷新引用",
+  "command.cInsight.callers.refresh.title": "C Insight：刷新调用者",
+  "command.cInsight.callees.refresh.title": "C Insight：刷新被调用者",
+  "command.cInsight.symbols.refresh.title": "C Insight：刷新文档符号"
 }

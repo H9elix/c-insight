@@ -489,6 +489,7 @@ interface CallOccurrenceProbe {
 }
 
 interface CallHierarchyProbe {
+  incomingLabels: string[];
   incomingRoots: string[];
   outgoingRoots: string[];
   incomingRootLocations: LocationProbe[];
@@ -766,7 +767,23 @@ async function verifyFlatCallOccurrences(): Promise<void> {
   probeEditor.selection = new vscode.Selection(reportDefinition, reportDefinition);
   await vscode.commands.executeCommand("cInsight.showIncomingCalls");
   await waitForCallOccurrences("incoming", 5, "cInsight.showIncomingCalls", "Caller interaction root was not restored");
-  await verifySeparatedTreeInteraction("cInsight.callers", "add", false);
+  await vscode.commands.executeCommand("cInsight.pinCallHierarchy");
+  try {
+    const before = await vscode.commands.executeCommand<CallHierarchyProbe>("cInsight.test.callHierarchyState");
+    const other = findPosition(document, "int main", "main");
+    probeEditor.selection = new vscode.Selection(other, other);
+    await vscode.commands.executeCommand("cInsight.callers.refresh");
+    const refreshed = await vscode.commands.executeCommand<CallHierarchyProbe>("cInsight.test.callHierarchyState");
+    assert.deepEqual(refreshed.incomingRoots, ["report"]);
+    assert.equal(refreshed.incomingOccurrences.length, 5);
+    assert.deepEqual(refreshed.outgoingRoots, before.outgoingRoots);
+    assert.deepEqual(refreshed.outgoingOccurrences, before.outgoingOccurrences);
+    assert.ok(!refreshed.incomingLabels.some(label => label.startsWith("Pinned:")));
+    probeEditor.selection = new vscode.Selection(reportDefinition, reportDefinition);
+    await verifySeparatedTreeInteraction("cInsight.callers", "add", false);
+  } finally {
+    await vscode.commands.executeCommand("cInsight.unpinCallHierarchy");
+  }
 }
 
 async function verifyMacroCallers(): Promise<void> {

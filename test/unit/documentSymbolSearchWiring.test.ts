@@ -53,7 +53,7 @@ describe("document symbol persistent search wiring", () => {
     assert.equal(lock.group, "navigation@0"); assert.equal(unlock.group, lock.group);
     assert.match(lock.when, /!cInsight\.documentSymbolsLocked/); assert.match(unlock.when, /&& cInsight\.documentSymbolsLocked/);
     assert.equal(menus.find(item => item.command === "cInsight.documentSymbols.sort")?.group, "navigation@1");
-    assert.equal(menus.find(item => item.command === "cInsight.refresh" && item.when === "view == cInsight.symbols")?.group, "navigation@2");
+    assert.equal(menus.find(item => item.command === "cInsight.symbols.refresh" && item.when === "view == cInsight.symbols")?.group, "navigation@2");
     assert.deepEqual(manifest.contributes.configuration.properties["cInsight.documentSymbols.sortBy"].enum, ["position", "name", "type"]);
     assert.equal(manifest.contributes.configuration.properties["cInsight.documentSymbols.sortBy"].default, "position");
   });

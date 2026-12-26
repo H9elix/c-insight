@@ -12,6 +12,7 @@ import { isOutputDocument } from "../utils/documentEvents";
 import {
   cursorQueryDemandForEngine,
   CursorQueryDemand,
+  NavigationVisibility,
 } from "./navigationDemand";
 import {
   CursorFollowInputKind,
@@ -269,6 +270,56 @@ export class ContextController implements vscode.Disposable {
     this.cursorFollowSuppression.cancel(token);
   }
 
+  private readonly refreshes = new Map<keyof NavigationVisibility, vscode.CancellationTokenSource>();
+
+  /** Refresh only the requested surface, even if other pinned views display another symbol. */
+  async refreshView(role: keyof NavigationVisibility): Promise<void> {
+    if (role === "preview" && this.views.preview.hasLocation) {
+      this.views.preview.refresh();
+      return;
+    }
+    const target = this.views.refreshTarget(role);
+    const editor = vscode.window.activeTextEditor;
+    const uri = target?.uri ?? editor?.document.uri;
+    const position = target?.position ?? editor?.selection.active;
+    if (!uri || !position) return;
+    this.refreshes.get(role)?.cancel();
+    const request = new vscode.CancellationTokenSource();
+    this.refreshes.set(role, request);
+    const current = () => !request.token.isCancellationRequested && this.views.refreshTarget(role) === target;
+    try {
+      const document = await vscode.workspace.openTextDocument(uri);
+      if (!current() || !isCppDocument(document)) return;
+      const range = document.getWordRangeAtPosition(position);
+      if (target?.name && (!range || document.getText(range) !== target.name)) {
+        void vscode.window.showWarningMessage(vscode.l10n.t("C Insight: The original symbol moved or changed. Select it again to refresh."));
+        return;
+      }
+      const version = document.version;
+      const demand = cursorQueryDemandForEngine({
+        preview: role === "preview", context: role === "context", references: role === "references",
+        callers: role === "callers", callees: role === "callees",
+      }, this.analysis.analysisEngine);
+      if (role === "callers" || role === "callees") this.callRepository.invalidateDirection(role === "callers" ? "incoming" : "outgoing");
+      const base = await this.resolveBase(uri, position, this.generation, request.token, demand, undefined, current);
+      if (!base || !current()) return;
+      const references = demand.references
+        ? await this.analysis.references(uri, position, readConfiguration().includeDeclarationInReferences, request.token)
+        : [];
+      if (current() && document.version === version && !document.isClosed) {
+        await this.views.publishRefresh(role, {...base, references, detailsPending:false});
+      }
+    } catch (error) {
+      if (current()) {
+        this.output.error("Refresh", "View refresh failed: " + role, error);
+        void vscode.window.showWarningMessage(vscode.l10n.t("C Insight: Could not refresh this view. Check the C Insight output for details."));
+      }
+    } finally {
+      if (this.refreshes.get(role) === request) this.refreshes.delete(role);
+      request.dispose();
+    }
+  }
+
   async resolveNow(
     uri: vscode.Uri,
     position: vscode.Position,
@@ -356,6 +407,7 @@ export class ContextController implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.refreshes.forEach(request => request.cancel());
     this.cancelPending();
     this.editSelectionGuard.clear();
     this.cursorRefresh.clear();
@@ -369,6 +421,7 @@ export class ContextController implements vscode.Disposable {
     token: vscode.CancellationToken,
     demand: CursorQueryDemand,
     definitionRequest?: Promise<LocationResult[]>,
+    current: () => boolean = () => generation === this.generation,
   ): Promise<SymbolContext | undefined> {
     const definitionsRequest = demand.definitions
       ? definitionRequest ?? this.analysis.definition(uri, position, token)
@@ -401,7 +454,7 @@ export class ContextController implements vscode.Disposable {
           ? this.analysis.symbolInfo(uri, position, token).catch(() => undefined)
           : undefined,
       ]);
-    if (generation !== this.generation || token.isCancellationRequested) {
+    if (!current() || token.isCancellationRequested) {
       return undefined;
     }
     // Preview-only / Microsoft demand may omit roots entirely. Before the
@@ -414,7 +467,7 @@ export class ContextController implements vscode.Disposable {
         resolvedHover = await queryHover();
       }
     }
-    if (generation !== this.generation || token.isCancellationRequested) return undefined;
+    if (!current() || token.isCancellationRequested) return undefined;
     const macroName = callRoots[0]?.macroCallerScope?.name;
     const name = macroName ?? symbolInfo?.name ?? callRoots[0]?.raw.name;
     const qualifiedName =

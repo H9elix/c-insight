@@ -7,7 +7,7 @@ import { ContextController } from "../context/contextController";
 import { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
 import { NavigationHistoryExplorer } from "../history/navigationHistoryExplorer";
 import { IncludeHierarchyExplorer } from "../includeHierarchy/includeHierarchyExplorer";
-import { COMMANDS, type CommandId } from "../ids";
+import { COMMANDS, VIEWS, type CommandId } from "../ids";
 import { WorkspaceSessionManager } from "../session/workspaceSession";
 import { SymbolSearchExplorer } from "../symbols/symbolSearchExplorer";
 import { TypeHierarchyExplorer } from "../typeHierarchy/typeHierarchyExplorer";
@@ -37,9 +37,11 @@ export interface CommandDependencies {
   textSearch: TextSearchExplorer;
   combinedViews: CombinedViewManager;
   viewDiscovery: ViewDiscovery;
+  refreshSymbols(): void;
 }
 
-const queries = new Set<CommandId>([COMMANDS.GO_TO_DEFINITION, COMMANDS.FIND_REFERENCES,
+const queries = new Set<CommandId>([COMMANDS.CONTEXT_REFRESH, COMMANDS.PREVIEW_REFRESH, COMMANDS.CALLERS_REFRESH,
+  COMMANDS.CALLEES_REFRESH, COMMANDS.REFERENCES_REFRESH, COMMANDS.SYMBOLS_REFRESH, COMMANDS.GO_TO_DEFINITION, COMMANDS.FIND_REFERENCES,
   COMMANDS.SHOW_INCOMING_CALLS, COMMANDS.SHOW_OUTGOING_CALLS, COMMANDS.SEARCH_SYMBOLS,
   COMMANDS.SYMBOL_SEARCH_REFRESH, COMMANDS.RELATIONSHIP_GRAPH_SHOW, COMMANDS.REFRESH]);
 const requireEngine = new Set<CommandId>([COMMANDS.RESTART_CLANGD, COMMANDS.SESSION_RESTORE,
@@ -62,13 +64,25 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
     return editor ? { uri: editor.document.uri, position: editor.selection.active } : undefined;
   };
   const d = dependencies;
-  for (const id of [
-    COMMANDS.CALLERS_COLLAPSE_ALL, COMMANDS.CALLEES_COLLAPSE_ALL,
-    COMMANDS.INCLUDES_COLLAPSE_ALL, COMMANDS.INCLUDED_BY_COLLAPSE_ALL,
-    COMMANDS.SUPERTYPES_COLLAPSE_ALL, COMMANDS.SUBTYPES_COLLAPSE_ALL,
-    COMMANDS.BOOKMARKS_COLLAPSE_ALL, COMMANDS.REFERENCES_COLLAPSE_ALL, COMMANDS.REFERENCES_EXPAND_ALL,
-    COMMANDS.SYMBOLS_COLLAPSE_ALL, COMMANDS.SYMBOLS_EXPAND_ALL, COMMANDS.STATUS_COLLAPSE_ALL, COMMANDS.STATUS_EXPAND_ALL,
-  ]) register(id, () => d.views.setBranches(id.slice(0, id.lastIndexOf(".")), id.endsWith(".expandAll")));
+  register(COMMANDS.CALLERS_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.CALLERS, false));
+  register(COMMANDS.CALLEES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.CALLEES, false));
+  register(COMMANDS.INCLUDES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.INCLUDES, false));
+  register(COMMANDS.INCLUDED_BY_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.INCLUDED_BY, false));
+  register(COMMANDS.SUPERTYPES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.SUPERTYPES, false));
+  register(COMMANDS.SUBTYPES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.SUBTYPES, false));
+  register(COMMANDS.BOOKMARKS_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.BOOKMARKS, false));
+  register(COMMANDS.REFERENCES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.REFERENCES, false));
+  register(COMMANDS.REFERENCES_EXPAND_ALL, () => d.views.setBranches(VIEWS.REFERENCES, true));
+  register(COMMANDS.SYMBOLS_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.SYMBOLS, false));
+  register(COMMANDS.SYMBOLS_EXPAND_ALL, () => d.views.setBranches(VIEWS.SYMBOLS, true));
+  register(COMMANDS.STATUS_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.STATUS, false));
+  register(COMMANDS.STATUS_EXPAND_ALL, () => d.views.setBranches(VIEWS.STATUS, true));
+  register(COMMANDS.SYMBOLS_REFRESH, () => d.refreshSymbols());
+  register(COMMANDS.CONTEXT_REFRESH, () => d.controller.refreshView("context"));
+  register(COMMANDS.PREVIEW_REFRESH, () => d.controller.refreshView("preview"));
+  register(COMMANDS.REFERENCES_REFRESH, () => d.controller.refreshView("references"));
+  register(COMMANDS.CALLERS_REFRESH, () => d.controller.refreshView("callers"));
+  register(COMMANDS.CALLEES_REFRESH, () => d.controller.refreshView("callees"));
   register(COMMANDS.HISTORY_BACK, () => d.views.preview.moveHistory(-1));
   register(COMMANDS.HISTORY_FORWARD, () => d.views.preview.moveHistory(1));
   registerViewCommands(register, d.viewDiscovery);

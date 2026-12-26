@@ -495,6 +495,7 @@ export async function activate(
       combinedViews,
       textSearch,
       viewDiscovery,
+      refreshSymbols: () => scheduleDocumentSymbols(vscode.window.activeTextEditor, 0),
     },
   );
   viewDiscovery.ready();

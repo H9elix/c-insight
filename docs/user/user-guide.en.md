@@ -702,7 +702,7 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Check Project Setup | `cInsight.setup` | Command Palette |
 | Open View… | `cInsight.openView` | Command Palette; Editor context menu |
 | Create Combined View | `cInsight.combinedViews.create` | Command Palette |
-| Manage Combined View | `cInsight.combinedViews.manage` | Command Palette; View title |
+| Manage Combined View | `cInsight.combinedViews.manage` | Command Palette |
 | About | `cInsight.about` | Command Palette |
 | Show Relationship Graph | `cInsight.relationshipGraph.show` | Command Palette; Editor context menu |
 | Show File Relationship Graph | `cInsight.relationshipGraph.showFile` | Command Palette; Editor context menu |
@@ -711,35 +711,35 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Export Relationship Graph as Mermaid | `cInsight.relationshipGraph.exportMermaid` | Command Palette |
 | Go to Definition | `cInsight.goToDefinition` | Command Palette; Editor context menu → C Insight: Symbol Navigation; Keybinding `f12` |
 | Find All References | `cInsight.findReferences` | Command Palette; Editor context menu → C Insight: Symbol Navigation; Keybinding `shift+f12` |
-| Show Incoming Calls | `cInsight.showIncomingCalls` | Command Palette; Editor context menu → C Insight: Symbol Navigation; Callers title |
+| Show Incoming Calls | `cInsight.showIncomingCalls` | Command Palette; Editor context menu → C Insight: Symbol Navigation |
 | Show Expanded Function Callers | `cInsight.callers.showExpandedTarget` | Command Palette; Callers title; Tree item context menu |
-| Show Outgoing Calls | `cInsight.showOutgoingCalls` | Command Palette; Editor context menu → C Insight: Symbol Navigation; Callees title |
+| Show Outgoing Calls | `cInsight.showOutgoingCalls` | Command Palette; Editor context menu → C Insight: Symbol Navigation |
 | Pin Context | `cInsight.pinContext` | Command Palette; Context title |
 | Unpin Context | `cInsight.unpinContext` | Command Palette; Context title |
 | Pin References | `cInsight.pinReferences` | Command Palette; References title |
 | Unpin References | `cInsight.unpinReferences` | Command Palette; References title |
 | Pin Callers and Callees | `cInsight.pinCallHierarchy` | Command Palette; Callers title; Callees title |
 | Unpin Callers and Callees | `cInsight.unpinCallHierarchy` | Command Palette; Callers title; Callees title |
-| Refresh | `cInsight.refresh` | Command Palette; View title; Document Symbols title |
-| Restart clangd | `cInsight.restartClangd` | Command Palette; Project Diagnostics title |
+| Refresh | `cInsight.refresh` | Command Palette |
+| Restart clangd | `cInsight.restartClangd` | Command Palette |
 | Restore Provider Settings | `cInsight.restoreProviderSettings` | Command Palette |
 | Sync Code Preview Colors to Editor | `cInsight.syncPreviewColors` | Command Palette |
 | Restore Original Editor Colors | `cInsight.restoreEditorColors` | Command Palette |
 | Refresh Project Diagnostics | `cInsight.diagnostics.refresh` | Command Palette; Project Diagnostics title |
 | Open Project Diagnostics | `cInsight.openProjectDiagnostics` | Command Palette |
-| Show clangd Log | `cInsight.diagnostics.showClangdLog` | Command Palette; Project Diagnostics title |
+| Show clangd Log | `cInsight.diagnostics.showClangdLog` | Command Palette |
 | Copy Project Diagnostics Report | `cInsight.diagnostics.copyReport` | Command Palette; Project Diagnostics title |
 | Export Project Diagnostics as Text | `cInsight.diagnostics.exportText` | Command Palette |
 | Export Project Diagnostics as JSON | `cInsight.diagnostics.exportJson` | Command Palette; Project Diagnostics title |
 | Restart Background Indexing | `cInsight.index.refresh` | Compatibility command (hidden) |
-| Update Built-in Index | `cInsight.builtin.updateIndex` | Command Palette; Project Diagnostics title |
-| Force Rebuild Built-in Index… | `cInsight.builtin.rebuildIndex` | Command Palette; Project Diagnostics title |
-| Select Compilation Database | `cInsight.diagnostics.selectCompilationDatabase` | Command Palette; Project Diagnostics title |
+| Update Built-in Index | `cInsight.builtin.updateIndex` | Command Palette |
+| Force Rebuild Built-in Index… | `cInsight.builtin.rebuildIndex` | Command Palette |
+| Select Compilation Database | `cInsight.diagnostics.selectCompilationDatabase` | Command Palette |
 | Use Automatic Compilation Database Detection | `cInsight.diagnostics.clearCompilationDatabase` | Command Palette |
 | Open Location | `cInsight.openLocation` | Command Palette; Tree item context menu |
-| Search Workspace Symbols | `cInsight.searchSymbols` | Command Palette; Symbol Search title |
+| Search Workspace Symbols | `cInsight.searchSymbols` | Command Palette |
 | Refresh Workspace Symbol Search | `cInsight.symbolSearch.refresh` | Command Palette; Symbol Search title |
-| Clear Workspace Symbol Search | `cInsight.symbolSearch.clear` | Command Palette; Symbol Search title |
+| Clear Workspace Symbol Search | `cInsight.symbolSearch.clear` | Command Palette |
 | Group Workspace Symbols | `cInsight.symbolSearch.groupBy` | Command Palette; Symbol Search title |
 | Filter Workspace Symbol Types | `cInsight.symbolSearch.filterKinds` | Command Palette; Symbol Search title |
 | Filter Navigation History | `cInsight.history.filter` | Command Palette; Navigation History title |
@@ -750,8 +750,8 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Change Bookmark Group | `cInsight.bookmarks.changeGroup` | Command Palette; Tree item context menu |
 | Delete Bookmark | `cInsight.bookmarks.delete` | Command Palette; Tree item context menu |
 | Refresh Bookmarks | `cInsight.bookmarks.refresh` | Command Palette; Bookmarks title |
-| Filter Bookmarks | `cInsight.bookmarks.search` | Command Palette; Bookmarks title |
-| Clear Bookmark Filter | `cInsight.bookmarks.clearSearch` | Command Palette; Bookmarks title |
+| Filter Bookmarks | `cInsight.bookmarks.search` | Compatibility command (hidden) |
+| Clear Bookmark Filter | `cInsight.bookmarks.clearSearch` | Compatibility command (hidden) |
 | Sort Bookmarks | `cInsight.bookmarks.sort` | Command Palette; Bookmarks title |
 | Import Bookmarks | `cInsight.bookmarks.import` | Command Palette; Bookmarks title |
 | Export Bookmarks | `cInsight.bookmarks.export` | Command Palette; Bookmarks title; Tree item context menu |
@@ -759,8 +759,8 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Delete Bookmark Group | `cInsight.bookmarks.deleteGroup` | Command Palette; Tree item context menu |
 | Restore Previous Workspace Session | `cInsight.session.restore` | Command Palette |
 | Clear Saved Workspace Session | `cInsight.session.clear` | Command Palette |
-| Filter References | `cInsight.references.search` | Command Palette; References title |
-| Clear Reference Filter | `cInsight.references.clearSearch` | Command Palette |
+| Filter References | `cInsight.references.search` | Compatibility command (hidden) |
+| Clear Reference Filter | `cInsight.references.clearSearch` | Compatibility command (hidden) |
 | Change Reference Grouping | `cInsight.references.groupBy` | Command Palette; References title |
 | Change Reference Scope | `cInsight.references.scope` | Command Palette; References title |
 | Filter References by Confidence or Evidence | `cInsight.references.filterEvidence` | Command Palette; References title |
@@ -771,15 +771,13 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Export References as Text | `cInsight.references.exportText` | Command Palette |
 | Export References as JSON | `cInsight.references.exportJson` | Command Palette |
 | Open Reference List in Editor | `cInsight.references.openList` | Command Palette |
-| Expand All Reference Groups | `cInsight.references.expandAll` | Command Palette |
-| Collapse All Reference Groups | `cInsight.references.collapseAll` | Command Palette |
 | Toggle Callers Layout (Vertical List / Horizontal Tree) | `cInsight.callers.toggleLayout` | Command Palette; Callers title |
 | Toggle Callees Layout (Vertical List / Horizontal Tree) | `cInsight.callees.toggleLayout` | Command Palette; Callees title |
 | Expand Callers to Depth | `cInsight.callers.expandToDepth` | Command Palette; Callers title |
 | Expand Callees to Depth | `cInsight.callees.expandToDepth` | Command Palette; Callees title |
 | Stop Call Hierarchy Expansion | `cInsight.callHierarchy.stopExpansion` | Command Palette; Callers title; Callees title |
-| Search Loaded Callers | `cInsight.callers.search` | Command Palette; Callers title |
-| Search Loaded Callees | `cInsight.callees.search` | Command Palette; Callees title |
+| Search Loaded Callers | `cInsight.callers.search` | Compatibility command (hidden) |
+| Search Loaded Callees | `cInsight.callees.search` | Compatibility command (hidden) |
 | Export Callers as Text | `cInsight.callers.exportText` | Command Palette; Callers title |
 | Export Callers as JSON | `cInsight.callers.exportJson` | Command Palette; Callers title |
 | Export Callees as Text | `cInsight.callees.exportText` | Command Palette; Callees title |
@@ -792,9 +790,9 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Show Subtypes | `cInsight.typeHierarchy.showSubtypes` | Command Palette; Editor context menu → C Insight: Symbol Navigation; Subtypes title |
 | Expand Supertypes to Depth | `cInsight.supertypes.expandToDepth` | Command Palette; Supertypes title |
 | Expand Subtypes to Depth | `cInsight.subtypes.expandToDepth` | Command Palette; Subtypes title |
-| Stop Type Hierarchy Expansion | `cInsight.typeHierarchy.stopExpansion` | Command Palette; Supertypes title |
-| Search Loaded Supertypes | `cInsight.supertypes.search` | Command Palette; Supertypes title |
-| Search Loaded Subtypes | `cInsight.subtypes.search` | Command Palette; Subtypes title |
+| Stop Type Hierarchy Expansion | `cInsight.typeHierarchy.stopExpansion` | Command Palette; Supertypes title; Subtypes title |
+| Filter Loaded Supertypes | `cInsight.supertypes.search` | Command Palette; Supertypes title |
+| Filter Loaded Subtypes | `cInsight.subtypes.search` | Command Palette; Subtypes title |
 | Export Supertypes as Text | `cInsight.supertypes.exportText` | Command Palette; Supertypes title |
 | Export Supertypes as JSON | `cInsight.supertypes.exportJson` | Command Palette; Supertypes title |
 | Export Supertypes as Mermaid | `cInsight.supertypes.exportMermaid` | Command Palette; Supertypes title |
@@ -807,8 +805,8 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Expand Included By to Depth | `cInsight.includedBy.expandToDepth` | Command Palette; Included By title |
 | Stop Includes Expansion | `cInsight.includes.stopExpansion` | Command Palette; Includes title |
 | Stop Included By Expansion | `cInsight.includedBy.stopExpansion` | Command Palette; Included By title |
-| Search Loaded Includes | `cInsight.includes.search` | Command Palette; Includes title |
-| Search Loaded Included By | `cInsight.includedBy.search` | Command Palette; Included By title |
+| Search Loaded Includes | `cInsight.includes.search` | Compatibility command (hidden) |
+| Search Loaded Included By | `cInsight.includedBy.search` | Compatibility command (hidden) |
 | Export Includes as Text | `cInsight.includes.exportText` | Command Palette; Includes title |
 | Export Includes as JSON | `cInsight.includes.exportJson` | Command Palette; Includes title |
 | Export Includes as Mermaid | `cInsight.includes.exportMermaid` | Command Palette; Includes title |
@@ -825,6 +823,27 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Search Text… | `cInsight.searchText` | Command Palette |
 | Run Text Search | `cInsight.textSearch.run` | Command Palette; Search & Replace title |
 | Cancel Text Search | `cInsight.textSearch.cancel` | Command Palette; Search & Replace title |
-| Open Results Window | `cInsight.textSearch.openResults` | Command Palette |
+| Open Results Window | `cInsight.textSearch.openResults` | Command Palette; Search & Replace title |
+| Go Back | `cInsight.history.back` | Compatibility command (hidden); Navigation History title |
+| Go Forward | `cInsight.history.forward` | Compatibility command (hidden); Navigation History title |
+| Collapse All | `cInsight.callers.collapseAll` | Compatibility command (hidden); Callers title |
+| Collapse All | `cInsight.callees.collapseAll` | Compatibility command (hidden); Callees title |
+| Collapse All | `cInsight.supertypes.collapseAll` | Compatibility command (hidden); Supertypes title |
+| Collapse All | `cInsight.subtypes.collapseAll` | Compatibility command (hidden); Subtypes title |
+| Collapse All | `cInsight.includes.collapseAll` | Compatibility command (hidden); Includes title |
+| Collapse All | `cInsight.includedBy.collapseAll` | Compatibility command (hidden); Included By title |
+| Collapse All | `cInsight.references.collapseAll` | Command Palette; References title |
+| Collapse All | `cInsight.symbols.collapseAll` | Compatibility command (hidden); Document Symbols title |
+| Collapse All | `cInsight.status.collapseAll` | Compatibility command (hidden); Project Diagnostics title |
+| Collapse All | `cInsight.bookmarks.collapseAll` | Compatibility command (hidden); Bookmarks title |
+| Expand All | `cInsight.references.expandAll` | Command Palette; References title |
+| Expand All | `cInsight.symbols.expandAll` | Compatibility command (hidden); Document Symbols title |
+| Expand All | `cInsight.status.expandAll` | Compatibility command (hidden); Project Diagnostics title |
+| Refresh Context | `cInsight.context.refresh` | Compatibility command (hidden); Context title |
+| Refresh Code Preview | `cInsight.preview.refresh` | Compatibility command (hidden); Code Preview title |
+| Refresh References | `cInsight.references.refresh` | Compatibility command (hidden); References title |
+| Refresh Callers | `cInsight.callers.refresh` | Compatibility command (hidden); Callers title |
+| Refresh Callees | `cInsight.callees.refresh` | Compatibility command (hidden); Callees title |
+| Refresh Document Symbols | `cInsight.symbols.refresh` | Compatibility command (hidden); Document Symbols title |
 
 <!-- GENERATED COMMAND REFERENCE END -->

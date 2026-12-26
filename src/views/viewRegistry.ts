@@ -130,7 +130,7 @@ export class ViewRegistry implements vscode.Disposable {
     level: "reliable",
     issues: [],
   };
-  private callResultsStaleReason?: string;
+  private readonly callResultsStaleReason: Partial<Record<"incoming" | "outgoing", string>> = {};
   private callHierarchyDirty = false;
   private readonly expandedCallPaths = {
     incoming: new Set<string>(),
@@ -209,8 +209,8 @@ export class ViewRegistry implements vscode.Disposable {
     }
   }
 
-  async setBranches(id: string, expand: boolean): Promise<void> {
-    const tree = this.lifecycle.get(id as ViewId);
+  async setBranches(id: ViewId, expand: boolean): Promise<void> {
+    const tree = this.lifecycle.get(id);
     if (tree instanceof WebviewResultTree) await (tree.visible ? tree : tree.activePresentation).setBranches(expand);
   }
 
@@ -361,24 +361,15 @@ export class ViewRegistry implements vscode.Disposable {
     this.lifecycle.track(this.sourceLines, this.referenceExplorer);
   }
 
-  updateContext(
-    context: SymbolContext,
-    intent: ViewUpdateIntent = {},
-  ): void {
+  private readonly displayed = new Map<keyof NavigationVisibility, PreviewOrigin>();
+
+  refreshTarget(role: keyof NavigationVisibility): PreviewOrigin | undefined {
+    return this.displayed.get(role);
+  }
+
+  private publishContext(context: SymbolContext, candidates: PreviewCandidates, previewTitle: string): void {
+    this.displayed.set("context", candidates.origin);
     const primary = context.callRoots[0];
-    this.currentSymbolName =
-      context.qualifiedName ?? context.name ?? primary?.raw.name;
-    const preferredLocation = this.preferredLocation(
-      context.definitions,
-      context.declarations,
-      primary,
-    );
-    logger.debug("Navigation", () => `generation=${context.generation} definitions=${context.definitions.length} declarations=${context.declarations.length} preferred=${preferredLocation?.kind ?? "none"} referencesPinned=${this.referenceExplorer.isPinned} callsPinned=${this.callViewState.pinned}`);
-    this.currentPreferredLocation = preferredLocation;
-    const origin = previewOrigin(context.uri, context.position, context.name ?? primary?.raw.name);
-    this.currentPreviewOrigin = origin;
-    const candidates = new PreviewCandidates(origin, context.definitions, context.declarations);
-    const previewTitle = this.currentSymbolName ?? (origin.name || "Symbol");
     const hover = context.hover?.replace(/```[\w+-]*|```/g, "").trim();
     const roots: TreeNode[] = [
       {
@@ -490,6 +481,51 @@ export class ViewRegistry implements vscode.Disposable {
     );
     this.context.setRoots(roots);
 
+  }
+
+  async publishRefresh(role: keyof NavigationVisibility, context: SymbolContext): Promise<void> {
+    const primary = context.callRoots[0];
+    const origin = previewOrigin(context.uri, context.position, context.name ?? primary?.raw.name);
+    const title = context.qualifiedName ?? context.name ?? primary?.raw.name ?? (origin.name || "Symbol");
+    const candidates = new PreviewCandidates(origin, context.definitions, context.declarations);
+    const preferred = this.preferredLocation(context.definitions, context.declarations, primary);
+    if (role === "context") {
+      this.publishContext(context, candidates, title);
+    } else if (role === "preview") {
+      if (preferred && !this.preview.hasLocation) await this.preview.showLocation(preferred.location,
+        preferred.kind === "definition" ? "definition" : "declaration", title, "selection", candidates);
+    } else if (role === "references") {
+      this.updateReferences(context.references, context.definitions, context.declarations,
+        !!primary, title, true, origin);
+    } else {
+      const direction = role === "callers" ? "incoming" : "outgoing";
+      this.displayed.set(role, origin);
+      this.publishCallDirection(context, direction, preferred);
+      const depth = vscode.workspace.getConfiguration("cInsight.callHierarchy").get<number>("defaultDepth", 1);
+      if (depth > 0 && context.callRoots.length) await this.expandCallHierarchy(direction, depth, false);
+    }
+  }
+
+  updateContext(
+    context: SymbolContext,
+    intent: ViewUpdateIntent = {},
+  ): void {
+    const primary = context.callRoots[0];
+    this.currentSymbolName =
+      context.qualifiedName ?? context.name ?? primary?.raw.name;
+    const preferredLocation = this.preferredLocation(
+      context.definitions,
+      context.declarations,
+      primary,
+    );
+    logger.debug("Navigation", () => `generation=${context.generation} definitions=${context.definitions.length} declarations=${context.declarations.length} preferred=${preferredLocation?.kind ?? "none"} referencesPinned=${this.referenceExplorer.isPinned} callsPinned=${this.callViewState.pinned}`);
+    this.currentPreferredLocation = preferredLocation;
+    const origin = previewOrigin(context.uri, context.position, context.name ?? primary?.raw.name);
+    this.currentPreviewOrigin = origin;
+    const candidates = new PreviewCandidates(origin, context.definitions, context.declarations);
+    const previewTitle = this.currentSymbolName ?? (origin.name || "Symbol");
+    this.publishContext(context, candidates, previewTitle);
+
     if (preferredLocation && this.preview.visible) {
       void this.preview.showContextLocation(
         preferredLocation.location,
@@ -510,6 +546,7 @@ export class ViewRegistry implements vscode.Disposable {
         intent.manualReferences,
       )
     ) {
+      this.displayed.set("references", origin);
       if (context.detailsPending) {
         this.referenceExplorer.loading();
       } else {
@@ -552,44 +589,10 @@ export class ViewRegistry implements vscode.Disposable {
       if (this.callViewState.pinned && intent.manualCallHierarchy) {
         this.callViewState.replacePinnedSymbol(this.currentSymbolName);
       }
-      this.callTreeState.incoming.reset();
-      this.callTreeState.outgoing.reset();
-      this.expandedCallPaths.incoming.clear();
-      this.expandedCallPaths.outgoing.clear();
-      const callerRoots = context.callRoots.map((root, index) =>
-        this.callTreeNode(
-          root,
-          "incoming",
-          [],
-          0,
-          index === 0 ? preferredLocation : undefined,
-          index === 0
-            ? {
-                definitions: context.definitions,
-                declarations: context.declarations,
-              }
-            : undefined,
-        ),
-      );
-      const calleeRoots = context.callRoots
-        .filter((root) => !root.syntheticMacroRoot && !root.localOwner)
-        .map((root, index) =>
-          this.callTreeNode(
-            root,
-            "outgoing",
-            [],
-            0,
-            index === 0 && !root.macroCallerScope
-              ? preferredLocation
-              : undefined,
-          ),
-        );
-      this.callResultsStaleReason = undefined;
-      this.callers.setRoots(this.withCallBanner(callerRoots, "incoming"));
-      this.callees.setRoots(this.withCallBanner(calleeRoots, "outgoing"));
-      this.setExpandedMacroTargetAvailable(
-        context.callRoots.some((root) => root.macroCallerScope),
-      );
+      this.displayed.set("callers", origin);
+      this.displayed.set("callees", origin);
+      this.publishCallDirection(context, "incoming", preferredLocation);
+      this.publishCallDirection(context, "outgoing", preferredLocation);
       void this.expandDefaultDepth(intent.manualCallDirection);
     } else if (
       allowCallUpdate &&
@@ -607,6 +610,25 @@ export class ViewRegistry implements vscode.Disposable {
         context.definitions,
         context.declarations,
       );
+    }
+  }
+
+  private publishCallDirection(context: SymbolContext, direction: "incoming" | "outgoing",
+    preferred?: PreferredFunctionLocation<LocationResult>): void {
+    this.callTreeState[direction].reset();
+    this.expandedCallPaths[direction].clear();
+    this.callResultsStaleReason[direction] = undefined;
+    if (direction === "incoming") {
+      const roots = context.callRoots.map((root, index) => this.callTreeNode(root, direction, [], 0,
+        index === 0 ? preferred : undefined,
+        index === 0 ? {definitions: context.definitions, declarations: context.declarations} : undefined));
+      this.callers.setRoots(this.withCallBanner(roots, direction));
+      this.setExpandedMacroTargetAvailable(context.callRoots.some(root => root.macroCallerScope));
+    } else {
+      const roots = context.callRoots.filter(root => !root.syntheticMacroRoot && !root.localOwner)
+        .map((root, index) => this.callTreeNode(root, direction, [], 0,
+          index === 0 && !root.macroCallerScope ? preferred : undefined));
+      this.callees.setRoots(this.withCallBanner(roots, direction));
     }
   }
 
@@ -671,10 +693,12 @@ export class ViewRegistry implements vscode.Disposable {
     callableSymbol = false,
     symbolName?: string,
     manual = false,
+    target?: {uri: vscode.Uri; position: vscode.Position},
   ): void {
     if (!shouldUpdatePinnedView(this.referenceExplorer.isPinned, manual)) {
       return;
     }
+    if (target) this.displayed.set("references", previewOrigin(target.uri, target.position, symbolName));
     this.referenceExplorer.update(
       locations,
       definitions,
@@ -1037,6 +1061,9 @@ export class ViewRegistry implements vscode.Disposable {
   }
 
   clearContext(): void {
+    this.displayed.delete("context");
+    if (!this.referenceExplorer.isPinned) this.displayed.delete("references");
+    if (!this.callViewState.pinned) { this.displayed.delete("callers"); this.displayed.delete("callees"); }
     this.currentPreferredLocation = undefined;
     this.context.setRoots([
       viewStatusNode(vscode.l10n.t("Place the cursor on a C/C++ symbol"), "idle"),
@@ -1102,7 +1129,9 @@ export class ViewRegistry implements vscode.Disposable {
       [],
       0,
     );
-    this.callResultsStaleReason = undefined;
+    this.callResultsStaleReason.incoming = undefined;
+    this.displayed.set("callers", previewOrigin(vscode.Uri.parse(expandedTarget.raw.uri),
+      this.analysis.toVsRange(expandedTarget.raw.selectionRange).start, expandedTarget.raw.name));
     this.callers.setRoots(this.withCallBanner([root], "incoming"));
     this.setExpandedMacroTargetAvailable(false);
     void this.expandDefaultDepth("incoming");
@@ -1148,8 +1177,8 @@ export class ViewRegistry implements vscode.Disposable {
   markPinnedViewsStale(): void {
     const reason = vscode.l10n.t("the active source file changed");
     this.referenceExplorer.markSourceChanged(reason);
-    const callReasonChanged = this.callResultsStaleReason !== reason;
-    this.callResultsStaleReason = reason;
+    const callReasonChanged = this.callResultsStaleReason.incoming !== reason || this.callResultsStaleReason.outgoing !== reason;
+    this.callResultsStaleReason.incoming = this.callResultsStaleReason.outgoing = reason;
     const callPinChanged = this.callViewState.markStale();
     if (callReasonChanged || callPinChanged) {
       this.refreshCallBanners();
@@ -1158,10 +1187,10 @@ export class ViewRegistry implements vscode.Disposable {
 
   markResultsStale(reason: string): void {
     this.referenceExplorer.markResultsStale(reason);
-    if (this.callResultsStaleReason === reason) {
+    if (this.callResultsStaleReason.incoming === reason && this.callResultsStaleReason.outgoing === reason) {
       return;
     }
-    this.callResultsStaleReason = reason;
+    this.callResultsStaleReason.incoming = this.callResultsStaleReason.outgoing = reason;
     this.refreshCallBanners();
   }
 
@@ -1715,10 +1744,11 @@ export class ViewRegistry implements vscode.Disposable {
         contextValue: "microsoftCallersModeStatus",
       });
     }
-    if (this.callResultsStaleReason) {
+    const stale = this.callResultsStaleReason[direction];
+    if (stale) {
       banners.push(viewStatusNode(vscode.l10n.t("Results are stale"), "stale", {
-        description: this.callResultsStaleReason,
-        tooltip: vscode.l10n.t("These results predate: {reason}. Run the query again to refresh them.", { reason: this.callResultsStaleReason }),
+        description: stale,
+        tooltip: vscode.l10n.t("These results predate: {reason}. Run the query again to refresh them.", { reason: stale }),
         contextValue: "analysisStaleStatus",
       }));
     }

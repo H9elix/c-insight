@@ -7,13 +7,13 @@ import * as ids from "../../src/ids";
 import * as model from "../../src/combined/combinedModel";
 import * as manifest from "../../src/combined/combinedManifest";
 
-function harness() {
+function harness(realManifest = false) {
   let layout=model.combinedLayout({enabled:true,views:["symbols","callers","preview"],ratios:[3,2,1]});
   let fail=false,writes=0,choice:any,input:string|undefined,onInput:(()=>void)|undefined;const picks:any[]=[],inputs:any[]=[];
   const second=model.combinedLayout({enabled:true,title:"Other",views:["preview"],ratios:[1]});
   const posted:any[]=[];
   const dispose=()=>({dispose:()=>undefined});
-  const vscode={l10n:{t:(value:string)=>value},ConfigurationTarget:{Global:1},window:{registerWebviewViewProvider:dispose,
+  const vscode={QuickPickItemKind:{Separator:-1},l10n:{t:(value:string)=>value},ConfigurationTarget:{Global:1},window:{registerWebviewViewProvider:dispose,
     showQuickPick:async(items:any)=>{picks.push(items);const value=Array.isArray(choice)?choice.shift():choice;return typeof value==="function"?value():value;},showInputBox:async(options:any)=>{inputs.push(options);onInput?.();return input;}},commands:{executeCommand:async()=>undefined},
     workspace:{onDidChangeConfiguration:dispose,getConfiguration:()=>({get:(key:string,fallback:unknown)=>key==="slot1"?layout:key==="slot2"?second:fallback,update:async(key:string,value:model.CombinedLayout,target:number)=>{
       assert.equal(key,"slot1");assert.equal(target,1);writes++;if(fail)throw new Error("settings are read-only");layout=value;
@@ -26,7 +26,10 @@ function harness() {
     if(["node:crypto","../views/resultTreeView","./embeddedView","./combinedWebview"].includes(id))return {};
     throw new Error(`Unexpected import: ${id}`);
   }});
-  const manager=new module.exports.CombinedViewManager({extension:{packageJSON:{contributes:{commands:[],menus:{"view/title":[]},views:{}}}}},{prefer:()=>undefined,flags:()=>({})});
+  const packageJSON = realManifest ? JSON.parse(readFileSync("package.json","utf8")) : {contributes:{commands:[],menus:{"view/title":[]},views:{}}};
+  const manager=new module.exports.CombinedViewManager({extension:{packageJSON}},{prefer:()=>undefined,flags:()=>({
+    "cInsight.callHierarchyPinned": false, "cInsight.callersExpandedMacroTargetAvailable": true,
+  })});
   const panes=new Map(layout.views.map(role=>[role,{view:{webview:{html:""},dispose:()=>undefined},generation:1,sentGeneration:1}]));
   const surface={view:{visible:true,webview:{postMessage:async(message:unknown)=>{posted.push(message);return true;}}},ready:true,panes,listeners:[]};
   manager.surfaces.set(1,surface);
@@ -35,6 +38,29 @@ function harness() {
     input:(value:string|undefined,duringInput?:()=>void)=>{input=value;onInput=duringInput;},
     fail:()=>{fail=true;},send:(extra:Record<string,unknown>={})=>manager.receive(1,surface,{type:"reorder",request:1,role:"symbols",target:"preview",side:"after",revision:model.combinedLayoutRevision(layout),...extra})};
 }
+
+describe("combined pane header parity", () => {
+  it("sorts native actions, swaps expansion controls, and does not repeat buttons in either overflow", async () => {
+    const h = harness(true);
+    try {
+      const pane = h.surface.panes.get("callers")! as any;
+      let busy = false;
+      pane.tree = {toolbarFlags: () => ({"cInsight.callersExpanding":busy})};
+      const primary = () => Array.from(h.manager.actions("callers",pane) as Array<{primary:boolean;command:string}>)
+        .filter(entry => entry.primary).map(entry=>entry.command.slice(9));
+      assert.deepEqual(primary(), ["pinCallHierarchy","callers.refresh","callers.expandToDepth",
+        "callers.collapseAll","callers.findPath","callers.toggleLayout","callers.showExpandedTarget"]);
+      busy = true;
+      assert.equal(primary()[2],"callHierarchy.stopExpansion");
+      assert(!primary().includes("callers.expandToDepth"));
+      await h.manager.receive(1,h.surface,{type:"paneMenu",role:"callers"});
+      assert.deepEqual(Array.from(h.picks.at(-1), (e:any)=>e.command).filter(Boolean),
+        ["cInsight.callers.exportText","cInsight.callers.exportJson","cInsight.callers.exportMermaid"]);
+      await h.manager.receive(1,h.surface,{type:"manage",action:"menu"});
+      assert.deepEqual(Array.from(h.picks.at(-1),(e:any)=>e.action),["rename","equal","delete"]);
+    } finally { h.manager.dispose(); }
+  });
+});
 
 describe("combined pane reorder persistence",()=>{
   it("retains targets across base resizing and reordering, but removes a deleted pane's target",async()=>{

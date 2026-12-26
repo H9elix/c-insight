@@ -84,7 +84,7 @@ export class CombinedViewManager implements vscode.Disposable {
       COMBINED_SLOTS.filter(slot => this.layout(slot).enabled).map(slot => ({label: this.title(slot), slot})),
       {title: vscode.l10n.t("Manage Combined View")},
     ))?.slot;
-    if (slot) await this.interact(slot, () => this.perform(slot, "menu"));
+    if (slot) await this.interact(slot, () => this.perform(slot, "manage"));
   }
   refreshActions(): void { this.surfaces.forEach((surface, slot) => this.publish(slot, surface)); }
 
@@ -311,11 +311,15 @@ export class CombinedViewManager implements vscode.Disposable {
   }
   private async perform(slot: CombinedSlot, action: string): Promise<void> {
     const layout = this.layout(slot);
-    if (action === "menu") {
+    if (action === "menu" || action === "manage") {
       const selected = await vscode.window.showQuickPick([
-        {label: vscode.l10n.t("Add Panes"), action: "add"}, {label: vscode.l10n.t("Rename Combined View"), action: "rename"},
-        {label: vscode.l10n.t("Switch Horizontal / Vertical"), action: "direction"},
-        {label: vscode.l10n.t("Reset Equal Pane Sizes"), action: "equal"}, {label: vscode.l10n.t("Toggle Hover Expansion"), action: "hover"},
+        ...(action === "manage" ? [
+          {label: vscode.l10n.t("Add Panes"), action: "add"},
+          {label: vscode.l10n.t("Switch Horizontal / Vertical"), action: "direction"},
+          {label: vscode.l10n.t("Toggle Hover Expansion"), action: "hover"},
+        ] : []),
+        {label: vscode.l10n.t("Rename Combined View"), action: "rename"},
+        {label: vscode.l10n.t("Reset Equal Pane Sizes"), action: "equal"},
         {label: vscode.l10n.t("Delete Combined View"), action: "delete"},
       ], {title: this.title(slot)});
       if (selected) await this.perform(slot, selected.action);

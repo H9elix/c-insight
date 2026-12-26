@@ -362,6 +362,8 @@ export class CodePreviewProvider
     });
   }
 
+  get hasLocation(): boolean { return !!this.state; }
+
   refresh(): void {
     this.semanticTokens.clear();
     void this.renderAll();

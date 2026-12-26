@@ -2083,7 +2083,7 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 检查工程配置 | `cInsight.setup` | 命令面板 |
 | 打开视图… | `cInsight.openView` | 命令面板；编辑器右键菜单 |
 | 创建组合视图 | `cInsight.combinedViews.create` | 命令面板 |
-| 管理组合视图 | `cInsight.combinedViews.manage` | 命令面板；视图标题栏 |
+| 管理组合视图 | `cInsight.combinedViews.manage` | 命令面板 |
 | 关于 | `cInsight.about` | 命令面板 |
 | 显示关系图 | `cInsight.relationshipGraph.show` | 命令面板；编辑器右键菜单 |
 | 显示文件关系图 | `cInsight.relationshipGraph.showFile` | 命令面板；编辑器右键菜单 |
@@ -2092,35 +2092,35 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 将关系图导出为 Mermaid | `cInsight.relationshipGraph.exportMermaid` | 命令面板 |
 | 转到定义 | `cInsight.goToDefinition` | 命令面板；编辑器右键菜单 → C Insight：符号导航；快捷键 `f12` |
 | 查找所有引用 | `cInsight.findReferences` | 命令面板；编辑器右键菜单 → C Insight：符号导航；快捷键 `shift+f12` |
-| 显示传入调用 | `cInsight.showIncomingCalls` | 命令面板；编辑器右键菜单 → C Insight：符号导航；调用者标题栏 |
+| 显示传入调用 | `cInsight.showIncomingCalls` | 命令面板；编辑器右键菜单 → C Insight：符号导航 |
 | 查询宏展开后函数的调用者 | `cInsight.callers.showExpandedTarget` | 命令面板；调用者标题栏；树节点右键菜单 |
-| 显示传出调用 | `cInsight.showOutgoingCalls` | 命令面板；编辑器右键菜单 → C Insight：符号导航；被调用者标题栏 |
+| 显示传出调用 | `cInsight.showOutgoingCalls` | 命令面板；编辑器右键菜单 → C Insight：符号导航 |
 | 固定上下文 | `cInsight.pinContext` | 命令面板；上下文标题栏 |
 | 取消固定上下文 | `cInsight.unpinContext` | 命令面板；上下文标题栏 |
 | 固定引用 | `cInsight.pinReferences` | 命令面板；引用标题栏 |
 | 取消固定引用 | `cInsight.unpinReferences` | 命令面板；引用标题栏 |
 | 固定调用者和被调用者 | `cInsight.pinCallHierarchy` | 命令面板；调用者标题栏；被调用者标题栏 |
 | 取消固定调用者和被调用者 | `cInsight.unpinCallHierarchy` | 命令面板；调用者标题栏；被调用者标题栏 |
-| 刷新 | `cInsight.refresh` | 命令面板；视图标题栏；文档符号标题栏 |
-| 重启 clangd | `cInsight.restartClangd` | 命令面板；工程诊断标题栏 |
+| 刷新 | `cInsight.refresh` | 命令面板 |
+| 重启 clangd | `cInsight.restartClangd` | 命令面板 |
 | 恢复提供程序设置 | `cInsight.restoreProviderSettings` | 命令面板 |
 | 同步代码预览配色到编辑器 | `cInsight.syncPreviewColors` | 命令面板 |
 | 恢复编辑器原有配色 | `cInsight.restoreEditorColors` | 命令面板 |
 | 刷新工程诊断 | `cInsight.diagnostics.refresh` | 命令面板；工程诊断标题栏 |
 | 打开工程诊断 | `cInsight.openProjectDiagnostics` | 命令面板 |
-| 显示 clangd 日志 | `cInsight.diagnostics.showClangdLog` | 命令面板；工程诊断标题栏 |
+| 显示 clangd 日志 | `cInsight.diagnostics.showClangdLog` | 命令面板 |
 | 复制工程诊断报告 | `cInsight.diagnostics.copyReport` | 命令面板；工程诊断标题栏 |
 | 将工程诊断导出为文本 | `cInsight.diagnostics.exportText` | 命令面板 |
 | 将工程诊断导出为 JSON | `cInsight.diagnostics.exportJson` | 命令面板；工程诊断标题栏 |
 | 重启后台索引 | `cInsight.index.refresh` | 兼容命令（隐藏） |
-| 更新内置索引 | `cInsight.builtin.updateIndex` | 命令面板；工程诊断标题栏 |
-| 强制重建内置索引… | `cInsight.builtin.rebuildIndex` | 命令面板；工程诊断标题栏 |
-| 选择编译数据库 | `cInsight.diagnostics.selectCompilationDatabase` | 命令面板；工程诊断标题栏 |
+| 更新内置索引 | `cInsight.builtin.updateIndex` | 命令面板 |
+| 强制重建内置索引… | `cInsight.builtin.rebuildIndex` | 命令面板 |
+| 选择编译数据库 | `cInsight.diagnostics.selectCompilationDatabase` | 命令面板 |
 | 使用自动检测编译数据库 | `cInsight.diagnostics.clearCompilationDatabase` | 命令面板 |
 | 打开位置 | `cInsight.openLocation` | 命令面板；树节点右键菜单 |
-| 搜索工作区符号 | `cInsight.searchSymbols` | 命令面板；符号搜索标题栏 |
+| 搜索工作区符号 | `cInsight.searchSymbols` | 命令面板 |
 | 刷新工作区符号搜索 | `cInsight.symbolSearch.refresh` | 命令面板；符号搜索标题栏 |
-| 清除工作区符号搜索 | `cInsight.symbolSearch.clear` | 命令面板；符号搜索标题栏 |
+| 清除工作区符号搜索 | `cInsight.symbolSearch.clear` | 命令面板 |
 | 分组工作区符号 | `cInsight.symbolSearch.groupBy` | 命令面板；符号搜索标题栏 |
 | 筛选工作区符号类型 | `cInsight.symbolSearch.filterKinds` | 命令面板；符号搜索标题栏 |
 | 筛选导航历史 | `cInsight.history.filter` | 命令面板；导航历史标题栏 |
@@ -2131,8 +2131,8 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 更改书签分组 | `cInsight.bookmarks.changeGroup` | 命令面板；树节点右键菜单 |
 | 删除书签 | `cInsight.bookmarks.delete` | 命令面板；树节点右键菜单 |
 | 刷新书签 | `cInsight.bookmarks.refresh` | 命令面板；书签标题栏 |
-| 筛选书签 | `cInsight.bookmarks.search` | 命令面板；书签标题栏 |
-| 清除书签筛选 | `cInsight.bookmarks.clearSearch` | 命令面板；书签标题栏 |
+| 筛选书签 | `cInsight.bookmarks.search` | 兼容命令（隐藏） |
+| 清除书签筛选 | `cInsight.bookmarks.clearSearch` | 兼容命令（隐藏） |
 | 排序书签 | `cInsight.bookmarks.sort` | 命令面板；书签标题栏 |
 | 导入书签 | `cInsight.bookmarks.import` | 命令面板；书签标题栏 |
 | 导出书签 | `cInsight.bookmarks.export` | 命令面板；书签标题栏；树节点右键菜单 |
@@ -2140,8 +2140,8 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 删除书签分组 | `cInsight.bookmarks.deleteGroup` | 命令面板；树节点右键菜单 |
 | 恢复上一次工作区会话 | `cInsight.session.restore` | 命令面板 |
 | 清除已保存的工作区会话 | `cInsight.session.clear` | 命令面板 |
-| 筛选引用 | `cInsight.references.search` | 命令面板；引用标题栏 |
-| 清除引用筛选 | `cInsight.references.clearSearch` | 命令面板 |
+| 筛选引用 | `cInsight.references.search` | 兼容命令（隐藏） |
+| 清除引用筛选 | `cInsight.references.clearSearch` | 兼容命令（隐藏） |
 | 更改引用分组方式 | `cInsight.references.groupBy` | 命令面板；引用标题栏 |
 | 更改引用范围 | `cInsight.references.scope` | 命令面板；引用标题栏 |
 | 按可信度或证据筛选引用 | `cInsight.references.filterEvidence` | 命令面板；引用标题栏 |
@@ -2152,15 +2152,13 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 将引用导出为文本 | `cInsight.references.exportText` | 命令面板 |
 | 将引用导出为 JSON | `cInsight.references.exportJson` | 命令面板 |
 | 打开编辑器中的引用列表 | `cInsight.references.openList` | 命令面板 |
-| 展开所有引用分组 | `cInsight.references.expandAll` | 命令面板 |
-| 折叠所有引用分组 | `cInsight.references.collapseAll` | 命令面板 |
 | 切换调用者布局（纵向列表 / 横向分叉树） | `cInsight.callers.toggleLayout` | 命令面板；调用者标题栏 |
 | 切换被调用者布局（纵向列表 / 横向分叉树） | `cInsight.callees.toggleLayout` | 命令面板；被调用者标题栏 |
 | 按深度展开调用者 | `cInsight.callers.expandToDepth` | 命令面板；调用者标题栏 |
 | 按深度展开被调用者 | `cInsight.callees.expandToDepth` | 命令面板；被调用者标题栏 |
 | 停止调用层次展开 | `cInsight.callHierarchy.stopExpansion` | 命令面板；调用者标题栏；被调用者标题栏 |
-| 搜索已加载的调用者 | `cInsight.callers.search` | 命令面板；调用者标题栏 |
-| 搜索已加载的被调用者 | `cInsight.callees.search` | 命令面板；被调用者标题栏 |
+| 搜索已加载的调用者 | `cInsight.callers.search` | 兼容命令（隐藏） |
+| 搜索已加载的被调用者 | `cInsight.callees.search` | 兼容命令（隐藏） |
 | 将调用者导出为文本 | `cInsight.callers.exportText` | 命令面板；调用者标题栏 |
 | 将调用者导出为 JSON | `cInsight.callers.exportJson` | 命令面板；调用者标题栏 |
 | 将被调用者导出为文本 | `cInsight.callees.exportText` | 命令面板；被调用者标题栏 |
@@ -2173,9 +2171,9 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 显示子类型 | `cInsight.typeHierarchy.showSubtypes` | 命令面板；编辑器右键菜单 → C Insight：符号导航；子类型标题栏 |
 | 按深度展开父类型 | `cInsight.supertypes.expandToDepth` | 命令面板；父类型标题栏 |
 | 按深度展开子类型 | `cInsight.subtypes.expandToDepth` | 命令面板；子类型标题栏 |
-| 停止类型层次展开 | `cInsight.typeHierarchy.stopExpansion` | 命令面板；父类型标题栏 |
-| 搜索已加载的父类型 | `cInsight.supertypes.search` | 命令面板；父类型标题栏 |
-| 搜索已加载的子类型 | `cInsight.subtypes.search` | 命令面板；子类型标题栏 |
+| 停止类型层次展开 | `cInsight.typeHierarchy.stopExpansion` | 命令面板；父类型标题栏；子类型标题栏 |
+| 按种类及关系筛选父类型 | `cInsight.supertypes.search` | 命令面板；父类型标题栏 |
+| 按种类及关系筛选子类型 | `cInsight.subtypes.search` | 命令面板；子类型标题栏 |
 | 将父类型导出为文本 | `cInsight.supertypes.exportText` | 命令面板；父类型标题栏 |
 | 将父类型导出为 JSON | `cInsight.supertypes.exportJson` | 命令面板；父类型标题栏 |
 | 将父类型导出为 Mermaid | `cInsight.supertypes.exportMermaid` | 命令面板；父类型标题栏 |
@@ -2188,8 +2186,8 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 按深度展开被包含关系 | `cInsight.includedBy.expandToDepth` | 命令面板；被包含关系标题栏 |
 | 停止包含文件展开 | `cInsight.includes.stopExpansion` | 命令面板；包含文件标题栏 |
 | 停止被包含关系展开 | `cInsight.includedBy.stopExpansion` | 命令面板；被包含关系标题栏 |
-| 搜索已加载的包含文件 | `cInsight.includes.search` | 命令面板；包含文件标题栏 |
-| 搜索已加载的被包含关系 | `cInsight.includedBy.search` | 命令面板；被包含关系标题栏 |
+| 搜索已加载的包含文件 | `cInsight.includes.search` | 兼容命令（隐藏） |
+| 搜索已加载的被包含关系 | `cInsight.includedBy.search` | 兼容命令（隐藏） |
 | 将包含文件导出为文本 | `cInsight.includes.exportText` | 命令面板；包含文件标题栏 |
 | 将包含文件导出为 JSON | `cInsight.includes.exportJson` | 命令面板；包含文件标题栏 |
 | 将包含文件导出为 Mermaid | `cInsight.includes.exportMermaid` | 命令面板；包含文件标题栏 |
@@ -2206,6 +2204,27 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 搜索文本… | `cInsight.searchText` | 命令面板 |
 | 执行文本搜索 | `cInsight.textSearch.run` | 命令面板；搜索与替换标题栏 |
 | 取消文本搜索 | `cInsight.textSearch.cancel` | 命令面板；搜索与替换标题栏 |
-| 打开结果窗口 | `cInsight.textSearch.openResults` | 命令面板 |
+| 打开结果窗口 | `cInsight.textSearch.openResults` | 命令面板；搜索与替换标题栏 |
+| 后退 | `cInsight.history.back` | 兼容命令（隐藏）；导航历史标题栏 |
+| 前进 | `cInsight.history.forward` | 兼容命令（隐藏）；导航历史标题栏 |
+| 全部折叠 | `cInsight.callers.collapseAll` | 兼容命令（隐藏）；调用者标题栏 |
+| 全部折叠 | `cInsight.callees.collapseAll` | 兼容命令（隐藏）；被调用者标题栏 |
+| 全部折叠 | `cInsight.supertypes.collapseAll` | 兼容命令（隐藏）；父类型标题栏 |
+| 全部折叠 | `cInsight.subtypes.collapseAll` | 兼容命令（隐藏）；子类型标题栏 |
+| 全部折叠 | `cInsight.includes.collapseAll` | 兼容命令（隐藏）；包含文件标题栏 |
+| 全部折叠 | `cInsight.includedBy.collapseAll` | 兼容命令（隐藏）；被包含关系标题栏 |
+| 全部折叠 | `cInsight.references.collapseAll` | 命令面板；引用标题栏 |
+| 全部折叠 | `cInsight.symbols.collapseAll` | 兼容命令（隐藏）；文档符号标题栏 |
+| 全部折叠 | `cInsight.status.collapseAll` | 兼容命令（隐藏）；工程诊断标题栏 |
+| 全部折叠 | `cInsight.bookmarks.collapseAll` | 兼容命令（隐藏）；书签标题栏 |
+| 全部展开 | `cInsight.references.expandAll` | 命令面板；引用标题栏 |
+| 全部展开 | `cInsight.symbols.expandAll` | 兼容命令（隐藏）；文档符号标题栏 |
+| 全部展开 | `cInsight.status.expandAll` | 兼容命令（隐藏）；工程诊断标题栏 |
+| 刷新上下文 | `cInsight.context.refresh` | 兼容命令（隐藏）；上下文标题栏 |
+| 刷新代码预览 | `cInsight.preview.refresh` | 兼容命令（隐藏）；代码预览标题栏 |
+| 刷新引用 | `cInsight.references.refresh` | 兼容命令（隐藏）；引用标题栏 |
+| 刷新调用者 | `cInsight.callers.refresh` | 兼容命令（隐藏）；调用者标题栏 |
+| 刷新被调用者 | `cInsight.callees.refresh` | 兼容命令（隐藏）；被调用者标题栏 |
+| 刷新文档符号 | `cInsight.symbols.refresh` | 兼容命令（隐藏）；文档符号标题栏 |
 
 <!-- GENERATED COMMAND REFERENCE END -->
