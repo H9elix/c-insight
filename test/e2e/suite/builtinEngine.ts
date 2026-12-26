@@ -55,6 +55,9 @@ export async function run(): Promise<void> {
   const fileState = () => projectFiles.stateForTest() as { dirty: boolean; scanning: boolean; scans: number; files: Array<{ uri: string }> };
   await waitFor(() => !fileState().dirty && !fileState().scanning, "Initial project file listing did not complete");
   const beforeCacheScans = fileState().scans;
+  // Start the outline and project on the smallest worker so later growth crosses a heap tier.
+  const budget = () => vscode.workspace.getConfiguration("cInsight.builtin");
+  await budget().update("maximumIndexSize", 16, vscode.ConfigurationTarget.Global);
   const main = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, "main.c"));
   const editor = await vscode.window.showTextDocument(main);
   const position = new vscode.Position(1, main.lineAt(1).text.indexOf("report"));
@@ -63,11 +66,10 @@ export async function run(): Promise<void> {
   assert((await analysis.documentSymbols(main.uri)).some(symbol => symbol.name === "main"));
   assert.equal(startup.length, 0, "Local outlines must not start project progress");
   assert.equal(builtin.status.needsConsent, true);
-  const budget = () => vscode.workspace.getConfiguration("cInsight.builtin");
   await budget().update("maximumIndexSize", 128, vscode.ConfigurationTarget.Global);
   await new Promise(resolve => setTimeout(resolve, 350));
   assert.equal(builtin.status.fullScans, 0, "Setting a budget must not grant consent");
-  await budget().update("maximumIndexSize", undefined, vscode.ConfigurationTarget.Global);
+  await budget().update("maximumIndexSize", 16, vscode.ConfigurationTarget.Global);
   assert(!await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", main.uri));
   assert.deepEqual(await vscode.commands.executeCommand("vscode.executeDefinitionProvider", main.uri, position), []);
   const unbuilt = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", main.uri, position.translate(0, 2));

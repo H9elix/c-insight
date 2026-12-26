@@ -154,6 +154,10 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
   };
   try {
     const scans = builtin.status.fullScans!;
+    const host = builtin as unknown as { worker: import("node:worker_threads").Worker };
+    const originalWorker = host.worker;
+    const { generation, skipRevision } = builtin.status;
+    assert.equal(originalWorker.resourceLimits?.maxOldGenerationSizeMb, 256);
     await set("maximumIndexSize", 32);
     assert.match(tooltip(), /Configured budget: 32.00 MiB \(pending index update\)/);
     assert.equal(status.text, "$(clock) C Insight: Pending update");
@@ -161,6 +165,11 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     assert.equal(status.command, "cInsight.setup");
     await set("maximumIndexSize", 64);
     await waitBudget(64);
+    assert.equal(host.worker.resourceLimits?.maxOldGenerationSizeMb, 512, "CI-REG-071: use the larger heap before synchronizing");
+    assert.equal(originalWorker.threadId, -1);
+    assert(builtin.status.generation! > generation!);
+    assert(builtin.status.skipRevision! > skipRevision!);
+    const grown = host.worker;
     assert.equal(status.text, "$(check) C Insight");
     assert.match(tooltip(), /Budget source: Workspace/);
     assert.equal(builtin.status.fullScans, scans + 1);
@@ -169,8 +178,11 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     assert.equal(builtin.status.fullScans, scans + 1);
     assert(builtin.status.available);
     assert.equal(builtin.status.maximumBytes, 64 * MiB);
+    assert.equal(host.worker, grown, "Shadowed values must not recycle the worker");
     await set("maximumIndexSize", undefined);
     await waitBudget(128);
+    assert.equal(host.worker.resourceLimits?.maxOldGenerationSizeMb, 1024);
+    const largest = host.worker;
     assert.match(tooltip(), /Budget source: User/);
     console.log("BUILTIN_BUDGET: pending, merged updates and shadowed values passed");
     await vscode.workspace.fs.writeFile(large, Buffer.from("/*" + "x".repeat(2 * MiB) + "*/\nint big_file_marker;"));
@@ -201,6 +213,7 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     // Long identifiers make large packed models without a large symbol count.
     await set("maximumIndexSize", 16);
     await waitBudget(16);
+    assert.equal(host.worker, largest, "Reducing the model budget does not require a new worker");
     // An unrelated size omission must remain visible when budget warnings are muted.
     await vscode.workspace.fs.writeFile(large, Buffer.alloc(3 * MiB + 1, 32));
     for (const [n, uri] of batch.entries()) {

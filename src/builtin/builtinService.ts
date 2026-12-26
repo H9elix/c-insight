@@ -131,7 +131,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
           this.budgetTimer = undefined;
           if (this.disposed || !this.blocked || this.consent.required || this.consent.needsValidation || this.failure || this.buildError) return;
           void this.whenIdle().catch(error => {
-            if (!this.disposed && !this.buildError) this.output.error("Index", "Could not apply index budget", error);
+            if (!this.disposed && !this.failure && !this.buildError) this.output.error("Index", "Could not apply index budget", error);
           });
         }, 200);
       }));
@@ -355,11 +355,14 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     try { await this.ensureIndexed(); }
     catch (error) {
       if (this.disposed) throw error;
+      if (this.failure) throw this.failure;
       if (observed !== this.changeRevision) return this.runReconciliation();
       const report = !this.buildError;
       this.buildError = error instanceof Error ? error : new Error(String(error));
       this.stats = { ...this.stats, state: this.status.available ? "ready" : "failed", updating: false, updateError: String(error) }; this.emitter.fire(this.status);
-      if (report) this.output.error("Index", "Background update failed; the last committed index is retained", error);
+      if (report) this.output.error("Index", this.status.available
+        ? "Background update failed; the last committed index is retained"
+        : "Background update failed; no queryable index is available", error);
       throw error;
     }
   }
@@ -391,12 +394,29 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         }).catch(error => {
           trace?.(() => `outcome=${batch.epoch === this.journal.currentEpoch ? "failed" : "superseded"} durationMs=${Math.round(performance.now() - started)}`);
           this.progress.finish(progressId, false);
+          if (this.failure) throw this.failure;
           if (batch.epoch !== this.journal.currentEpoch) return;
           this.journal.retry(batch); throw error;
         }).finally(() => { this.indexing = undefined; });
       }
       await this.indexing;
     }
+  }
+
+  /** V8 fixes the heap ceiling at startup. Only retire a worker between batches,
+   * after a settings change has already made the old scope unqueryable. */
+  private async growWorker(previous: Worker, epoch: number): Promise<void> {
+    await this.send("retire", {});
+    if (epoch !== this.journal.currentEpoch || this.disposed) return;
+    if (this.failure) throw this.failure;
+    this.worker = undefined; // Ignore late messages and the expected termination event.
+    for (const observer of this.pending.values()) observer.reject(new vscode.CancellationError());
+    this.pending.clear();
+    this.documentVersions.clear();
+    await previous.terminate();
+    if (this.disposed) throw new vscode.CancellationError();
+    // Defer cache selection to sync so a concurrent root change still observes consent.
+    await this.initialize(true);
   }
 
   private async initialize(parserOnly: boolean): Promise<void> {
@@ -407,6 +427,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       resourceLimits: { maxOldGenerationSizeMb: queryHeapLimitMiB(maximumMiB) },
     });
     this.worker = worker;
+    this.output.debug("Index", () => `worker started modelMiB=${maximumMiB} heapLimitMiB=${worker.resourceLimits?.maxOldGenerationSizeMb}`);
     worker.on("message", (message: { snapshot?: string; encodingSamples?: {uri: string; detail: string}[]; changed?: boolean; id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress; upgradedCache?: string }) => {
       if (this.disposed || this.worker !== worker) return;
       if (message.snapshot) this.output.debug("Index", () => `snapshot=${message.snapshot}`);
@@ -455,6 +476,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     try {
       const scope = this.indexScope();
       await this.send("initialize", { assets: path.join(this.context.extensionPath, "dist/tree-sitter"), maximumBytes,
+        generation: this.stats.generation, skipRevision: this.stats.skipRevision,
         ...parserOnly ? {} : scope.location, debug: this.output.isEnabled("debug"), key: scope.key, snapshotKey: scope.snapshotKey });
     } catch (error) {
       if (this.worker === worker) this.worker = undefined;
@@ -490,6 +512,16 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   private async synchronize(batch: SourceChangeBatch, progressId: number): Promise<void> {
+    const heap = this.worker?.resourceLimits?.maxOldGenerationSizeMb;
+    const required = queryHeapLimitMiB(this.budget.bytes / MiB);
+    if (batch.full && this.blocked && this.worker && heap !== undefined && required > heap) {
+      this.output.debug("Index", () => `worker resize heapLimitMiB=${heap} requiredMiB=${required}`);
+      // Concurrent queries and maintenance must wait for the same replacement.
+      this.initialized = this.growWorker(this.worker, batch.epoch);
+      try { await this.initialized; }
+      catch (error) { this.initialized = undefined; throw error; }
+      if (batch.epoch !== this.journal.currentEpoch) return;
+    }
     const { roots, config, exclude, location, key, limits, rules, snapshotKey } = this.indexScope();
     const started = this.output.isEnabled("debug") ? performance.now() : 0;
     this.stats = { ...this.stats, state: this.status.available ? "ready" : "indexing", updating: true, updateError: undefined }; this.emitter.fire(this.status);

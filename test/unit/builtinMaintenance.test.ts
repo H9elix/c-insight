@@ -91,6 +91,7 @@ describe("explicit source-index maintenance", () => {
   it("retains a failed rebuild for an explicit retry without repeatedly retrying during ordinary browsing", async () => {
     const f = fixture(); f.syncWith(async () => { throw new Error("builder failed"); });
     await assert.rejects(f.service.rebuild(), /builder failed/);
+    assert.match(f.logs.join("\n"), /last committed index is retained/);
     assert.equal(f.service.status.progress, undefined);
     assert.equal(f.service.status.timings.build, undefined);
     assert(f.service.status.available); assert(f.service.status.updateError);
@@ -156,5 +157,19 @@ describe("explicit source-index maintenance", () => {
       throw f.service.failure;
     });
     await assert.rejects(f.service.rebuild(), /worker unavailable/);
+    assert.doesNotMatch(f.logs.join("\n"), /last committed index is retained/);
+    assert.equal(f.service.status.available, false);
+    assert.equal(f.batches.length, 1, "A terminated worker cannot accept a retry");
+  });
+  it("does not promise a retained index when the previous configuration is invalid", async () => {
+    const f = fixture();
+    f.service.invalidate(true);
+    f.syncWith(async () => { throw new Error("index failed"); });
+    await assert.rejects(f.service.whenIdle(), /index failed/);
+    assert.match(f.logs.join("\n"), /no queryable index is available/);
+    assert.equal(f.service.status.available, false);
+    f.syncWith(async () => { f.service.blocked = false; f.service.stats.state = "ready"; });
+    await f.service.refresh();
+    assert(f.service.status.available);
   });
 });

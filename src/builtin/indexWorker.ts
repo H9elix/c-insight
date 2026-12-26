@@ -64,6 +64,10 @@ else parentPort?.on("message", (message: WorkerMessage) => {
 
 async function handle(method: string, params: any): Promise<unknown> {
   if (method === "initialize") {
+    // Replacement workers must not reuse old query generations or skip-page IDs.
+    generation = params.generation ?? 0;
+    skipRevision = params.skipRevision ?? 0;
+    stats.skipRevision = skipRevision;
     maximumBytes = params.maximumBytes; assets = params.assets;
     await parser.initialize(assets);
     if ("cacheFile" in params) await configureCache(params);
@@ -100,6 +104,13 @@ async function handle(method: string, params: any): Promise<unknown> {
     return true;
   }
   if (method === "flush") { await writer.flush(); publishPersistence(); return stats; }
+  if (method === "retire") {
+    // A pending snapshot belongs to the old budget. Let an active write clean up
+    // its temporary file before the host terminates this worker.
+    writer.cancel();
+    await writer.flush();
+    return true;
+  }
   if (method === "query") {
     if (!available) throw new Error("Source index is not ready for this workspace");
     for (const document of params.documents ?? []) {
