@@ -449,6 +449,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
                 : []),
             ]
           : [
+          actionDetail(vscode.l10n.t("Show clangd Log"), "C Insight: clangd", "output", "cInsight.diagnostics.showClangdLog"),
           detail(
             vscode.l10n.t("Executable"),
             installation?.command || config.clangdPath || vscode.l10n.t("Auto-detect"),
@@ -471,7 +472,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
           : vscode.l10n.t("Compilation database: missing"),
         this.engine === "builtin" ? "info" : databasePath ? "database" : "warning",
         [
-          ...(databasePath
+          ...(this.engine === "builtin" ? [] : databasePath
             ? [
                 actionDetail(
                   vscode.l10n.t("Path"),
@@ -489,13 +490,15 @@ export class ProjectDiagnostics implements vscode.Disposable {
                     : vscode.l10n.t("No compile_commands.json found in the workspace or common build directories"),
                   "warning",
                 ),
+              ]),
+          ...(this.engine === "clangd" ? [
                 actionDetail(
                   vscode.l10n.t("Select compilation database…"),
                   vscode.l10n.t("Choose compile_commands.json"),
                   "database",
                   "cInsight.diagnostics.selectCompilationDatabase",
                 ),
-              ]),
+              ] : []),
           ...(databasePath && !database
             ? [
                 detail(

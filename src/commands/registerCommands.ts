@@ -62,6 +62,8 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
     return editor ? { uri: editor.document.uri, position: editor.selection.active } : undefined;
   };
   const d = dependencies;
+  register(COMMANDS.HISTORY_BACK, () => d.views.preview.moveHistory(-1));
+  register(COMMANDS.HISTORY_FORWARD, () => d.views.preview.moveHistory(1));
   registerViewCommands(register, d.viewDiscovery);
   registerCombinedCommands(register, d.combinedViews);
   registerExtensionControlCommands(register, context, d.engine, d.manager, d.controller, d.views, () => {

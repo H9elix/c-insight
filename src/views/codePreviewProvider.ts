@@ -742,7 +742,7 @@ export class CodePreviewProvider
     }
   }
 
-  private async moveHistory(delta: -1 | 1): Promise<void> {
+  async moveHistory(delta: -1 | 1): Promise<void> {
     const entry =
       delta < 0
         ? this.navigationHistory.back()

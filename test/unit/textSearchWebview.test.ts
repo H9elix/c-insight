@@ -36,16 +36,11 @@ describe("text search view isolation", () => {
     const between = html.slice(positions[3], positions[4]);
     assert.doesNotMatch(between, /id="(?:scope|filterSummary|filterArea)"/);
   });
-  it("keeps a single results-window entry above the list without a bottom control", () => {
+  it("offers the results window in the title only", () => {
+    const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+    assert(manifest.contributes.menus["view/title"].some((entry: {command: string}) => entry.command === "cInsight.textSearch.openResults"));
     const labels = new Proxy({}, {get: (_, key) => String(key)}) as ReturnType<typeof textSearchLabels>;
-    for (const readOnly of [false, true]) {
-      const html = renderTextSearch("vscode-webview://test", "test-nonce", labels, readOnly);
-      assert.equal(html.match(/id="openResultsTop"/g)?.length, 1);
-      assert.equal(html.match(/class="result-actions"/g)?.length, 1);
-      assert(html.indexOf('id="openResultsTop"') < html.indexOf('id="results"'));
-      assert.doesNotMatch(html, /openResultsBottom/);
-      assert.match(html, /\$\('openResultsTop'\)\.onclick=\(\)=>send\('openResults'\)/);
-    }
+    assert.doesNotMatch(renderTextSearch("vscode-webview://test", "test-nonce", labels), /openResultsTop|openResultsBottom/);
   });
   it("uses the concise results-window label in both languages and the command palette", () => {
     const english = JSON.parse(readFileSync("l10n/bundle.l10n.json", "utf8")), chinese = JSON.parse(readFileSync("l10n/bundle.l10n.zh-cn.json", "utf8"));

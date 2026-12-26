@@ -581,8 +581,8 @@ export class ViewRegistry implements vscode.Disposable {
           ),
         );
       this.callResultsStaleReason = undefined;
-      this.callers.setRoots(this.withCallPinBanner(callerRoots, "incoming"));
-      this.callees.setRoots(this.withCallPinBanner(calleeRoots, "outgoing"));
+      this.callers.setRoots(this.withCallBanner(callerRoots, "incoming"));
+      this.callees.setRoots(this.withCallBanner(calleeRoots, "outgoing"));
       this.setExpandedMacroTargetAvailable(
         context.callRoots.some((root) => root.macroCallerScope),
       );
@@ -1099,14 +1099,14 @@ export class ViewRegistry implements vscode.Disposable {
       0,
     );
     this.callResultsStaleReason = undefined;
-    this.callers.setRoots(this.withCallPinBanner([root], "incoming"));
+    this.callers.setRoots(this.withCallBanner([root], "incoming"));
     this.setExpandedMacroTargetAvailable(false);
     void this.expandDefaultDepth("incoming");
     return true;
   }
 
   pinReferences(): void {
-    this.referenceExplorer.setPinned(true, this.currentSymbolName);
+    this.referenceExplorer.setPinned(true);
     void vscode.commands.executeCommand(
       "setContext",
       CONTEXT_KEYS.REFERENCES_PINNED,
@@ -1125,7 +1125,6 @@ export class ViewRegistry implements vscode.Disposable {
 
   pinCallHierarchy(): void {
     this.callViewState.pin(this.currentSymbolName);
-    this.refreshCallPinBanners();
     void vscode.commands.executeCommand(
       "setContext",
       CONTEXT_KEYS.CALL_HIERARCHY_PINNED,
@@ -1135,7 +1134,6 @@ export class ViewRegistry implements vscode.Disposable {
 
   unpinCallHierarchy(): void {
     this.callViewState.unpin();
-    this.refreshCallPinBanners();
     void vscode.commands.executeCommand(
       "setContext",
       CONTEXT_KEYS.CALL_HIERARCHY_PINNED,
@@ -1150,7 +1148,7 @@ export class ViewRegistry implements vscode.Disposable {
     this.callResultsStaleReason = reason;
     const callPinChanged = this.callViewState.markStale();
     if (callReasonChanged || callPinChanged) {
-      this.refreshCallPinBanners();
+      this.refreshCallBanners();
     }
   }
 
@@ -1160,7 +1158,7 @@ export class ViewRegistry implements vscode.Disposable {
       return;
     }
     this.callResultsStaleReason = reason;
-    this.refreshCallPinBanners();
+    this.refreshCallBanners();
   }
 
   markCallHierarchyDirty(): void {
@@ -1674,7 +1672,7 @@ export class ViewRegistry implements vscode.Disposable {
     return calls.map((call) => this.analysis.callNode(call.to));
   }
 
-  private withCallPinBanner(
+  private withCallBanner(
     roots: TreeNode[],
     direction: "incoming" | "outgoing",
   ): TreeNode[] {
@@ -1701,16 +1699,6 @@ export class ViewRegistry implements vscode.Disposable {
         contextValue: "microsoftCallersModeStatus",
       });
     }
-    if (this.callViewState.pinned) {
-      banners.push({
-        label: vscode.l10n.t("Pinned: {symbol}", { symbol: this.callViewState.pinnedSymbol ?? vscode.l10n.t("Call Hierarchy") }),
-        description: this.callViewState.pinnedStale ? vscode.l10n.t("stale") : undefined,
-        icon: new vscode.ThemeIcon(
-          this.callViewState.pinnedStale ? "warning" : "pinned",
-        ),
-        contextValue: "callHierarchyPinStatus",
-      });
-    }
     if (this.callResultsStaleReason) {
       banners.push(viewStatusNode(vscode.l10n.t("Results are stale"), "stale", {
         description: this.callResultsStaleReason,
@@ -1721,11 +1709,11 @@ export class ViewRegistry implements vscode.Disposable {
     return [...banners, ...roots];
   }
 
-  private refreshCallPinBanners(): void {
+  private refreshCallBanners(): void {
     const callerRoots = this.callDataRoots(this.callers);
     const calleeRoots = this.callDataRoots(this.callees);
-    this.callers.setRoots(this.withCallPinBanner(callerRoots, "incoming"));
-    this.callees.setRoots(this.withCallPinBanner(calleeRoots, "outgoing"));
+    this.callers.setRoots(this.withCallBanner(callerRoots, "incoming"));
+    this.callees.setRoots(this.withCallBanner(calleeRoots, "outgoing"));
   }
 
   private setExpandedMacroTargetAvailable(available: boolean): void {
@@ -1742,7 +1730,6 @@ export class ViewRegistry implements vscode.Disposable {
       .getRoots()
       .filter(
         (node) =>
-          node.contextValue !== "callHierarchyPinStatus" &&
           node.contextValue !== "microsoftCallersModeStatus" &&
           node.contextValue !== "analysisStaleStatus" &&
           node.contextValue !== "hierarchyExpansionStatus",

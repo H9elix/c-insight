@@ -291,5 +291,7 @@
   "configuration.cInsight.textSearch.inlineResultLimit.description": "Matches displayed in the independent/combined search view. Full results remain available in the large snapshot window and for replacement.",
   "configuration.cInsight.textSearch.maximumFiles.description": "Deprecated and ignored. Native text search has no separate candidate-file limit.",
   "configuration.cInsight.textSearch.maximumMatches.description": "Deprecated and ignored. Configure search.maxResults instead (null means no match-count limit).",
-  "configuration.cInsight.textSearch.maximumFileMegabytes.description": "Deprecated and ignored. Native text search has no separate per-file size limit."
+  "configuration.cInsight.textSearch.maximumFileMegabytes.description": "Deprecated and ignored. Native text search has no separate per-file size limit.",
+  "command.cInsight.history.back.title": "C Insight: Go Back",
+  "command.cInsight.history.forward.title": "C Insight: Go Forward"
 }

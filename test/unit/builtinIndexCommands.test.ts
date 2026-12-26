@@ -5,7 +5,6 @@ import { runInNewContext } from "node:vm";
 import * as ts from "typescript";
 import * as ids from "../../src/ids";
 import { emptyBuiltinStats } from "../../src/builtin/model";
-import { matchesPaneCondition } from "../../src/combined/combinedModel";
 
 const compiled = ts.transpileModule(readFileSync("src/commands/builtinIndexCommands.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -100,9 +99,6 @@ describe("source-index maintenance command handlers", () => {
     const palette = manifest.contributes.menus.commandPalette;
     assert.equal(palette.find((item: any) => item.command === ids.COMMANDS.INDEX_REFRESH).when, "false");
     const entries = manifest.contributes.menus["view/title"].filter((item: any) => [ids.COMMANDS.RESTART_CLANGD, ids.COMMANDS.BUILTIN_UPDATE_INDEX, ids.COMMANDS.BUILTIN_REBUILD_INDEX, ids.COMMANDS.INDEX_REFRESH].includes(item.command));
-    for (const engine of ["clangd", "builtin", "microsoft"]) {
-      const visible = entries.filter((item: any) => matchesPaneCondition(item.when, "cInsight.status", { "cInsight.clangdEngine": engine === "clangd", "cInsight.builtinEngine": engine === "builtin" })).map((item: any) => item.command);
-      assert.deepEqual(visible, engine === "clangd" ? [ids.COMMANDS.RESTART_CLANGD] : engine === "builtin" ? [ids.COMMANDS.BUILTIN_UPDATE_INDEX, ids.COMMANDS.BUILTIN_REBUILD_INDEX] : []);
-    }
+    assert.deepEqual(entries, [], "Index maintenance belongs in the engine group, not the shared diagnostics toolbar");
   });
 });

@@ -36,7 +36,10 @@ export class CombinedViewManager implements vscode.Disposable {
   constructor(private readonly context: vscode.ExtensionContext, private readonly factory: PresentationFactory,
     registerView: ViewRegistrar = (...args) => vscode.window.registerWebviewViewProvider(...args)) {
     const manifest = context.extension.packageJSON as { contributes: { commands: ManifestCommand[]; menus: Record<string, ManifestMenu[]>; views: Record<string, {id: string; name: unknown}[]> } };
-    this.commands = manifest.contributes.commands; this.menus = manifest.contributes.menus["view/title"];
+    this.commands = manifest.contributes.commands; this.menus = [...manifest.contributes.menus["view/title"]].sort((a, b) => {
+      const [left, l = "0"] = (a.group ?? "").split("@"), [right, r = "0"] = (b.group ?? "").split("@");
+      return left === right ? Number(l) - Number(r) : left === "navigation" ? -1 : right === "navigation" ? 1 : left.localeCompare(right);
+    });
     Object.values(manifest.contributes.views).flat().forEach(view => {
       const role = view.id.replace(/^cInsight\./, "");
       if (isCombinedRole(role)) this.names.set(role, manifestLabel(view.name, role));
@@ -212,7 +215,9 @@ export class CombinedViewManager implements vscode.Disposable {
     } else if (message.type === "paneMenu") {
       await this.interact(slot, async () => {
         const entries: Array<vscode.QuickPickItem & {command: string; layoutAction: string}> = this.actions(role)
+          .filter(action => !action.primary)
           .map(action => ({label: action.title, command: action.command, layoutAction: ""}));
+        if (entries.length) entries.push({label: "", kind: vscode.QuickPickItemKind.Separator, command: "", layoutAction: ""});
         const percentage = this.layout(slot).hoverSizePercentages?.[role];
         entries.push({label: vscode.l10n.t("Set Hover Expansion Size…"), command: "", layoutAction: "hoverSize",
           description: percentage === undefined ? vscode.l10n.t("Default expansion") : vscode.l10n.t("Target: {percent}%", {percent: percentage})});

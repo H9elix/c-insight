@@ -87,8 +87,6 @@ export class ReferenceExplorer implements vscode.Disposable {
   >();
   private readonly parameterRequests = new Map<string, Promise<string | undefined>>();
   private pinned = false;
-  private pinnedSymbol?: string;
-  private pinnedStale = false;
 
   get isPinned(): boolean {
     return this.pinned;
@@ -131,10 +129,6 @@ export class ReferenceExplorer implements vscode.Disposable {
     this.callableSymbol = callableSymbol;
     this.queriedSymbolName = symbolName;
     this.resultsStaleReason = undefined;
-    if (this.pinned) {
-      this.pinnedSymbol = symbolName ?? this.pinnedSymbol;
-      this.pinnedStale = false;
-    }
     this.highlightRequests.clear();
     this.parameterRequests.clear();
     this.state = "ready";
@@ -163,7 +157,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     this.state = "loading";
     this.loadingStarted = performance.now();
     this.provider.setRoots(
-      this.withPinnedBanner([
+      this.withStatus([
         viewStatusNode(vscode.l10n.t("Querying references…"), "loading"),
       ]),
     );
@@ -174,7 +168,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     this.state = "cancelled";
     this.loadingStarted = undefined;
     this.provider.setRoots(
-      this.withPinnedBanner([
+      this.withStatus([
         viewStatusNode(vscode.l10n.t("References query cancelled"), "cancelled", {
           description: vscode.l10n.t("previous results were replaced"),
         }),
@@ -188,7 +182,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     this.loadingStarted = undefined;
     this.errorMessage = String(error);
     this.provider.setRoots(
-      this.withPinnedBanner([
+      this.withStatus([
         viewStatusNode(vscode.l10n.t("References query failed"), "error", {
           description: this.errorMessage,
           tooltip: this.errorMessage,
@@ -210,25 +204,12 @@ export class ReferenceExplorer implements vscode.Disposable {
     ]);
   }
 
-  setPinned(pinned: boolean, symbolName?: string): void {
+  setPinned(pinned: boolean): void {
     this.pinned = pinned;
-    if (pinned) {
-      this.pinnedSymbol = symbolName ?? this.pinnedSymbol;
-    } else {
-      this.pinnedSymbol = undefined;
-      this.pinnedStale = false;
-    }
-    if (this.state === "ready") {
-      void this.publish();
-    }
   }
 
   markSourceChanged(reason: string): void {
     let changed = false;
-    if (this.pinned && !this.pinnedStale) {
-      this.pinnedStale = true;
-      changed = true;
-    }
     if (this.resultsStaleReason !== reason) {
       this.resultsStaleReason = reason;
       changed = true;
@@ -667,7 +648,7 @@ export class ReferenceExplorer implements vscode.Disposable {
             : vscode.l10n.t("No references found yet — results may be incomplete")
           : vscode.l10n.t("No references match the current filters");
       this.roots = [viewStatusNode(reason, "empty")];
-      this.provider.setRoots(this.withPinnedBanner(this.roots));
+      this.provider.setRoots(this.withStatus(this.roots));
       return;
     }
     const maximumDisplayed = this.maximumDisplayedResults();
@@ -708,7 +689,7 @@ export class ReferenceExplorer implements vscode.Disposable {
         },
       ));
     }
-    this.provider.setRoots(this.withPinnedBanner(this.roots));
+    this.provider.setRoots(this.withStatus(this.roots));
   }
 
   private group(records: ReferenceRecord[]): TreeNode[] {
@@ -949,18 +930,8 @@ export class ReferenceExplorer implements vscode.Disposable {
       .get<number>("maximumResults", 50_000);
   }
 
-  private withPinnedBanner(roots: TreeNode[]): TreeNode[] {
+  private withStatus(roots: TreeNode[]): TreeNode[] {
     const banners: TreeNode[] = [];
-    if (this.pinned) {
-      banners.push({
-        label: vscode.l10n.t("Pinned: {symbol}", { symbol: this.pinnedSymbol ?? vscode.l10n.t("References") }),
-        description: this.pinnedStale ? vscode.l10n.t("stale") : undefined,
-        icon: new vscode.ThemeIcon(
-          this.pinnedStale ? "warning" : "pinned",
-        ),
-        contextValue: "referencesPinStatus",
-      });
-    }
     if (this.resultsStaleReason) {
       banners.push(staleNode(this.resultsStaleReason));
     }

@@ -5,7 +5,6 @@ let state,selected,sequence=0,generation=-1,flat=[],rowHeight=26,frame,maximumWi
 const files=new Map(),checked=new Set(),collapsed=new Map(),rendered=new Map();
 const disclosure=disclosureFor(vscode.getState()?.searchUi,uiSession);
 const send=(type,extra={})=>vscode.postMessage({type,revision:state?.revision,...extra});
-$('openResultsTop').textContent=labels.openResults;$('openResultsTop').onclick=()=>send('openResults');
 for(const id of ['current','checked','all'])$(id).textContent=labels[id];
 for(const id of ['query','replacement','include','exclude']){$(id).placeholder=labels[id];$(id).setAttribute('aria-label',labels[id]);}
 for(const id of ['search','clear','cancel','previous','next','folder']){$(id).title=labels[id];$(id).setAttribute('aria-label',labels[id]);}
@@ -134,7 +133,6 @@ function paint(next){
   $('replaceArea').hidden=!state.replaceVisible;$('toggle').textContent=state.replaceVisible?'▾':'▸';$('toggle').setAttribute('aria-expanded',String(state.replaceVisible));
   $('cancel').hidden=!state.loading;$('cancel').disabled=!state.loading;$('search').disabled=state.planning;$('folder').hidden=state.request.scope!=='folder';applyDisclosures();
   $('snapshotQuery').textContent=readOnly?labels.snapshot+': '+state.request.query:'';
-  for(const action of document.querySelectorAll('.result-actions'))action.hidden=!state.stats.matches;
   for(const id of ['current','checked','all'])$(id).disabled=!state.ready||state.planning;
   const stats=state.stats,hasQuery=readOnly||state.searched,partial=stats.cancelled||stats.limited||stats.skipped||stats.timedOut;
   $('statusRow').hidden=!hasQuery&&!state.loading;

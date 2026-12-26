@@ -291,5 +291,7 @@
   "configuration.cInsight.textSearch.maximumFiles.description": "已弃用且不再生效。原生文本搜索不单独限制候选文件数量。",
   "configuration.cInsight.textSearch.maximumMatches.description": "已弃用且不再生效。请使用 search.maxResults（null 表示不限制匹配数量）。",
   "configuration.cInsight.textSearch.maximumFileMegabytes.description": "已弃用且不再生效。原生文本搜索不单独限制单文件大小。",
-  "configuration.cInsight.clangd.macroEncodingFallback.description": "补全已保存的 GB 系编码宏定义因磁盘与编辑器字节偏移不同而遗漏的引用和调用者。额外兼容查询可能影响性能；下一次查询生效，无需重启 clangd。"
+  "configuration.cInsight.clangd.macroEncodingFallback.description": "补全已保存的 GB 系编码宏定义因磁盘与编辑器字节偏移不同而遗漏的引用和调用者。额外兼容查询可能影响性能；下一次查询生效，无需重启 clangd。",
+  "command.cInsight.history.back.title": "C Insight：后退",
+  "command.cInsight.history.forward.title": "C Insight：前进"
 }

@@ -131,6 +131,8 @@ export const COMMANDS = {
   TEXT_SEARCH_RUN: "cInsight.textSearch.run",
   TEXT_SEARCH_CANCEL: "cInsight.textSearch.cancel",
   TEXT_SEARCH_OPEN_RESULTS: "cInsight.textSearch.openResults",
+  HISTORY_BACK: "cInsight.history.back",
+  HISTORY_FORWARD: "cInsight.history.forward",
 } as const;
 
 export const INTERNAL_COMMANDS = {

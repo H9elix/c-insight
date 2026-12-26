@@ -192,8 +192,14 @@
   },
   "contributes": {
     "semanticTokenModifiers": [
-      { "id": "functionPointer", "description": "%semantic.functionPointer%" },
-      { "id": "indirectCall", "description": "%semantic.indirectCall%" }
+      {
+        "id": "functionPointer",
+        "description": "%semantic.functionPointer%"
+      },
+      {
+        "id": "indirectCall",
+        "description": "%semantic.indirectCall%"
+      }
     ],
     "walkthroughs": [
       {
@@ -283,10 +289,22 @@
       }
     ],
     "commands": [
-      { "command": "cInsight.gettingStarted", "title": "%command.cInsight.gettingStarted.title%" },
-      { "command": "cInsight.openUserGuide", "title": "%command.cInsight.openUserGuide.title%" },
-      { "command": "cInsight.selectEngine", "title": "%command.cInsight.selectEngine.title%" },
-      { "command": "cInsight.setup", "title": "%command.cInsight.setup.title%" },
+      {
+        "command": "cInsight.gettingStarted",
+        "title": "%command.cInsight.gettingStarted.title%"
+      },
+      {
+        "command": "cInsight.openUserGuide",
+        "title": "%command.cInsight.openUserGuide.title%"
+      },
+      {
+        "command": "cInsight.selectEngine",
+        "title": "%command.cInsight.selectEngine.title%"
+      },
+      {
+        "command": "cInsight.setup",
+        "title": "%command.cInsight.setup.title%"
+      },
       {
         "command": "cInsight.openView",
         "title": "%command.cInsight.openView.title%"
@@ -866,6 +884,16 @@
         "command": "cInsight.textSearch.openResults",
         "title": "%command.cInsight.textSearch.openResults.title%",
         "icon": "$(open-in-editor)"
+      },
+      {
+        "command": "cInsight.history.back",
+        "title": "%command.cInsight.history.back.title%",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "cInsight.history.forward",
+        "title": "%command.cInsight.history.forward.title%",
+        "icon": "$(arrow-right)"
       }
     ],
     "keybindings": [
@@ -882,10 +910,30 @@
     ],
     "menus": {
       "commandPalette": [
-        { "command": "cInsight.index.refresh", "when": "false" },
-        { "command": "cInsight.restartClangd", "when": "cInsight.clangdEngine" },
-        { "command": "cInsight.builtin.updateIndex", "when": "cInsight.builtinEngine" },
-        { "command": "cInsight.builtin.rebuildIndex", "when": "cInsight.builtinEngine" }
+        {
+          "command": "cInsight.index.refresh",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.restartClangd",
+          "when": "cInsight.clangdEngine"
+        },
+        {
+          "command": "cInsight.builtin.updateIndex",
+          "when": "cInsight.builtinEngine"
+        },
+        {
+          "command": "cInsight.builtin.rebuildIndex",
+          "when": "cInsight.builtinEngine"
+        },
+        {
+          "command": "cInsight.history.back",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.history.forward",
+          "when": "false"
+        }
       ],
       "editor/context": [
         {
@@ -958,11 +1006,6 @@
       ],
       "view/title": [
         {
-          "command": "cInsight.combinedViews.manage",
-          "when": "view =~ /cInsight\\.combined[1-4]/",
-          "group": "navigation@0"
-        },
-        {
           "command": "cInsight.documentSymbols.lock",
           "when": "view == cInsight.symbols && !cInsight.documentSymbolsLocked",
           "group": "navigation@0"
@@ -1010,57 +1053,57 @@
         {
           "command": "cInsight.pinContext",
           "when": "view == cInsight.context && !cInsight.pinned",
-          "group": "navigation@4"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.unpinContext",
           "when": "view == cInsight.context && cInsight.pinned",
-          "group": "navigation@4"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.pinReferences",
           "when": "view == cInsight.references && !cInsight.referencesPinned",
-          "group": "navigation@4"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.unpinReferences",
           "when": "view == cInsight.references && cInsight.referencesPinned",
-          "group": "navigation@4"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.callers.toggleLayout",
           "when": "view == cInsight.callers",
-          "group": "navigation@0.2"
+          "group": "navigation@7"
         },
         {
           "command": "cInsight.callees.toggleLayout",
           "when": "view == cInsight.callees",
-          "group": "navigation@0.2"
+          "group": "navigation@7"
         },
         {
           "command": "cInsight.pinCallHierarchy",
           "when": "view == cInsight.callers && !cInsight.callHierarchyPinned",
-          "group": "navigation@5"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.unpinCallHierarchy",
           "when": "view == cInsight.callers && cInsight.callHierarchyPinned",
-          "group": "navigation@5"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.pinCallHierarchy",
           "when": "view == cInsight.callees && !cInsight.callHierarchyPinned",
-          "group": "navigation@5"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.unpinCallHierarchy",
           "when": "view == cInsight.callees && cInsight.callHierarchyPinned",
-          "group": "navigation@5"
+          "group": "navigation@1"
         },
         {
           "command": "cInsight.refresh",
           "when": "view =~ /cInsight\\.(context|preview|references|callers|callees)/",
-          "group": "navigation"
+          "group": "navigation@3"
         },
         {
           "command": "cInsight.refresh",
@@ -1073,31 +1116,6 @@
           "group": "navigation@1"
         },
         {
-          "command": "cInsight.diagnostics.showClangdLog",
-          "when": "view == cInsight.status",
-          "group": "navigation@2"
-        },
-        {
-          "command": "cInsight.diagnostics.selectCompilationDatabase",
-          "when": "view == cInsight.status",
-          "group": "navigation@3"
-        },
-        {
-          "command": "cInsight.restartClangd",
-          "when": "view == cInsight.status && cInsight.clangdEngine",
-          "group": "navigation@4"
-        },
-        {
-          "command": "cInsight.builtin.updateIndex",
-          "when": "view == cInsight.status && cInsight.builtinEngine",
-          "group": "navigation@4"
-        },
-        {
-          "command": "cInsight.builtin.rebuildIndex",
-          "when": "view == cInsight.status && cInsight.builtinEngine",
-          "group": "cInsight.index@1"
-        },
-        {
           "command": "cInsight.diagnostics.copyReport",
           "when": "view == cInsight.status",
           "group": "navigation@5"
@@ -1108,49 +1126,34 @@
           "group": "navigation@6"
         },
         {
-          "command": "cInsight.references.search",
-          "when": "view == cInsight.references",
-          "group": "navigation@1"
-        },
-        {
           "command": "cInsight.references.groupBy",
           "when": "view == cInsight.references",
-          "group": "navigation@2"
+          "group": "navigation@4"
         },
         {
           "command": "cInsight.references.scope",
           "when": "view == cInsight.references",
-          "group": "navigation@3"
+          "group": "navigation@5"
         },
         {
           "command": "cInsight.references.filterEvidence",
           "when": "view == cInsight.references",
-          "group": "navigation@4"
-        },
-        {
-          "command": "cInsight.showIncomingCalls",
-          "when": "view == cInsight.callers",
-          "group": "navigation@0"
+          "group": "navigation@6"
         },
         {
           "command": "cInsight.callers.showExpandedTarget",
           "when": "view == cInsight.callers && cInsight.callersExpandedMacroTargetAvailable",
-          "group": "navigation@0.5"
+          "group": "navigation@8"
         },
         {
           "command": "cInsight.callers.expandToDepth",
           "when": "view == cInsight.callers",
-          "group": "navigation@1"
-        },
-        {
-          "command": "cInsight.callers.search",
-          "when": "view == cInsight.callers",
-          "group": "navigation@2"
+          "group": "navigation@4"
         },
         {
           "command": "cInsight.callers.findPath",
           "when": "view == cInsight.callers",
-          "group": "navigation@4"
+          "group": "navigation@6"
         },
         {
           "command": "cInsight.callHierarchy.stopExpansion",
@@ -1173,24 +1176,14 @@
           "group": "cInsight.export@3"
         },
         {
-          "command": "cInsight.showOutgoingCalls",
-          "when": "view == cInsight.callees",
-          "group": "navigation@0"
-        },
-        {
           "command": "cInsight.callees.expandToDepth",
           "when": "view == cInsight.callees",
-          "group": "navigation@1"
-        },
-        {
-          "command": "cInsight.callees.search",
-          "when": "view == cInsight.callees",
-          "group": "navigation@2"
+          "group": "navigation@4"
         },
         {
           "command": "cInsight.callees.findPath",
           "when": "view == cInsight.callees",
-          "group": "navigation@4"
+          "group": "navigation@6"
         },
         {
           "command": "cInsight.callHierarchy.stopExpansion",
@@ -1215,12 +1208,12 @@
         {
           "command": "cInsight.history.filter",
           "when": "view == cInsight.history",
-          "group": "navigation@1"
+          "group": "navigation@3"
         },
         {
           "command": "cInsight.history.clear",
           "when": "view == cInsight.history",
-          "group": "navigation@2"
+          "group": "cInsight.manage@1"
         },
         {
           "command": "cInsight.bookmarks.addCurrent",
@@ -1230,37 +1223,22 @@
         {
           "command": "cInsight.bookmarks.refresh",
           "when": "view == cInsight.bookmarks",
-          "group": "navigation@7"
-        },
-        {
-          "command": "cInsight.bookmarks.search",
-          "when": "view == cInsight.bookmarks",
           "group": "navigation@2"
-        },
-        {
-          "command": "cInsight.bookmarks.clearSearch",
-          "when": "view == cInsight.bookmarks",
-          "group": "navigation@3"
         },
         {
           "command": "cInsight.bookmarks.sort",
           "when": "view == cInsight.bookmarks",
-          "group": "navigation@4"
+          "group": "navigation@3"
         },
         {
           "command": "cInsight.bookmarks.import",
           "when": "view == cInsight.bookmarks",
-          "group": "navigation@5"
+          "group": "cInsight.transfer@1"
         },
         {
           "command": "cInsight.bookmarks.export",
           "when": "view == cInsight.bookmarks",
-          "group": "navigation@6"
-        },
-        {
-          "command": "cInsight.searchSymbols",
-          "when": "view == cInsight.workspaceSymbols",
-          "group": "navigation@1"
+          "group": "cInsight.transfer@2"
         },
         {
           "command": "cInsight.symbolSearch.filterKinds",
@@ -1278,11 +1256,6 @@
           "group": "navigation@4"
         },
         {
-          "command": "cInsight.symbolSearch.clear",
-          "when": "view == cInsight.workspaceSymbols",
-          "group": "navigation@5"
-        },
-        {
           "command": "cInsight.typeHierarchy.showSupertypes",
           "when": "view == cInsight.supertypes",
           "group": "navigation@0"
@@ -1291,11 +1264,6 @@
           "command": "cInsight.supertypes.expandToDepth",
           "when": "view == cInsight.supertypes",
           "group": "navigation@1"
-        },
-        {
-          "command": "cInsight.supertypes.search",
-          "when": "view == cInsight.supertypes",
-          "group": "navigation@2"
         },
         {
           "command": "cInsight.typeHierarchy.stopExpansion",
@@ -1328,11 +1296,6 @@
           "group": "navigation@1"
         },
         {
-          "command": "cInsight.subtypes.search",
-          "when": "view == cInsight.subtypes",
-          "group": "navigation@2"
-        },
-        {
           "command": "cInsight.subtypes.exportText",
           "when": "view == cInsight.subtypes",
           "group": "cInsight.export@1"
@@ -1353,19 +1316,9 @@
           "group": "navigation@1"
         },
         {
-          "command": "cInsight.includes.search",
-          "when": "view == cInsight.includes",
-          "group": "navigation@2"
-        },
-        {
           "command": "cInsight.includedBy.expandToDepth",
           "when": "view == cInsight.includedBy",
           "group": "navigation@1"
-        },
-        {
-          "command": "cInsight.includedBy.search",
-          "when": "view == cInsight.includedBy",
-          "group": "navigation@2"
         },
         {
           "command": "cInsight.includes.stopExpansion",
@@ -1416,6 +1369,21 @@
           "command": "cInsight.textSearch.cancel",
           "when": "view == cInsight.textSearch",
           "group": "navigation@2"
+        },
+        {
+          "command": "cInsight.history.back",
+          "when": "view == cInsight.history",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cInsight.history.forward",
+          "when": "view == cInsight.history",
+          "group": "navigation@2"
+        },
+        {
+          "command": "cInsight.textSearch.openResults",
+          "when": "view == cInsight.textSearch",
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -2088,20 +2056,34 @@
           "description": "%configuration.cInsight.engine.description%"
         },
         "cInsight.builtin.gb18030Fallback": {
-          "type": "boolean", "default": false, "scope": "resource",
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
           "description": "%configuration.cInsight.builtin.gb18030Fallback.description%"
         },
         "cInsight.builtin.maximumFileSize": {
-          "type": "integer", "default": 2, "minimum": 1, "maximum": 16,
+          "type": "integer",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 16,
           "description": "%configuration.cInsight.builtin.maximumFileSize.description%"
         },
         "cInsight.builtin.maximumIndexSize": {
-          "type": "integer", "default": 256, "minimum": 16, "maximum": 1024,
+          "type": "integer",
+          "default": 256,
+          "minimum": 16,
+          "maximum": 1024,
           "description": "%configuration.cInsight.builtin.maximumIndexSize.description%"
         },
         "cInsight.builtin.exclude": {
-          "type": "array", "items": { "type": "string" },
-          "default": ["**/.git/**", "**/node_modules/**"],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/.git/**",
+            "**/node_modules/**"
+          ],
           "description": "%configuration.cInsight.builtin.exclude.description%"
         },
         "cInsight.microsoft.callersMode": {
@@ -2155,7 +2137,13 @@
         "cInsight.logLevel": {
           "type": "string",
           "scope": "window",
-          "enum": ["debug", "info", "warn", "error", "off"],
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "off"
+          ],
           "default": "info",
           "description": "%configuration.cInsight.logLevel.description%",
           "enumDescriptions": [
@@ -2509,87 +2497,155 @@
             "functionDefinition": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#FFE495" }]
+              "defaultSnippets": [
+                {
+                  "body": "#FFE495"
+                }
+              ]
             },
             "methodDefinition": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#F8D68A" }]
+              "defaultSnippets": [
+                {
+                  "body": "#F8D68A"
+                }
+              ]
             },
             "localVariable": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#9CDCFE" }]
+              "defaultSnippets": [
+                {
+                  "body": "#9CDCFE"
+                }
+              ]
             },
             "globalVariable": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#FFBA92" }]
+              "defaultSnippets": [
+                {
+                  "body": "#FFBA92"
+                }
+              ]
             },
             "fileVariable": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#F3A479" }]
+              "defaultSnippets": [
+                {
+                  "body": "#F3A479"
+                }
+              ]
             },
             "staticVariable": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#F5A879" }]
+              "defaultSnippets": [
+                {
+                  "body": "#F5A879"
+                }
+              ]
             },
             "functionPointer": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#C0A8FF" }]
+              "defaultSnippets": [
+                {
+                  "body": "#C0A8FF"
+                }
+              ]
             },
             "indirectCall": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#FFD08A" }]
+              "defaultSnippets": [
+                {
+                  "body": "#FFD08A"
+                }
+              ]
             },
             "macroDefinition": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#EAA4DA" }]
+              "defaultSnippets": [
+                {
+                  "body": "#EAA4DA"
+                }
+              ]
             },
             "directive": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#B693D9" }]
+              "defaultSnippets": [
+                {
+                  "body": "#B693D9"
+                }
+              ]
             },
             "primitive": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#75BFFF" }]
+              "defaultSnippets": [
+                {
+                  "body": "#75BFFF"
+                }
+              ]
             },
             "modifier": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#89AAE2" }]
+              "defaultSnippets": [
+                {
+                  "body": "#89AAE2"
+                }
+              ]
             },
             "escape": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#D7BA7D" }]
+              "defaultSnippets": [
+                {
+                  "body": "#D7BA7D"
+                }
+              ]
             },
             "format": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#F6CA83" }]
+              "defaultSnippets": [
+                {
+                  "body": "#F6CA83"
+                }
+              ]
             },
             "variadic": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#E6A1C8" }]
+              "defaultSnippets": [
+                {
+                  "body": "#E6A1C8"
+                }
+              ]
             },
             "memberAccess": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#B4C5D9" }]
+              "defaultSnippets": [
+                {
+                  "body": "#B4C5D9"
+                }
+              ]
             },
             "attribute": {
               "type": "string",
               "pattern": "^#[0-9a-fA-F]{6}$",
-              "defaultSnippets": [{ "body": "#D9B2F3" }]
+              "defaultSnippets": [
+                {
+                  "body": "#D9B2F3"
+                }
+              ]
             },
             "operator": {
               "type": "string",
