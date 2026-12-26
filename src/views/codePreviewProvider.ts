@@ -166,6 +166,7 @@ export class CodePreviewProvider
     private readonly analysis: AnalysisService,
     private readonly navigationHistory: NavigationHistoryExplorer,
     private readonly owner?: CodePreviewProvider,
+    private readonly icons?: vscode.Uri,
   ) {
     this.shared = owner?.shared ?? { locked: false, definitionGeneration: 0, locationGeneration: 0 };
     this.clearGuard = owner?.clearGuard ?? new PreviewClearGuard();
@@ -181,7 +182,7 @@ export class CodePreviewProvider
   }
 
   createPresentation(view: vscode.WebviewView): void {
-    const presentation = new CodePreviewProvider(this.analysis, this.navigationHistory, this);
+    const presentation = new CodePreviewProvider(this.analysis, this.navigationHistory, this, this.icons);
     this.presentations.add(presentation);
     presentation.onDidChangeVisibility(() => this.emitVisibility());
     view.onDidDispose(() => {
@@ -195,7 +196,7 @@ export class CodePreviewProvider
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    view.webview.options = { enableScripts: true };
+    view.webview.options = { enableScripts: true, localResourceRoots: this.icons ? [this.icons] : [] };
     this.disposables.push(
       view.webview.onDidReceiveMessage((message: PreviewMessage) => {
         void this.receiveMessage(message).catch((error: unknown) => {
@@ -582,6 +583,9 @@ export class CodePreviewProvider
           await openEditor(document, this.state.location.range.start);
         }
         break;
+      case "copyFile":
+        if (this.state) await vscode.env.clipboard.writeText(this.state.location.uri.fsPath);
+        break;
       case "copyPath":
         if (this.state) {
           await vscode.env.clipboard.writeText(
@@ -890,6 +894,7 @@ export class CodePreviewProvider
             : Math.max(startLine, targetLine - linesBefore),
         },
         this.colorStyle(),
+        this.icons && { source: this.view.webview.cspSource, uri: this.view.webview.asWebviewUri(vscode.Uri.joinPath(this.icons,"codicon.css")).toString() },
       );
       trace?.(() => `lines=${startLine+1}-${endLine+1} scrollRestored=${!!restoredRange} semantic=${usage.semantic} syntax=${!!syntax}`);
       // Record the main preview only. Scrolling into a blank/comment-only
@@ -1361,6 +1366,7 @@ function htmlDocument(
     initialAnchorLine?: number;
   },
   colorStyle: string = previewColorStyle("theme", {}).css,
+  icons?: {source: string; uri: string},
 ): string {
   const scriptPolicy = nonce ? ` script-src 'nonce-${nonce}';` : "";
   const text = {
@@ -1373,7 +1379,8 @@ function htmlDocument(
     unlock: escapeHtml(vscode.l10n.t("Unlock preview")),
     copyCode: escapeHtml(vscode.l10n.t("Copy selected text or preview code")),
     copyPath: escapeHtml(vscode.l10n.t("Copy file path and line")),
-    path: escapeHtml(vscode.l10n.t("Path")),
+    copy: escapeHtml(vscode.l10n.t("Copy")),
+    copyFile: escapeHtml(vscode.l10n.t("Copy file path")),
     open: escapeHtml(vscode.l10n.t("Open current preview in editor")),
   };
   const scriptText = JSON.stringify({
@@ -1392,7 +1399,8 @@ function htmlDocument(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';${scriptPolicy}">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' ${icons?.source ?? ""}; font-src ${icons?.source ?? "'none'"};${scriptPolicy}">
+  ${icons ? `<link rel="stylesheet" href="${escapeHtml(icons.uri)}">` : ""}
   <style>
     html, body { height: 100%; }
     body {
@@ -1428,7 +1436,10 @@ function htmlDocument(
     button:hover { background: var(--vscode-toolbar-hoverBackground); }
     button:focus-visible, .title:focus-visible, .preview-status:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
     button:disabled { opacity: .35; cursor: default; }
-    button.locked { color: var(--vscode-charts-yellow); }
+    #copy-menu { position: fixed; z-index: 10; max-width: calc(100vw - 8px); max-height: calc(100vh - 34px); overflow: auto; padding: 4px; box-sizing: border-box; background: var(--vscode-menu-background,var(--vscode-editor-background)); border: 1px solid var(--vscode-menu-border,var(--vscode-contrastBorder,transparent)); box-shadow: 0 2px 8px var(--vscode-widget-shadow); }
+    #copy-menu button { display: block; width: 100%; color: var(--vscode-menu-foreground); text-align: left; padding: 4px 8px; }
+    #copy-menu button:hover, #copy-menu button:focus-visible { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
+    #copy-toggle { display: inline-flex; align-items: center; padding: 2px; }
     .location {
       display: flex; flex: 0 1 auto; min-width: 0; color: var(--vscode-descriptionForeground);
     }
@@ -1511,16 +1522,20 @@ function htmlDocument(
         <span class="symbol-part"${header.symbol ? "" : " hidden"}><span class="separator" aria-hidden="true">·</span><span class="preview-symbol">${escapeHtml(header.symbol)}</span></span>
         <span class="location"${header.fileName ? "" : " hidden"}><span class="preview-file">${escapeHtml(header.fileName)}</span><span class="preview-line">${escapeHtml(header.line)}</span></span>
       </div>
-      <span class="preview-status" role="img" tabindex="0"${nonce ? "" : " hidden"}><span class="status-symbol" aria-hidden="true">ⓘ</span><span class="status-label" aria-hidden="true" hidden></span></span>
       <div class="controls">
         <button data-action="back" title="${text.back}"${controls.back ? "" : " disabled"}>←</button>
         <button data-action="forward" title="${text.forward}"${controls.forward ? "" : " disabled"}>→</button>
-        <button data-action="toggleLock" title="${controls.locked ? text.unlock : text.lock}" class="${controls.locked ? "locked" : ""}">⌖</button>
-        <button data-action="copyCode" title="${text.copyCode}">⧉</button>
-        <button data-action="copyPath" title="${text.copyPath}">${text.path}</button>
+        <button data-action="toggleLock" title="${controls.locked ? text.unlock : text.lock}" aria-label="${controls.locked ? text.unlock : text.lock}" aria-pressed="${controls.locked}" class="codicon codicon-${controls.locked ? "pinned" : "pin"}"></button>
+        <button id="copy-toggle" title="${text.copy}" aria-label="${text.copy}" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu"><span class="codicon codicon-copy"></span>▾</button>
         <button data-action="openCurrent" title="${text.open}">↗</button>
       </div>
+      <span class="preview-status" role="img" tabindex="0"${nonce ? "" : " hidden"}><span class="status-symbol" aria-hidden="true">ⓘ</span><span class="status-label" aria-hidden="true" hidden></span></span>
     </div>
+  </div>
+  <div id="copy-menu" role="menu" aria-label="${text.copy}" data-ci-hover-pause hidden>
+    <button role="menuitem" data-action="copyCode">${text.copyCode}</button>
+    <button role="menuitem" data-action="copyFile">${text.copyFile}</button>
+    <button role="menuitem" data-action="copyPath">${text.copyPath}</button>
   </div>
   <div class="code${nonce ? " initializing" : ""}">${body}</div>
   <div id="preview-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -1830,6 +1845,50 @@ function htmlDocument(
       const position = sourcePosition(event, true);
       if (position) vscode.postMessage({ type: 'openPosition', ...position });
     });
+    const copyButton = document.getElementById('copy-toggle');
+    const copyMenu = document.getElementById('copy-menu');
+    let selectionToCopy;
+    function rememberSelection() {
+      const selection = window.getSelection();
+      selectionToCopy = selection?.anchorNode && document.querySelector('.code')?.contains(selection.anchorNode)
+        ? selection.toString() : '';
+    }
+    function closeCopyMenu(refocus) {
+      copyMenu.hidden = true;
+      copyButton.setAttribute('aria-expanded', 'false');
+      if (refocus) copyButton.focus();
+    }
+    copyButton.addEventListener('mousedown', event => { rememberSelection(); event.preventDefault(); });
+    copyButton.addEventListener('click', event => {
+      clearTimeout(clickTimer);
+      if (!copyMenu.hidden) { closeCopyMenu(true); return; }
+      if (!event.detail) rememberSelection();
+      copyMenu.hidden = false;
+      copyButton.setAttribute('aria-expanded','true');
+      const rect = copyButton.getBoundingClientRect();
+      copyMenu.style.right = Math.max(4, Math.min(innerWidth - copyMenu.offsetWidth - 4, innerWidth - rect.right)) + 'px';
+      copyMenu.style.top = rect.bottom + 'px';
+      copyMenu.firstElementChild.focus();
+    });
+    copyMenu.addEventListener('click', event => {
+      const type = event.target.closest('button')?.dataset.action;
+      if (type) {
+        vscode.postMessage({type, selection: type === 'copyCode' ? selectionToCopy : undefined});
+        closeCopyMenu(true);
+      }
+    });
+    copyMenu.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); closeCopyMenu(true); }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const items = Array.from(copyMenu.children);
+        const index = items.indexOf(document.activeElement);
+        items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+      }
+    });
+    for (const name of ['pointerdown','focusin']) document.addEventListener(name, event => {
+      if (!copyMenu.hidden && !copyMenu.contains(event.target) && !copyButton.contains(event.target)) closeCopyMenu(false);
+    });
     document.querySelector('.heading')?.addEventListener('click', event => {
       const action = event.target.closest && event.target.closest('button[data-action]');
       if (!action || action.disabled) return;
@@ -1837,8 +1896,7 @@ function htmlDocument(
       clearTimeout(clickTimer);
       vscode.postMessage({
         type,
-        session: Number(action.closest('.candidates')?.dataset.session),
-        selection: type === 'copyCode' ? window.getSelection().toString() : undefined
+        session: Number(action.closest('.candidates')?.dataset.session)
       });
     });
     vscode.postMessage({ type: 'previewReady' });

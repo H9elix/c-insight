@@ -78,6 +78,15 @@ describe("compact preview header", () => {
     assert.match(provider, /\.vscode-reduce-motion \.preview-status/);
   });
 
+  it("keeps pin and the copy menu beside history, with status last", () => {
+    const provider = readFileSync("src/views/codePreviewProvider.ts", "utf8");
+    const heading = provider.slice(provider.indexOf('<div class="heading">'), provider.indexOf('<div id="copy-menu"'));
+    const positions = ["back","forward","toggleLock","copy-toggle","openCurrent","preview-status"].map(key => heading.indexOf('"' + key + '"'));
+    assert(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])));
+    assert(heading.includes('controls.locked ? "pinned" : "pin"'));
+    assert.equal(provider.match(/role="menuitem" data-action="copy/g)?.length, 3);
+  });
+
   it("reveals focused toolbar buttons by scrolling only their own container", () => {
     const page = browser(), controls = page.node(".controls"), focus = controls.listeners.get("focusin");
     const target = (left: number, right: number) => ({closest: () => ({getBoundingClientRect: () => ({left, right})})});

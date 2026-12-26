@@ -235,7 +235,7 @@ export class ViewRegistry implements vscode.Disposable {
     registerView?: ViewRegistrar,
   ) {
     this.lifecycle = new ViewLifecycle(extensionUri, registerView);
-    this.preview = new CodePreviewProvider(analysis, history);
+    this.preview = new CodePreviewProvider(analysis, history, undefined, vscode.Uri.joinPath(extensionUri, "dist", "codicons"));
     this.referenceExplorer = new ReferenceExplorer(
       analysis,
       this.sourceLines,
