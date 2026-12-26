@@ -1,4 +1,5 @@
 import { SymbolFact, UseFact, type IndexedFile, type IndexedOccurrence, type IndexedSymbol, type SourceRange } from "./model";
+import { QueryGuard } from "./queryGuard";
 
 // Shared wire legend for the worker, VS Code and Code Preview. Scope names
 // match the selectors used by clangd themes; identities remain syntax-derived.
@@ -100,7 +101,8 @@ export class TokenLines {
 
 /** Encode sorted UTF-16 ranges as the five-integer VS Code wire format. */
 export function classifyTokens(file: IndexedFile, request: TokenRequest,
-  resolve: (use: IndexedOccurrence) => IndexedSymbol[], named: (name: string) => IndexedSymbol[]): Uint32Array | undefined {
+  resolve: (use: IndexedOccurrence) => IndexedSymbol[], named: (name: string) => IndexedSymbol[],
+  guard = new QueryGuard(undefined, request.cancelled)): Uint32Array | undefined {
   const { range, cancelled } = request;
   const stopped = () => cancelled && Atomics.load(cancelled, 0);
   const entries: { line: number; start: number; length: number; kind: number; flags: number }[] = [];
@@ -119,10 +121,12 @@ export function classifyTokens(file: IndexedFile, request: TokenRequest,
     if (depth >= 8) return false;
     const aliases = named(name.split("::").at(-1)!).filter(s => s.kind === 26 && (!name.includes("::") || s.qualifiedName === name));
     callbacks.set(name, false); // break alias cycles
-    const found = aliases.length > 0 && aliases.every(a =>
-      ((a.facts ?? 0) & SymbolFact.FunctionPointer) || (a.typeName && callbackType(a.typeName, depth + 1)));
-    callbacks.set(name, found);
-    return found;
+    try {
+      const found = aliases.length > 0 && aliases.every(a =>
+        ((a.facts ?? 0) & SymbolFact.FunctionPointer) || (a.typeName && callbackType(a.typeName, depth + 1)));
+      callbacks.set(name, found);
+      return found;
+    } catch (error) { callbacks.delete(name); throw error; }
   }
   const identify: Identity = symbol => {
     const token = identity(symbol, callbackType);
@@ -142,7 +146,8 @@ export function classifyTokens(file: IndexedFile, request: TokenRequest,
     const symbol = file.symbols[i];
     const line = symbol.selectionRange.start.line;
     if (range && (line < range.start.line || line > range.end.line)) continue;
-    const token = identify(symbol);
+    const token = guard.token(() => identify(symbol));
+    if (!token) continue;
     token.flags |= mod.declaration | (symbol.definition ? mod.definition : 0);
     add(symbol.selectionRange, token);
   }
@@ -157,7 +162,7 @@ export function classifyTokens(file: IndexedFile, request: TokenRequest,
     if ((i & 127) === 0 && stopped()) return;
     const use = file.occurrences[i];
     if (range && use.range.start.line > range.end.line) break;
-    const token = reference(use, resolve, identify);
+    const token = guard.token(() => reference(use, resolve, identify));
     if (token) add(use.range, token);
   }
   entries.sort((a, b) => a.line - b.line || a.start - b.start);

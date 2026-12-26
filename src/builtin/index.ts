@@ -1,5 +1,6 @@
 import { CompletionIndex, type CompletionContext, type Suggestions } from "./completion";
 import { classifyTokens, type TokenRequest } from "./semanticTokens";
+import { QueryCancelled, QueryGuard } from "./queryGuard";
 import type { IndexedFile, IndexedOccurrence, IndexedSymbol, SourcePosition, SourceRange } from "./model";
 
 const callable = (symbol: IndexedSymbol): boolean => symbol.kind === 12 || symbol.kind === 6;
@@ -27,6 +28,21 @@ export function documentOutline(file: IndexedFile): unknown[] {
 
 /** An explicit syntax-derived index, not an implicit language-provider fallback. */
 export class BuiltinIndex {
+  private guard?: QueryGuard;
+
+  /** Index queries are synchronous. Never share work counters across requests. */
+  guarded<T>(guard: QueryGuard, request: () => T): T {
+    const previous = this.guard;
+    this.guard = guard;
+    try { guard.charge(); return request(); }
+    finally { this.guard = previous; }
+  }
+
+  clearQueryCaches(): void {
+    this.nameCache.clear();
+    this.resolutions.clear();
+    this.memberResolutions.clear();
+  }
   readonly files = new Map<string, IndexedFile>();
   private readonly completions = new CompletionIndex();
   private readonly byContainer = new WeakMap<IndexedFile, Map<string, IndexedSymbol[]>>();
@@ -152,10 +168,14 @@ export class BuiltinIndex {
   private symbolsNamed(name: string): IndexedSymbol[] {
     let result = this.nameCache.get(name);
     if (!result) {
-      result = [...(this.names.get(name)?.values() ?? [])].flat();
+      result = [];
+      for (const group of this.names.get(name)?.values() ?? []) {
+        this.guard?.charge(group.length);
+        for (const symbol of group) result.push(symbol);
+      }
       if (this.nameCache.size >= 4096) this.nameCache.clear();
       this.nameCache.set(name, result);
-    }
+    } else this.guard?.charge(result.length);
     return result;
   }
 
@@ -201,9 +221,14 @@ export class BuiltinIndex {
     let current: string | undefined = occurrence.scope;
     let scopes = this.scopeMaps.get(file);
     if (!scopes) { scopes = new Map(file.scopes.map(scope => [scope.id, scope])); this.scopeMaps.set(file, scopes); }
-    while (current) { ancestors.push(current); current = scopes.get(current)?.parent; }
+    while (current) {
+      if (ancestors.length >= scopes.size + 1) return [];
+      ancestors.push(current); current = scopes.get(current)?.parent;
+    }
     for (const ancestor of ancestors) {
-      const local = (this.fileNames.get(file.uri)?.get(occurrence.name) ?? []).filter(symbol => symbol.scope === ancestor &&
+      const matches = this.fileNames.get(file.uri)?.get(occurrence.name) ?? [];
+      this.guard?.charge(matches.length + 1);
+      const local = matches.filter(symbol => symbol.scope === ancestor &&
         (!symbol.local || symbol.nameStart <= occurrence.start));
       if (local.length) return this.canonicalSet(local);
     }
@@ -219,7 +244,7 @@ export class BuiltinIndex {
     if (!type) return [];
     const cacheKey = `${type}:${name}`;
     const cached = this.memberResolutions.get(cacheKey);
-    if (cached) return cached;
+    if (cached) { this.guard?.charge(cached.length); return cached; }
     const seen = new Map<string, number>();
     const containers = new Set<string>();
     const visit = (current: string, depth: number) => {
@@ -240,6 +265,7 @@ export class BuiltinIndex {
   }
 
   private memberStep(owners: IndexedSymbol[], name: string): IndexedSymbol[] {
+    this.guard?.charge(owners.length + 1);
     // Members depend on the type, not on how many paths led to that type.
     const receiverTypes = new Set(owners.map(owner => owner.typeName));
     const result = new Set<IndexedSymbol>();
@@ -251,7 +277,9 @@ export class BuiltinIndex {
 
   private resolve(file: IndexedFile, occurrence: IndexedOccurrence): IndexedSymbol[] {
     const key = `${file.uri}:${occurrence.start}`;
-    const cached = this.resolutions.get(key); if (cached) return cached;
+    this.guard?.charge();
+    const cached = this.resolutions.get(key);
+    if (cached) { this.guard?.charge(cached.length); return cached; }
     let result: IndexedSymbol[];
     // A direct MACRO(...) invocation takes precedence over ordinary lexical variables.
     // Bare names, parenthesized callees and opaque macro-parameter text keep lexical binding.
@@ -310,9 +338,16 @@ export class BuiltinIndex {
     return result;
   }
 
-  semanticTokens(uri: string, request: TokenRequest = {}): Uint32Array | undefined {
+  semanticTokens(uri: string, request: TokenRequest = {}, guard = new QueryGuard(undefined, request.cancelled)): Uint32Array | undefined {
     const file = this.files.get(uri);
-    return file && classifyTokens(file, request, use => this.resolve(file, use), name => this.symbolsNamed(name));
+    if (!file) return;
+    try {
+      return this.guarded(guard, () => classifyTokens(file, request, use => this.resolve(file, use),
+        name => this.symbolsNamed(name), guard));
+    } catch (error) {
+      if (error instanceof QueryCancelled) return;
+      throw error;
+    }
   }
 
   query(method: string, params: any): unknown {
@@ -350,6 +385,7 @@ export class BuiltinIndex {
       const query = String(params.query ?? "").toLocaleLowerCase();
       const matches = [];
       for (const symbol of this.symbols.values()) {
+        this.guard?.charge();
         if (symbol.local || !symbol.name.toLocaleLowerCase().includes(query)) continue;
         matches.push({ name: symbol.name, kind: symbol.kind, location: location(symbol), containerName: symbol.qualifiedName });
         if (params.limit && matches.length >= params.limit) break;
@@ -375,6 +411,7 @@ export class BuiltinIndex {
       const groups = new Map<string, { to: ReturnType<typeof item>; fromRanges: SourceRange[] }>();
       const file = this.files.get(root.uri); if (!file) return [];
       for (const occurrence of file.occurrences) {
+        this.guard?.charge();
         if (occurrence.owner !== root.id) continue;
         // Only resolve non-call spellings that could name a function. In particular,
         // do not interpret opaque macro replacement text as a call expression.

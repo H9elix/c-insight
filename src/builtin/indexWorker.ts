@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { BuiltinParser } from "./parser";
 import { BuiltinIndex, documentOutline } from "./index";
+import { QueryGuard } from "./queryGuard";
 import { packFile, unpackFile } from "./codec";
 import { BUILTIN_SCHEMA, emptyBuiltinStats, SKIP_PAGE_SIZE, type IndexedFile, type BuiltinSkippedFile, type IgnoreRule, type SkipGroup, type SkipPage } from "./model";
 import { fileURLToPath } from "node:url";
@@ -128,8 +129,9 @@ async function handle(method: string, params: any): Promise<unknown> {
     for (const uri of overlays.keys()) if (!open.has(uri)) restoreOverlay(uri);
     const proof = params.params.item?.data?.cInsightSource;
     if (proof && proof.hash !== index.files.get(params.params.item.uri)?.hash) throw new Error("Source index item is stale; refresh the result before expanding it");
+    const guard = new QueryGuard(undefined, params.params.cancelled);
     if (params.method === "textDocument/semanticTokens") {
-      return index.semanticTokens(params.params.textDocument.uri, params.params);
+      return index.semanticTokens(params.params.textDocument.uri, params.params, guard);
     }
     refreshStats();
     if (params.method === "textDocument/completion") {
@@ -143,9 +145,10 @@ async function handle(method: string, params: any): Promise<unknown> {
         parser.syntax(uri, target.text);
         context = parser.completionContext(file, params.params.offset);
       }
-      return context ? index.complete(file, context) : { items: [], incomplete: false };
+      return context ? index.guarded(guard, () => index.complete(file, context)) : { items: [], incomplete: false };
     }
-    return tagSourceResult(index.query(params.method, params.params), index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method, disk);
+    const result = index.guarded(guard, () => index.query(params.method, params.params));
+    return tagSourceResult(result, index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method, disk);
   }
   if (method === "stats") return stats;
   throw new Error(`Unknown Built-in Index worker operation: ${method}`);

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { BuiltinParser } from "../../src/builtin/parser";
 import { BuiltinIndex } from "../../src/builtin/index";
+import { QueryGuard, QueryLimit } from "../../src/builtin/queryGuard";
 import { builtinLegend, classifyTokens, TokenLines, type TokenRequest } from "../../src/builtin/semanticTokens";
 import { decodeSemanticTokens } from "../../src/views/sourceHighlight";
 import { packFile, unpackFile } from "../../src/builtin/codec";
@@ -53,6 +54,24 @@ function colors(source: string, extension = "c", extra: Record<string, string> =
 }
 
 describe("Built-in Index token identities", () => {
+  it("skips only excessive token work and releases the guard on cancellation and failure", () => {
+    const code = "int f(int x){ return crowded + x; }";
+    const { index, models, query } = fixture({ "use.c": code,
+      ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + ".h", "int crowded;"])) });
+    const uri = models["use.c"].uri;
+    const guard = new QueryGuard(undefined, undefined, 15);
+    const data = index.semanticTokens(uri, {}, guard)!;
+    assert.equal(guard.skipped, 1);
+    const spans = [...decodeSemanticTokens(data, builtinLegend, 0, 1).values()].flat();
+    assert.deepEqual(spans.map(t => code.slice(t.start, t.start + t.length)), ["f", "x", "x"]);
+    assert.throws(() => index.guarded(new QueryGuard(undefined, undefined, 1000, 5),
+      () => query("textDocument/definition", "use.c", "crowded")), QueryLimit);
+    const cancelled = new Int32Array(new SharedArrayBuffer(4));
+    Atomics.store(cancelled, 0, 1);
+    assert.equal(index.semanticTokens(uri, { cancelled }), undefined);
+    assert.equal(query("textDocument/definition", "use.c", "crowded").length, 30);
+    assert.equal(index.semanticTokens(uri)!.length, 4 * 5);
+  });
   it("bounds repeated member lookups without merging distinct definitions (CI-REG-073)", () => {
     const copies = Object.fromEntries(Array.from({ length: 20 }, (_, i) =>
       [`variant${i}.h`, "typedef struct Row {struct Row *next; int data;} Row;"]));
