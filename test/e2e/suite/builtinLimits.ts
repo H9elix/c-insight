@@ -27,10 +27,16 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
   let destination = 0;
   let cancelInput = false, refreshDuringInput = false;
   let cancelAdvice = false, ignoredBudget = false;
-  let receipt: Promise<vscode.QuickPickItem | undefined> | undefined;
   const steps: string[] = [];
   const receipts: string[] = [];
-  api.showInformationMessage = async (message: string) => { receipts.push(message); };
+  const dismiss = (message: string, actions: string[]) => {
+    if (!message.includes('"cInsight.builtin.maximum')) return;
+    assert.deepEqual(actions, ["OK", "Open Settings (JSON)"]);
+    steps.push("receipt");
+    receipts.push(message);
+    return actions[0];
+  };
+  api.showInformationMessage = async (message: string, ...actions: string[]) => dismiss(message, actions);
   const errors: string[] = [];
   api.showQuickPick = async (rows: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
     if (rows.some(row => row.label.includes("Review Skipped Files"))) {
@@ -55,15 +61,7 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
       if (cancelAdvice) return;
       return refreshDuringInput ? acceptQuickInput(showQuickPick(rows, options)) : rows[0];
     }
-    if (rows[0].label === "Done") {
-      steps.push("receipt");
-      receipts.push([options.title, rows[0].description, rows[0].detail, rows[1].label, rows[1].description].join(" "));
-      if (refreshDuringInput) {
-        receipt = acceptQuickInput<vscode.QuickPickItem | undefined>(showQuickPick(rows, options));
-        return receipt;
-      }
-      return rows[0];
-    }
+    assert.notEqual(rows[0].label, "Done", "A receipt must not open another Quick Pick");
     if (rows[0].label === "This Workspace Only") {
       steps.push("scope");
       assert.match(options.placeHolder!, /Next, enter/);
@@ -97,7 +95,7 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     return cancelInput ? undefined : options.value;
   };
   api.showWarningMessage = async (_message: string, options: any, ...items: string[]) => {
-    if (typeof options === "string") { receipts.push(_message); return; }
+    if (typeof options === "string") return dismiss(_message, [options, ...items]);
     assert(options.modal); return confirm ? items[0] : undefined;
   };
   api.showErrorMessage = (message: string) => { errors.push(message); return Promise.resolve(); };
@@ -238,9 +236,10 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     destination = 0;
     refreshDuringInput = true;
     samples.length = 0;
+    const editor = vscode.window.activeTextEditor;
     await increase(true);
-    assert.equal((await receipt)?.label, "Done");
-    assert.match(receipts.at(-1)!, /Workspace.*Effective here: \d+ MiB \(Workspace\).*"cInsight\.builtin\.maximumIndexSize".*memory use.*Open Settings.*fixture\.code-workspace/);
+    assert.equal(vscode.window.activeTextEditor, editor, "OK must only dismiss the notification");
+    assert.match(receipts.at(-1)!, /Saved to Workspace Settings.*Effective here: \d+ MiB \(Workspace\).*"cInsight\.builtin\.maximumIndexSize".*fixture\.code-workspace.*memory use/);
     assert.equal(builtin.status.fullScans, scansBefore + 2);
     assert.equal(config().inspect("maximumIndexSize")?.globalValue, userValue);
     assert(Number(config().inspect("maximumIndexSize")?.workspaceValue) > 16);

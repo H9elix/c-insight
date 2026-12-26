@@ -70,15 +70,6 @@ function scopeName(inspected?: { workspaceValue?: Value; globalValue?: Value }):
   return vscode.l10n.t("Default");
 }
 
-/** Keep the result beside the inputs. Dismissing it must not delay index updates. */
-function showLimitResult(title: string, entry: string, target: Destination, detail: string): void {
-  const open = { label: vscode.l10n.t("Open Settings (JSON)"), description: target.file && pathLabel(target.file) };
-  const done = { label: vscode.l10n.t("Done"), description: entry, detail };
-  void Promise.resolve(vscode.window.showQuickPick<vscode.QuickPickItem>([done, open], { title }))
-    .then(async choice => { if (choice === open) await openSettings(target); })
-    .catch(error => vscode.window.showErrorMessage(String(error)));
-}
-
 export async function saveGuidedSetting(change: SettingChange): Promise<{ effective: boolean } | undefined> {
   const { key, resource, impact, numberInput } = change;
   let value = change.value;
@@ -150,28 +141,25 @@ export async function saveGuidedSetting(change: SettingChange): Promise<{ effect
   const current = config().get<Value>(name);
   const effective = verified && current === value;
   const entry = `"${key}": ${JSON.stringify(value)}`;
-  if (numberInput) {
-    const actual = vscode.l10n.t("Effective here: {value} ({source})", {
-      value: format(current), source: scopeName(config().inspect<Value>(name)),
-    });
-    const title = !verified ? vscode.l10n.t("Could not verify the saved value. Check the settings file.")
-      : choice.target === vscode.ConfigurationTarget.Global ? vscode.l10n.t("Saved to User Settings")
-      : vscode.l10n.t("Saved to Workspace Settings");
-    const override = verified && !effective ? vscode.l10n.t("Overridden here: {value} stays in effect.", { value: format(current) }) : "";
-    showLimitResult(`${title} · ${actual}`, entry, choice, [override, impact].filter(Boolean).join(" "));
-    return { effective };
-  }
+  const ok = vscode.l10n.t("OK");
   const open = vscode.l10n.t("Open Settings (JSON)");
   const reload = vscode.l10n.t("Reload Window");
   const target = choice.file ? pathLabel(choice.file) : choice.label;
-  const receipt = vscode.l10n.t("C Insight · {target} · {entry}", { target, entry });
+  const savedTo = choice.target === vscode.ConfigurationTarget.Global ? vscode.l10n.t("Saved to User Settings")
+    : vscode.l10n.t("Saved to Workspace Settings");
+  const actual = numberInput && vscode.l10n.t("Effective here: {value} ({source})", {
+    value: format(current), source: scopeName(config().inspect<Value>(name)),
+  });
+  const receipt = numberInput
+    ? ["C Insight", verified && savedTo, actual, entry, choice.file && target].filter(Boolean).join(" · ")
+    : vscode.l10n.t("C Insight · {target} · {entry}", { target, entry });
   const result = !verified ? vscode.l10n.t("Could not verify the saved value. Check the settings file.")
     : !effective ? vscode.l10n.t("Overridden here: {value} stays in effect.", { value: format(current) })
     : "";
   const message = [receipt, result, impact].filter(Boolean).join(" · ");
   const notice = effective
-    ? vscode.window.showInformationMessage(message, ...(change.reload ? [reload, open] : [open]))
-    : vscode.window.showWarningMessage(message, open);
+    ? vscode.window.showInformationMessage(message, ...(change.reload ? [reload, ok, open] : [ok, open]))
+    : vscode.window.showWarningMessage(message, ok, open);
   void Promise.resolve(notice).then(async action => {
     if (action === open) await openSettings(choice);
     if (action === reload) await vscode.commands.executeCommand("workbench.action.reloadWindow");
