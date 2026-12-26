@@ -94,9 +94,9 @@ export class BuiltinIndex {
     return result;
   }
   private readonly symbols = new Map<string, IndexedSymbol>();
-  private readonly names = new Map<string, Map<string, IndexedSymbol[]>>();
+  private readonly names = new Map<string, Map<string, readonly IndexedSymbol[]>>();
   private readonly nameCache = new Map<string, IndexedSymbol[]>();
-  private readonly fileNames = new Map<string, Map<string, IndexedSymbol[]>>();
+  private readonly fileNames = new Map<string, ReadonlyMap<string, readonly IndexedSymbol[]>>();
   private readonly scopeMaps = new WeakMap<IndexedFile, Map<string, IndexedFile["scopes"][number]>>();
   private readonly memberResolutions = new Map<string, IndexedSymbol[]>();
   private readonly occurrences = new Map<string, Map<IndexedFile, Positions>>();
@@ -146,18 +146,29 @@ export class BuiltinIndex {
   }
 
   private add(file: IndexedFile): void {
-      const local = new Map<string, IndexedSymbol[]>();
-      this.fileNames.set(file.uri, local);
-      for (const symbol of file.symbols) {
-        this.symbols.set(symbol.id, symbol);
-        this.completions.change(symbol, true);
-        const fileGroup = local.get(symbol.name) ?? []; fileGroup.push(symbol); local.set(symbol.name, fileGroup);
+    const local = new Map<string, IndexedSymbol[]>();
+    for (const symbol of file.symbols) {
+      this.symbols.set(symbol.id, symbol);
+      this.completions.change(symbol, true);
+      const matches = local.get(symbol.name);
+      if (matches) matches.push(symbol);
+      else local.set(symbol.name, [symbol]);
+    }
+    for (const [name, matches] of local) {
+      // Publish the same tight array to both lookups, retaining declaration order.
+      const symbols = matches.length === 1 ? matches : matches.slice();
+      if (symbols !== matches) local.set(name, symbols);
+      let group = this.names.get(name);
+      if (!group) {
+        group = new Map();
+        this.names.set(name, group);
       }
-      for (const [name, symbols] of local) {
-        const group = this.names.get(name) ?? new Map<string, IndexedSymbol[]>(); group.set(file.uri, symbols); this.names.set(name, group); this.nameCache.delete(name);
-      }
-      this.addOccurrences(file);
-      this.recoveryFileCount += Number(file.errors > 0);
+      group.set(file.uri, symbols);
+      this.nameCache.delete(name);
+    }
+    this.fileNames.set(file.uri, local);
+    this.addOccurrences(file);
+    this.recoveryFileCount += Number(file.errors > 0);
   }
 
   private addOccurrences(file: IndexedFile): void {

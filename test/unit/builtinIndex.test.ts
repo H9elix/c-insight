@@ -329,6 +329,30 @@ describe("Built-in Index standalone source index", () => {
     assert.deepEqual(complete("Other::|"), []);
     assert(!complete("ta|").includes("task"));
   });
+  it("shares each file's ordered symbol list without conflating same-name parameters (CI-REG-073)", () => {
+    const code = "int one(int x){return x;}\nint two(int x){return x + 2;}\nint three(int x){return x + 3;}";
+    const { index, models, query } = fixture({ "names.c": code, "global.c": "int x;" });
+    const { uri } = models["names.c"];
+    const check = (count: number) => {
+      const local = index["fileNames"].get(uri)!.get("x")!;
+      assert.equal(local, index["names"].get("x")!.get(uri));
+      assert.deepEqual(local.map(symbol => symbol.selectionRange.start.line), Array.from({ length: count }, (_, i) => i));
+      for (let i = 0; i < count; i++) {
+        const defs = query("textDocument/definition", "names.c", "x", 2 * i + 1);
+        assert.deepEqual(defs, [{ uri, range: local[i].selectionRange }]);
+      }
+    };
+    check(3);
+    const tokens = index.semanticTokens(uri);
+    index.update(parser.parse(uri, code.split("\n")[0]));
+    check(1);
+    index.replace(Object.values(models).map(file => unpackFile(packFile(file))));
+    check(3);
+    assert.deepEqual(index.semanticTokens(uri), tokens);
+    index.remove(uri);
+    assert.equal(index["names"].get("x")!.size, 1);
+  });
+
   it("highlights only the selected binding without visiting another file's postings", () => {
     const { models, query } = fixture({
       "a.c": "int a(int n){return n+1;}\nint b(int n){return n+2;}",

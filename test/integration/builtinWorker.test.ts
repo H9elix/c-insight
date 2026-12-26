@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
 import iconv from "iconv-lite";
-import type { BuiltinIndexStats } from "../../src/builtin/model";
+import type { BuiltinIndexStats, SourceRange } from "../../src/builtin/model";
 import type { FileProgress } from "../../src/builtin/indexProgress";
 import { builtinCacheLocation } from "../../src/builtin/cachePolicy";
 
@@ -553,6 +553,14 @@ describe("bundled Built-in Index worker and persistent index", () => {
     }
     const cacheFile = path.join(root, "index.gz"), sync = { key: "incremental", maximumBytes: 16 * 1024 * 1024, maximumFileSize: 1024 };
     let connection = client();
+    const tokens = async (): Promise<Uint32Array> => (await connection.send("query", {
+      method: "textDocument/semanticTokens", params: { textDocument: { uri: files[50].uri } }, documents: [], openUris: [],
+    })).result;
+    const uses = async (): Promise<string[]> => (await connection.send("query", {
+      method: "textDocument/references", params: { textDocument: { uri: files[0].uri }, position: { line: 0, character: 4 },
+        context: { includeDeclaration: false } }, documents: [], openUris: [],
+    })).result.map(({ uri, range }: { uri: string; range: SourceRange }) => `${uri}:${range.start.line}:${range.start.character}`).sort();
+    let savedTokens: Uint32Array, savedUses: string[];
     const query = (word: string, documents: any[] = []) => ({ method: "workspace/symbol", params: { query: word }, documents, openUris: documents.map(document => document.uri), maximumFileSize: 1024 });
     try {
       await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes });
@@ -564,8 +572,7 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal(update.stats.updateMode, "incremental"); assert.equal(update.stats.cacheSaved, false);
       assert.equal((await connection.send("query", query("use_50"))).result.length, 0);
       assert.equal((await connection.send("query", query("renamed_50"))).result.length, 1);
-      const references = await connection.send("query", { method: "textDocument/references", params: { textDocument: { uri: files[0].uri }, position: { line: 0, character: 4 }, context: { includeDeclaration: false } }, documents: [], openUris: [] });
-      assert.equal(references.result.length, 101);
+      assert.equal((await uses()).length, 101);
       await rm(files[20].path);
       const deleted = await connection.send("sync", { ...sync, mode: "incremental", files: [], deleted: [files[20].uri] });
       assert.equal(deleted.stats.checked, 0); assert.equal(deleted.stats.files, 99);
@@ -575,6 +582,10 @@ describe("bundled Built-in Index worker and persistent index", () => {
       const renamed = await connection.send("sync", { ...sync, mode: "incremental", files: [moved], deleted: [files[30].uri] });
       assert.equal(renamed.stats.checked, 1); assert.equal(renamed.stats.files, 99);
       assert.equal((await connection.send("query", query("use_30"))).result[0].location.uri, moved.uri);
+      savedUses = await uses();
+      savedTokens = await tokens();
+      assert.equal(savedUses.length, 100);
+      assert.equal(savedTokens.length, 3 * 5);
       const dirty = [{ uri: files[50].uri, text: "int unsaved_symbol;\n" }];
       assert.equal((await connection.send("query", query("unsaved_symbol", dirty))).result.length, 1);
       assert.equal((await connection.send("flush", {})).stats.cacheSaved, true);
@@ -585,10 +596,17 @@ describe("bundled Built-in Index worker and persistent index", () => {
     try {
       assert.equal((await connection.send("initialize", { assets, cacheFile, maximumBytes: sync.maximumBytes })).stats.cacheLoaded, true);
       const moved = { uri: pathToFileURL(path.join(root, "moved.c")).href, path: path.join(root, "moved.c") };
-      const warm = await connection.send("sync", { ...sync, files: [...files.filter((_, i) => i !== 20 && i !== 30), moved] });
+      const current = { ...sync, files: [...files.filter((_, i) => i !== 20 && i !== 30), moved] };
+      const warm = await connection.send("sync", current);
       assert.equal(warm.stats.parsed, 0); assert.equal(warm.stats.reused, 99);
       assert.equal((await connection.send("query", query("unsaved_symbol"))).result.length, 0);
       assert.equal((await connection.send("query", query("renamed_50"))).result.length, 1);
+      assert.deepEqual(await tokens(), savedTokens);
+      assert.deepEqual(await uses(), savedUses);
+      const rebuilt = await connection.send("sync", { ...current, rebuild: true });
+      assert.equal(rebuilt.stats.parsed, 99);
+      assert.deepEqual(await tokens(), savedTokens);
+      assert.deepEqual(await uses(), savedUses);
       await writeFile(files[50].path, "x".repeat(2048));
       const oversized = await connection.send("sync", { ...sync, mode: "incremental", files: [files[50]] });
       assert.equal(oversized.stats.skipped, 1); assert.equal((await connection.send("query", query("renamed_50"))).result.length, 0);
