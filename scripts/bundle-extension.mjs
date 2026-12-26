@@ -8,6 +8,8 @@ const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 await build({
   absWorkingDir: repositoryRoot,
   entryPoints: ["src/extension.ts"],
+  // The UMD entry passes require through a factory, hiding relative imports from esbuild.
+  alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
   bundle: true,
   platform: "node",
   format: "cjs",

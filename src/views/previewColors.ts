@@ -155,7 +155,33 @@ const SURFACES: Record<PreviewColorScheme, SurfaceColors> = {
   },
 };
 
-export function previewColorStyle(scheme: unknown, overrides: unknown): PreviewColorStyle {
+export const syntaxBases: Partial<Record<PreviewTokenType, PreviewTokenType>> = {
+  macroDefinition: "macro", functionDefinition: "function", methodDefinition: "method",
+  format: "string", escape: "string", modifier: "keyword", primitive: "type",
+  directive: "macro", memberAccess: "operator",
+};
+
+// Order matters for tokens with several modifiers (e.g. an indirect call
+// through a file-local pointer). Both renderers use the same precedence.
+export const semanticRoles: ReadonlyArray<readonly [PreviewTokenType, string, PreviewTokenType]> = [
+  ["function", "definition", "functionDefinition"],
+  ["method", "definition", "methodDefinition"],
+  ["macro", "declaration", "macroDefinition"],
+  ["macro", "definition", "macroDefinition"],
+  ["variable", "functionScope", "localVariable"],
+  ["variable", "globalScope", "globalVariable"],
+  ["variable", "static", "staticVariable"],
+  ["variable", "fileScope", "fileVariable"],
+  ["variable", "classScope", "property"],
+  ...(["variable", "parameter", "property", "type"] as const).flatMap(base => [
+    [base, "functionPointer", "functionPointer"] as const,
+    [base, "indirectCall", "indirectCall"] as const,
+  ]),
+];
+
+export const definitionTypes = ["function", "method", "macro", "type", "class", "struct", "enum", "interface"] as const;
+
+export function previewPalette(scheme: unknown, overrides: unknown) {
   const selected: PreviewColorScheme = scheme === "fixed-dark" || scheme === "fixed-light" || scheme === "source-dark"
     ? scheme : "theme";
   const tokens = { ...PALETTES[selected] };
@@ -177,6 +203,18 @@ export function previewColorStyle(scheme: unknown, overrides: unknown): PreviewC
       }
     }
   }
+  function colorKey(key: PreviewTokenType, base?: PreviewTokenType): PreviewTokenType {
+    return base && customized.has(base) && !customized.has(key) ? base : key;
+  }
+  return {
+    scheme: selected, tokens, invalidTokens, colorKey, customized,
+    boldDefinitions: selected === "source-dark",
+    italicParameters: selected !== "source-dark",
+  };
+}
+
+export function previewColorStyle(scheme: unknown, overrides: unknown): PreviewColorStyle {
+  const { scheme: selected, tokens, invalidTokens, colorKey, boldDefinitions, italicParameters } = previewPalette(scheme, overrides);
   const surfaces = Object.entries(SURFACES[selected])
     .map(([key, value]) => `--ci-preview-${key}: ${value};`);
   const colors = PREVIEW_TOKEN_TYPES.map(key => `--ci-preview-${key}: ${tokens[key]};`);
@@ -188,40 +226,22 @@ export function previewColorStyle(scheme: unknown, overrides: unknown): PreviewC
     const names = [`.sem-${key}`, ...(selectors[key] ?? [])];
     return `${[...names, `.syn-${key}`].join(", ")} { color: var(--ci-preview-${key}); }`;
   });
-  const inherited: Partial<Record<PreviewTokenType, PreviewTokenType>> = {
-    macroDefinition: "macro", functionDefinition: "function", methodDefinition: "method",
-    format: "string", escape: "string", modifier: "keyword", primitive: "type",
-    directive: "macro", memberAccess: "operator",
-  };
   for (const key of PREVIEW_TOKEN_TYPES) {
-    const base = inherited[key];
-    if (base && customized.has(base) && !customized.has(key)) {
+    const base = colorKey(key, syntaxBases[key]);
+    if (base !== key) {
       rules.push(`.syn-${key} { color: var(--ci-preview-${base}); }`);
     }
   }
   // Keep previously customized base colors until a more specific override is set.
   // All compound selectors have equal specificity; indirect calls win over pointers.
-  function role(base: PreviewTokenType, modifier: string, key: PreviewTokenType): void {
-    const color = customized.has(base) && !customized.has(key) ? base : key;
+  for (const [base, modifier, key] of semanticRoles) {
+    const color = colorKey(key, base);
     rules.push(`.sem-${base}.sem-mod-${modifier} { color: var(--ci-preview-${color}); }`);
   }
-  role("function", "definition", "functionDefinition");
-  role("method", "definition", "methodDefinition");
-  role("macro", "declaration", "macroDefinition");
-  role("macro", "definition", "macroDefinition");
-  role("variable", "functionScope", "localVariable");
-  role("variable", "globalScope", "globalVariable");
-  role("variable", "static", "staticVariable");
-  role("variable", "fileScope", "fileVariable");
-  role("variable", "classScope", "property");
-  for (const base of ["variable", "parameter", "property", "type"] as const) {
-    role(base, "functionPointer", "functionPointer");
-    role(base, "indirectCall", "indirectCall");
-  }
-  if (selected === "source-dark") {
-    rules.push(".sem-parameter:not(.sem-mod-readonly) { font-style: normal; }",
-      ".sem-macro.sem-mod-declaration, .syn-macroDefinition, .syn-functionDefinition, .syn-methodDefinition, " +
-      ":is(.sem-function,.sem-method,.sem-macro,.sem-type,.sem-class,.sem-struct,.sem-enum,.sem-interface).sem-mod-definition { font-weight: bold; }");
+  if (!italicParameters) rules.push(".sem-parameter:not(.sem-mod-readonly) { font-style: normal; }");
+  if (boldDefinitions) {
+    rules.push(".sem-macro.sem-mod-declaration, .syn-macroDefinition, .syn-functionDefinition, .syn-methodDefinition, " +
+      `:is(${definitionTypes.map(key => ".sem-" + key).join(",")}).sem-mod-definition { font-weight: bold; }`);
   }
   return {
     scheme: selected,

@@ -28,6 +28,8 @@ export const COMMANDS = {
   REFRESH: "cInsight.refresh",
   RESTART_CLANGD: "cInsight.restartClangd",
   RESTORE_PROVIDER_SETTINGS: "cInsight.restoreProviderSettings",
+  SYNC_PREVIEW_COLORS: "cInsight.syncPreviewColors",
+  RESTORE_EDITOR_COLORS: "cInsight.restoreEditorColors",
   DIAGNOSTICS_REFRESH: "cInsight.diagnostics.refresh",
   OPEN_PROJECT_DIAGNOSTICS: "cInsight.openProjectDiagnostics",
   DIAGNOSTICS_SHOW_CLANGD_LOG: "cInsight.diagnostics.showClangdLog",

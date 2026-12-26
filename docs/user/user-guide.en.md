@@ -140,7 +140,13 @@ An explicit tree, history, graph, or in-preview selection temporarily owns Code 
 
 Set `cInsight.codePreview.colorScheme` to `"theme"` (default), `"fixed-dark"`, `"fixed-light"` or `"source-dark"`. Theme mode maps token categories to public VS Code color variables and may differ from the editor's final colors. Fixed modes define source background, foreground, gutter and target highlights as well as token colors, independently of the editor theme. The preview header and toolbar still follow VS Code.
 
-Source Dark uses warm gold function definitions, blue parameters, violet members and orange globals. It bolds function, type and macro definitions. Ordinary parameters are upright; readonly symbols are italic. Changing a preview palette never edits the main editor theme, semantic rules or TextMate rules.
+Source Dark uses warm gold function definitions, blue parameters, violet members and orange globals. It bolds function, type and macro definitions. Ordinary parameters are upright; readonly symbols are italic.
+
+Editor sync is off by default. Run **C Insight: Sync Code Preview Colors to Editor** or set `cInsight.editor.syncPreviewColors` to `true`. Confirm the target path in the picker. Sync writes C/C++ rules to `editor.semanticTokenColorCustomizations` and `editor.tokenColorCustomizations` in the trusted workspace's `.vscode/settings.json` or saved `.code-workspace` settings, not User settings.
+
+Only text colors, bold and italic follow the preview. Background, gutter and font settings stay unchanged. A light/dark mismatch prompts once per session without changing the selected colors. Switching to `theme` releases fixed colors and follows only explicit `tokenColors` overrides and their inherited roles. Sync works even when the preview is hidden. Engine token coverage and theme-specific rules affect the result. If semantic highlighting is off, the notification links to Settings without enabling it.
+
+Run **C Insight: Restore Original Editor Colors** or turn sync off to restore earlier rules. Rules edited or deleted by hand during sync stay that way. Save or correct invalid workspace settings before retrying a paused sync. **Turn sync off before uninstalling, clearing workspace storage or sharing the settings file**: the rules live in the project, while the backup belongs to the local VS Code workspace.
 
 `cInsight.codePreview.tokenColors` defaults to `{}` and accepts category overrides. Only opaque six-digit `#RRGGBB` values are accepted; invalid entries fall back to the selected palette with a deduplicated warning. Function and method, or type and class, are separate keys. All 39 keys, preset colors and copyable settings appear below; validation boundaries remain in the [Chinese configuration and validation guide](../validation/code-preview-fixed-colors.zh-CN.md).
 
@@ -701,6 +707,8 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Refresh | `cInsight.refresh` | Command Palette; View title; Document Symbols title |
 | Restart clangd | `cInsight.restartClangd` | Command Palette; Project Diagnostics title |
 | Restore Provider Settings | `cInsight.restoreProviderSettings` | Command Palette |
+| Sync Code Preview Colors to Editor | `cInsight.syncPreviewColors` | Command Palette |
+| Restore Original Editor Colors | `cInsight.restoreEditorColors` | Command Palette |
 | Refresh Project Diagnostics | `cInsight.diagnostics.refresh` | Command Palette; Project Diagnostics title |
 | Open Project Diagnostics | `cInsight.openProjectDiagnostics` | Command Palette |
 | Show clangd Log | `cInsight.diagnostics.showClangdLog` | Command Palette; Project Diagnostics title |

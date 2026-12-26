@@ -28,6 +28,7 @@ import {
   readConfiguration,
 } from "./configuration/configuration";
 import { workspaceSettingsFile } from "./configuration/guidedSetting";
+import { registerEditorColorSync } from "./configuration/editorColorSync";
 import { ContextController } from "./context/contextController";
 import { isOutputDocument } from "./utils/documentEvents";
 import { ProjectDiagnostics } from "./diagnostics/projectDiagnostics";
@@ -68,6 +69,7 @@ export async function activate(
   const output = new InsightLogger(channel, readLogLevel(),
     () => vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? []);
   installLogger(output);
+  registerEditorColorSync(context);
   context.subscriptions.push(channel, vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration("cInsight.logLevel")) output.setLevel(readLogLevel());
   }));

@@ -18,7 +18,7 @@ VS Code already provides commands such as Go to Definition and Find All Referenc
 
 | While reading code | C Insight keeps available |
 | --- | --- |
-| Inspect a symbol without losing the current editor position | A shared Code Preview with semantic coloring and definition preference |
+| Inspect a symbol without losing the current editor position | A shared Code Preview with semantic coloring, definition preference and optional color sync to C/C++ editors |
 | Understand where and how a symbol is used | Classified, grouped, searchable, and pageable References |
 | Follow control flow | Occurrence-based Callers and Callees with exact call-site locations |
 | Find and switch files | A searchable Project Files inventory with sorting, active-file highlighting, and independent locking |

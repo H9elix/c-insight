@@ -134,6 +134,7 @@
     "test:e2e:combined": "npm run build && xvfb-run -a node dist/test/e2e/runCombinedViewTest.js",
     "test:e2e:text-search": "npm run build && xvfb-run -a node dist/test/e2e/runTextSearchTest.js",
     "test:e2e:builtin": "npm run build && xvfb-run -a node dist/test/e2e/runBuiltinEngineTest.js",
+    "test:e2e:editor-colors": "npm run build && xvfb-run -a node dist/test/e2e/runEditorColorsTest.js",
     "test:e2e:call-ownership": "npm run build && xvfb-run -a node dist/test/e2e/runCallOwnershipTest.js",
     "test:e2e:logging": "npm run build && xvfb-run -a node dist/test/e2e/runLoggingTest.js",
     "test:e2e:onboarding": "npm run build && xvfb-run -a node dist/test/e2e/runOnboardingTest.js",
@@ -150,6 +151,7 @@
     "chardet": "2.1.1",
     "iconv-lite": "0.7.3",
     "ignore": "7.0.14",
+    "jsonc-parser": "3.3.1",
     "minimatch": "11.0.10",
     "tree-sitter-c": "0.24.1",
     "tree-sitter-cpp": "0.23.4",
@@ -391,6 +393,14 @@
       {
         "command": "cInsight.restoreProviderSettings",
         "title": "%command.cInsight.restoreProviderSettings.title%"
+      },
+      {
+        "command": "cInsight.syncPreviewColors",
+        "title": "%command.cInsight.syncPreviewColors.title%"
+      },
+      {
+        "command": "cInsight.restoreEditorColors",
+        "title": "%command.cInsight.restoreEditorColors.title%"
       },
       {
         "command": "cInsight.diagnostics.refresh",
@@ -2278,6 +2288,12 @@
           "type": "boolean",
           "default": true,
           "description": "%configuration.cInsight.codePreview.semanticHighlighting.description%"
+        },
+        "cInsight.editor.syncPreviewColors": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "%configuration.cInsight.editor.syncPreviewColors.description%"
         },
         "cInsight.codePreview.colorScheme": {
           "type": "string",
