@@ -53,6 +53,38 @@ function colors(source: string, extension = "c", extra: Record<string, string> =
 }
 
 describe("Built-in Index token identities", () => {
+  it("bounds repeated member lookups without merging distinct definitions (CI-REG-073)", () => {
+    const copies = Object.fromEntries(Array.from({ length: 20 }, (_, i) =>
+      [`variant${i}.h`, "typedef struct Row {struct Row *next; int data;} Row;"]));
+    const source = "int check(Row *p){return p->next->next->next->next->next->data;}";
+    const { index, models, query } = fixture({ ...copies, "use.c": source });
+    // Fail before an accidental Cartesian expansion exhausts the test host.
+    const internal = index as any, members = internal.members.bind(index);
+    let calls = 0;
+    internal.members = (...args: unknown[]) => {
+      assert(++calls <= 100, "repeatedly expanded the same receiver type");
+      return members(...args);
+    };
+    const uri = models["use.c"].uri;
+    const tokens = index.semanticTokens(uri)!;
+    assert.equal(tokens.at(-2), builtinLegend.tokenTypes.indexOf("property"));
+    const definitions = query("textDocument/definition", "use.c", "data");
+    assert.equal(definitions.length, 20);
+    assert.equal(new Set(definitions.map((d: any) => d.uri)).size, 20);
+    assert.equal(query("textDocument/references", "variant0.h", "data").length, 1);
+    index.replace(Object.values(models).map(f => unpackFile(packFile(f))));
+    assert.deepEqual(index.semanticTokens(uri), tokens);
+  });
+  it("visits repeated aliases and cycles once and preserves different target types", () => {
+    const copies = Object.fromEntries(Array.from({ length: 6 }, (_, i) =>
+      [`alias${i}.h`, "typedef Mid Table; typedef Base Mid; typedef Table Mid;"]));
+    const { index, query } = fixture({ ...copies, "a.h": "struct Base { int x; };",
+      "b.h": "typedef Other Table; struct Other { int x; };", "use.c": "int f(Table *p){return p->x;}" });
+    const internal = index as any, named = internal.symbolsNamed.bind(index);
+    let count = 0;
+    internal.symbolsNamed = (name: string) => { assert(++count < 80, "alias loop"); return named(name); };
+    assert.equal(query("textDocument/definition", "use.c", "x").length, 2);
+  });
   it("resolves only the visible range and cooperatively stops long passes", () => {
     const { models } = fixture({ "long.c": "int f(int x) {\n" + "x++;\n".repeat(2000) + "return x; }" });
     let count = 0;

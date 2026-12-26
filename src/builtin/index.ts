@@ -168,6 +168,23 @@ export class BuiltinIndex {
     return definitions.length ? definitions : [symbol];
   }
 
+  private canonicalSet(symbols: IndexedSymbol[]): IndexedSymbol[] {
+    if (symbols.length < 2) return symbols.length ? this.canonical(symbols[0]) : [];
+    const out = new Set<IndexedSymbol>();
+    const expanded = new Set<string>();
+    for (const symbol of symbols) {
+      if (symbol.local || symbol.definition) { out.add(symbol); continue; }
+      // Equal declaration lookup keys share definitions, but declarations with
+      // no definition still represent distinct source locations.
+      const key = JSON.stringify([symbol.qualifiedName, callable(symbol) ? 12 : symbol.kind, !!symbol.fileLocal, symbol.uri]);
+      if (expanded.has(key)) continue;
+      const targets = this.canonical(symbol);
+      if (targets[0] !== symbol) expanded.add(key);
+      for (const target of targets) out.add(target);
+    }
+    return [...out];
+  }
+
   private functionLikeMacros(name: string): IndexedSymbol[] {
     return this.symbolsNamed(name).filter(symbol => {
       if (symbol.kind !== 14) return false;
@@ -188,34 +205,48 @@ export class BuiltinIndex {
     for (const ancestor of ancestors) {
       const local = (this.fileNames.get(file.uri)?.get(occurrence.name) ?? []).filter(symbol => symbol.scope === ancestor &&
         (!symbol.local || symbol.nameStart <= occurrence.start));
-      if (local.length) return local.flatMap(symbol => this.canonical(symbol));
+      if (local.length) return this.canonicalSet(local);
     }
     const container = ancestors.map(scope => scopes.get(scope)?.container).find(Boolean);
     const namespace = container ? this.symbols.get(container)?.qualifiedName : undefined;
     const global = this.symbolsNamed(occurrence.name).filter(symbol => !symbol.local && (!symbol.fileLocal || symbol.uri === file.uri) &&
       symbol.kind !== 8 && (!occurrence.qualifier || symbol.qualifiedName === `${occurrence.qualifier}::${occurrence.name}`));
     const qualified = namespace ? global.filter(symbol => symbol.qualifiedName === `${namespace}::${occurrence.name}`) : [];
-    return (qualified.length ? qualified : global).flatMap(symbol => this.canonical(symbol));
+    return this.canonicalSet(qualified.length ? qualified : global);
   }
 
-  private members(type: string | undefined, name: string, depth = 0): IndexedSymbol[] {
-    if (!type || depth > 8) return [];
+  private members(type: string | undefined, name: string): IndexedSymbol[] {
+    if (!type) return [];
     const cacheKey = `${type}:${name}`;
-    if (depth === 0 && this.memberResolutions.has(cacheKey)) return this.memberResolutions.get(cacheKey)!;
-    const shortName = type.split("::").at(-1)!;
-    const owners = this.symbolsNamed(shortName).filter(symbol => types.has(symbol.kind) &&
-      (!type.includes("::") || symbol.qualifiedName === type));
-    const result: IndexedSymbol[] = [];
-    for (const owner of owners) {
-      const members = this.symbolsNamed(name).filter(symbol => symbol.container === owner.id);
-      result.push(...members);
-      if (owner.kind === 26 && owner.typeName !== owner.name) result.push(...this.members(owner.typeName, name, depth + 1));
-    }
-    if (depth === 0) {
-      if (this.memberResolutions.size >= 10000) this.memberResolutions.clear();
-      this.memberResolutions.set(cacheKey, result);
-    }
+    const cached = this.memberResolutions.get(cacheKey);
+    if (cached) return cached;
+    const seen = new Map<string, number>();
+    const containers = new Set<string>();
+    const visit = (current: string, depth: number) => {
+      // A shorter path may still reach an alias beyond the earlier depth limit.
+      if (depth > 8 || (seen.get(current) ?? Infinity) <= depth) return;
+      seen.set(current, depth);
+      for (const owner of this.symbolsNamed(current.split("::").at(-1)!)) {
+        if (!types.has(owner.kind) || current.includes("::") && owner.qualifiedName !== current) continue;
+        containers.add(owner.id);
+        if (owner.kind === 26 && owner.typeName && owner.typeName !== owner.name) visit(owner.typeName, depth + 1);
+      }
+    };
+    visit(type, 0);
+    const result = this.symbolsNamed(name).filter(s => s.container && containers.has(s.container));
+    if (this.memberResolutions.size >= 10000) this.memberResolutions.clear();
+    this.memberResolutions.set(cacheKey, result);
     return result;
+  }
+
+  private memberStep(owners: IndexedSymbol[], name: string): IndexedSymbol[] {
+    // Members depend on the type, not on how many paths led to that type.
+    const receiverTypes = new Set(owners.map(owner => owner.typeName));
+    const result = new Set<IndexedSymbol>();
+    for (const type of receiverTypes) {
+      for (const member of this.members(type, name)) result.add(member);
+    }
+    return [...result];
   }
 
   private resolve(file: IndexedFile, occurrence: IndexedOccurrence): IndexedSymbol[] {
@@ -246,13 +277,12 @@ export class BuiltinIndex {
         const container = scope?.container ? this.symbols.get(scope.container) : undefined;
         owners = container ? [{ ...container, typeName: container.name }] : [];
       }
-      for (const field of fields) owners = owners.flatMap(owner => this.members(owner.typeName, field));
-      result = owners.flatMap(owner => this.members(owner.typeName, occurrence.name));
+      for (const field of fields) owners = this.memberStep(owners, field);
+      result = this.memberStep(owners, occurrence.name);
       // Preserve ambiguous candidates; never claim a spelling-only fallback is
       // a proven same-instance/type relation.
       if (!result.length) result = this.symbolsNamed(occurrence.name).filter(symbol => symbol.kind === 8 || symbol.kind === 6);
     } else result = this.lexical(file, occurrence);
-    result = [...new Map(result.map(symbol => [symbol.id, symbol])).values()];
     if (this.resolutions.size >= 50000) this.resolutions.clear();
     this.resolutions.set(key, result);
     return result;
@@ -261,13 +291,13 @@ export class BuiltinIndex {
   private at(uri: string, position: SourcePosition): IndexedSymbol[] {
     const file = this.files.get(uri); if (!file) return [];
     const declaration = file.symbols.filter(symbol => contains(symbol.selectionRange, position));
-    if (declaration.length) return declaration.flatMap(symbol => this.canonical(symbol));
+    if (declaration.length) return this.canonicalSet(declaration);
     const occurrence = file.occurrences.find(occurrence => contains(occurrence.range, position));
     return occurrence ? this.resolve(file, occurrence) : [];
   }
 
   private references(symbols: IndexedSymbol[], includeDeclaration: boolean, onlyFile?: IndexedFile) {
-    const ids = new Set(symbols.flatMap(symbol => this.canonical(symbol)).map(symbol => symbol.id));
+    const ids = new Set(this.canonicalSet(symbols).map(symbol => symbol.id));
     const result: Array<{ uri: string; range: SourceRange }> = [];
     for (const name of new Set(symbols.map(symbol => symbol.name))) {
       for (const { file, occurrence } of this.occurrencesOf(name, onlyFile)) {
@@ -291,8 +321,8 @@ export class BuiltinIndex {
     if (method === "textDocument/definition") return symbols.map(location);
     if (method === "textDocument/declaration") {
       const ids = new Set(symbols.map(symbol => symbol.id));
-      return symbols.flatMap(symbol => this.symbolsNamed(symbol.name).filter(candidate =>
-        this.canonical(candidate).some(target => ids.has(target.id)) && !candidate.definition).map(location));
+      return [...new Set(symbols.map(s => s.name))].flatMap(name => this.symbolsNamed(name).filter(candidate =>
+        !candidate.definition && this.canonical(candidate).some(target => ids.has(target.id))).map(location));
     }
     if (method === "textDocument/references") return this.references(symbols, Boolean(params.context?.includeDeclaration));
     if (method === "textDocument/hover") return symbols[0] ? { contents: { kind: "markdown", value: `\`\`\`cpp\n${symbols[0].signature}\n\`\`\`` } } : null;
