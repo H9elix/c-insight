@@ -1,4 +1,5 @@
 import type { DatabaseLog } from "./databaseLog";
+import { commandDigest, type DatabaseVersion } from "../clangd/databaseRestartPolicy";
 import type { Trace } from "./logger";
 import { readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
@@ -48,6 +49,8 @@ import {
 interface CachedDatabase {
   path: string;
   mtimeMs: number;
+  ctimeMs: number;
+  digest?: string;
   entries: Map<string, CompilationDatabaseEntry>;
 }
 
@@ -81,6 +84,13 @@ export class ProjectDiagnostics implements vscode.Disposable {
     editor: vscode.TextEditor | undefined = vscode.window.activeTextEditor,
     event?: Trace,
   ): Promise<void> {
+    await this.refreshWithDatabase(editor, event);
+  }
+
+  async refreshWithDatabase(
+    editor: vscode.TextEditor | undefined = vscode.window.activeTextEditor,
+    event?: Trace,
+  ): Promise<DatabaseVersion | undefined> {
     const generation = ++this.generation;
     if (this.analysis.awaitingEngine) return;
     const result = await this.build(editor, event);
@@ -90,6 +100,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
       this.emitter.fire(result.roots);
       this.reliabilityEmitter.fire(result.reliability);
     }
+    return result.database;
   }
 
   invalidateCompilationDatabase(): void {
@@ -173,6 +184,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     roots: TreeNode[];
     reliability: AnalysisReliability;
     report: ProjectDiagnosticsReport;
+    database: DatabaseVersion;
   }> {
     const installation = this.manager.clangdInstallation;
     const sourceIndex = this.analysis.sourceIndexStatus;
@@ -777,7 +789,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
         limits: runtimeLimits,
       },
     };
-    return { roots, reliability, report };
+    return { roots, reliability, report, database: { path: databasePath, digest: database?.digest } };
   }
 
   private async latestReport(): Promise<ProjectDiagnosticsReport> {
@@ -804,6 +816,7 @@ export class ProjectDiagnostics implements vscode.Disposable {
     const metadata = await stat(databasePath);
     if (
       this.cachedDatabase?.path === databasePath &&
+      this.cachedDatabase.ctimeMs === metadata.ctimeMs &&
       this.cachedDatabase.mtimeMs === metadata.mtimeMs
     ) {
       this.databaseLog?.observe(selection, event);
@@ -816,6 +829,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
       this.databaseLog.observe(selection, event, {bytes, mtimeMs: metadata.mtimeMs, ctimeMs: metadata.ctimeMs});
     } else text = await readFile(databasePath, "utf8");
     const parsed = JSON.parse(text) as CompilationDatabaseEntry[];
+    if (!Array.isArray(parsed)) throw new SyntaxError("Expected a compilation database array");
+    const digest = this.engine === "clangd" ? commandDigest(parsed) : undefined;
+    if (this.engine === "clangd" && !digest) throw new SyntaxError("Invalid compile command");
     const entries = new Map<string, CompilationDatabaseEntry>();
     for (const entry of parsed) {
       if (!entry.file || !entry.directory) {
@@ -829,6 +845,8 @@ export class ProjectDiagnostics implements vscode.Disposable {
     this.cachedDatabase = {
       path: databasePath,
       mtimeMs: metadata.mtimeMs,
+      ctimeMs: metadata.ctimeMs,
+      digest,
       entries,
     };
     return this.cachedDatabase;
