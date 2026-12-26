@@ -43,7 +43,9 @@ describe("References tree grouping wiring", () => {
 
   it("coalesces pinned and result stale state for one source edit publication", () => {
     assert.match(source, /markSourceChanged\(reason: string\): void/);
-    assert.match(source, /if \(changed && this\.state === "ready"\)/);
+    assert.match(source, /markSourceChanged\(reason: string\): void \{\s*this\.markResultsStale\(reason\);/);
+    assert.match(source, /markResultsStale\(reason: string\): void \{\s*if \(this\.resultsStaleReason === reason\) \{\s*return;/);
+    assert.doesNotMatch(source, /referencesPinStatus/);
     assert.match(extension, /views\.markPinnedViewsStale\(\)/);
   });
 });

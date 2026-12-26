@@ -112,7 +112,6 @@ export class ReferenceExplorer implements vscode.Disposable {
     ]);
   }
 
-
   update(
     locations: LocationResult[],
     definitions: LocationResult[] = [],
@@ -192,6 +191,7 @@ export class ReferenceExplorer implements vscode.Disposable {
 
   clear(): void {
     this.generation += 1;
+    this.records.clear();
     this.locations = [];
     this.filtered = [];
     this.roots = [];
@@ -208,14 +208,7 @@ export class ReferenceExplorer implements vscode.Disposable {
   }
 
   markSourceChanged(reason: string): void {
-    let changed = false;
-    if (this.resultsStaleReason !== reason) {
-      this.resultsStaleReason = reason;
-      changed = true;
-    }
-    if (changed && this.state === "ready") {
-      void this.publish();
-    }
+    this.markResultsStale(reason);
   }
 
   setReliability(reliability: AnalysisReliability): void {
@@ -603,7 +596,7 @@ export class ReferenceExplorer implements vscode.Disposable {
     }
     if (this.groupMode === "type") {
       records = await mapLimit(records, 8, async (record) => {
-        await this.enhanceRecord(record);
+        if (generation === this.generation) await this.enhanceRecord(record);
         return record;
       });
     }
@@ -613,7 +606,7 @@ export class ReferenceExplorer implements vscode.Disposable {
       this.groupMode === "evidence"
     ) {
       records = await mapLimit(records, 8, async (record) => {
-        await this.enhanceRecord(record);
+        if (generation === this.generation) await this.enhanceRecord(record);
         return record;
       });
     }

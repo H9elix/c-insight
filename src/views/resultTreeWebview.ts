@@ -312,7 +312,7 @@ export const resultTreeClientScript = String.raw`
     if (clearFilter) clearFilter.hidden = !filter.value;
     if (empty) empty.hidden = sharedFilter || !filter.value || visibleRows.length > 0;
     if (!horizontal) canvas.style.height = (visibleRows.length * rowHeight) + 'px';
-    if (restoreScroll && rows.length) { tree.scrollTop = restoreScroll; restoreScroll = 0; }
+    if (restoreScroll && rows.length && !waitingForClear) { tree.scrollTop = restoreScroll; restoreScroll = 0; }
     if (selectFirstMatchOnFilter && needle && (selectFilteredFirst ||
       (document.activeElement === filter && !visibleRows.some(row => row.id === selected && row.navigable && row.searchText.includes(needle))))) {
       // Parent-chain context is visible, but only direct navigable matches are candidates.
@@ -477,7 +477,7 @@ export const resultTreeClientScript = String.raw`
   });
   document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) hideMenu(); });
   const toolbar = document.getElementById('toolbar');
-  let beforeFilter, sharedFilter = false, pendingQuery, sentQuery;
+  let beforeFilter, sharedFilter = false, pendingQuery, sentQuery, waitingForClear = false;
   function showFilter() {
     if (!persistentFilter && toolbar.hidden) {
       beforeFilter = { selected, top: tree.scrollTop, left: tree.scrollLeft };
@@ -502,6 +502,7 @@ export const resultTreeClientScript = String.raw`
     if (persistentFilter) { resetFilter(); return; }
     inputRevision++; collapsedMatches.clear(); pendingClick = undefined;
     filter.value = ''; filter.hidden = toolbar.hidden = true;
+    waitingForClear = sharedFilter;
     if (sharedFilter) submitFilter(); else post({type:'filterVisibility',visible:false});
     if (beforeFilter) {
       selected = beforeFilter.selected;
@@ -550,6 +551,7 @@ export const resultTreeClientScript = String.raw`
       sharedFilter = typeof message.sharedQuery === 'string';
       if (sharedFilter && !pendingQuery && (sentQuery === undefined || sentQuery === message.sharedQuery)) {
         sentQuery = undefined;
+        waitingForClear = false;
         if (filter.value.trim() !== message.sharedQuery) filter.value = message.sharedQuery;
         if (filter.value) toolbar.hidden = filter.hidden = false;
       }
@@ -641,7 +643,7 @@ export const resultTreeClientScript = String.raw`
             rows[index].callLine !== patch.callLine || rows[index].expandable !== patch.expandable)) resized = true;
         if (index >= 0) rows[index] = { ...patch, searchText: (patch.filterText ?? (patch.label + ' ' + (patch.description || ''))).toLocaleLowerCase() };
         const filterIndex = filterRows?.findIndex(row => row.id === patch.id) ?? -1;
-        if (filterIndex >= 0) filterRows[filterIndex] = { ...patch, searchText: (patch.filterText ?? patch.label).toLocaleLowerCase() };
+        if (filterIndex >= 0) filterRows[filterIndex] = { ...patch, searchText: (patch.filterText ?? (patch.label + ' ' + (patch.description || ''))).toLocaleLowerCase() };
       }
       if (resized) rows = rows.slice();
       draw();

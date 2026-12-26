@@ -44,7 +44,7 @@ After source saves, creates, deletes or renames, the next analysis demand starts
 
 The status bar shows `C Insight: Indexing` followed by a percentage while processing files or a phase name when the total is unknown. Hover for the phase, elapsed time, parsed/reused/skipped counts and availability of the previous index. Manual updates and rebuilds use the same status bar without a persistent progress notification. Incremental activity appears only after one second. After completion, the first line of the tooltip shows the engine, the last successful build or rebuild timestamp in the extension host’s local time zone, and its duration. Later checks and incremental updates have separate timings. Times are kept for the current window and index scope and stop when the index becomes queryable, before background snapshot storage.
 
-**Update Built-in Index** rechecks all workspace roots and reuses unchanged models. **Force Rebuild Built-in Index…** confirms before rereading and reparsing every included file with a fresh parser and new query tables, regardless of timestamps or content hashes. Both commands are available from the Command Palette, Project Diagnostics title controls and index details; Force Rebuild is in the title overflow menu. They keep the previous index queryable and retain existing views, pins, filters and scroll. Progress finishes at the in-memory commit; snapshot persistence continues in the background. Duplicate maintenance requests coalesce, a rebuild follows an active update batch, and file notifications are retained. Scope changes invalidate the request; task failure retains the previous generation, while per-file skips still follow encoding and budget rules. Diagnostics reports `full` versus `rebuild`, counts and memory-only storage. C Insight Refresh additionally re-queries current results; refreshing Project Diagnostics only updates its presentation.
+**Update Built-in Index** rechecks all workspace roots and reuses unchanged models. **Force Rebuild Built-in Index…** confirms before rereading and reparsing every included file with a fresh parser and new query tables, regardless of timestamps or content hashes. Both commands are available from the Command Palette and the Built-in Index section of Project Diagnostics. They keep the previous index queryable and retain existing views, pins, filters and scroll. Progress finishes at the in-memory commit; snapshot persistence continues in the background. Duplicate maintenance requests coalesce, a rebuild follows an active update batch, and file notifications are retained. Scope changes invalidate the request; task failure retains the previous generation, while per-file skips still follow encoding and budget rules. Diagnostics reports `full` versus `rebuild`, counts and memory-only storage. C Insight Refresh additionally re-queries current results; refreshing Project Diagnostics only updates its presentation.
 
 Maintenance controls follow the running engine, not settings awaiting Reload Window. clangd has one visible **Restart clangd** action, which restarts the process without promising to clear its disk index. The duplicate Restart Background Indexing entry is hidden; its compatibility ID `cInsight.index.refresh` forwards to Update Index for Built-in Index, Restart clangd for clangd, and the existing reload notice for Microsoft. With no workspace, open a folder before using index maintenance. See the [source-index guide](builtin-index.zh-CN.md) for cache and capability details.
 
@@ -120,7 +120,7 @@ The content uses a single header row above the source: preview type, symbol, fil
 
 For callable symbols, Code Preview and both Callers/Callees roots prefer a provider definition distinct from the declaration. The Call Hierarchy query retains its original opaque provider item even when the displayed root points to the implementation. A declaration fallback is shown while no distinct definition is available; clangd index completion or bounded definition-only retries upgrade an untouched, unlocked, and unpinned preview without clearing loaded branches. After preview interaction, the other views may still accept that upgrade, but Code Preview waits for a new editor target or explicit refresh.
 
-When following the editor cursor, selecting a definition or declaration in Context, or following a symbol inside Code Preview, use `‹` and `›` to cycle within the current candidate group. Click `1/3 ▾` to filter the list by name, scope or path. A single candidate keeps the list button but hides the arrows. Click a row or press Enter to preview it, Esc to cancel, or use the row button to open it in the editor. Manual switching works while locked and leaves the editor cursor, Callers, Callees and References alone. The separate `←` and `→` buttons navigate preview history.
+When following the editor cursor, selecting a definition or declaration in Context, or following a symbol inside Code Preview, use `‹` and `›` to cycle within the current candidate group. Click `1/3 ▾` to filter the list by name, scope or path. A single candidate keeps the list button but hides the arrows. Click a row or press Enter to preview it, Esc to cancel, or use the row button to open it in the editor. Manual switching works while locked and leaves the editor cursor, Callers, Callees and References alone. The separate `←` and `→` buttons share the Navigation History cursor. Use the pin to lock the preview. The Copy menu offers selected text or the loaded snippet, the absolute path, or the path with the target line. The rightmost information icon shows load status.
 
 The picker groups candidate definitions, declarations and other workspace symbols with the same name. A check marks the previewed location. Each group has its own counter, so `1/1 ▾` can still lead to other groups. Locations with the same file and start position appear once. Opening the picker shows known locations immediately and requests workspace symbols from the active engine. Exact, case-sensitive names match: another file's private `init` can appear, but `init_device` cannot. Additional matches are ordered by path and line. They are useful for comparison, not necessarily targets of the original call. Coverage depends on the engine's index and build configuration. If loading fails, existing entries remain usable; reopen to retry.
 
@@ -249,7 +249,7 @@ Use `fixed-dark` for the dark defaults. To restore the original theme mapping, s
 
 ### 3.3 References
 
-References lists symbol uses with definition/declaration, call, read/write, address and macro-related classification. Group by file, directory, enclosing function, reference type, confidence or evidence; filter scope and text, page results, pin the target and export the filtered list. Semantic and inferred evidence remain distinguishable.
+References lists symbol uses with definition/declaration, call, read/write, address and macro-related classification. Group by file, directory, enclosing function, reference type, confidence or evidence; filter scope and text, page results, pin the target and export the filtered list. Press Ctrl+F (Cmd+F on macOS) to filter all returned references before paging, including collapsed groups and rows not yet displayed. The search uses source text, paths and available classifications. The expand/collapse toggle applies to displayed groups and is hidden in Flat mode.
 
 Set `cInsight.references.autoExpandGroups` to `true` to initially expand every result group in File, Directory, Function, Reference Type, Confidence, and Evidence Source grouping modes. It defaults to `false`, so groups initially remain collapsed; Flat mode has no groups. Setting changes immediately republish the current tree, and manual Expand All and Collapse All remain available. These already materialized rows issue no additional analysis-engine request.
 
@@ -273,7 +273,7 @@ Uses with available callable symbols retain their enclosing function name, every
 
 Clangd mode also recognizes compiler `-D` macros when Hover explicitly identifies that exact macro. Callers keeps the macro name and lists its own References, including `#if` uses. Without a readable source definition the root is anchored at the selected use, which remains in the child results. Automatic following works with Context hidden or collapsed; macro identity and Context share at most one lazy Hover. Compiler-macro definition locations and workspace-symbol indexing may be missing or inaccurate; see the [synthetic scenario and verification steps](../validation/command-line-macros.zh-CN.md).
 
-A contextual **Show Expanded Function Callers** title action and macro-root context-menu entry deliberately replace only the Callers tree with a callable expanded target. A retained Provider item is reused; otherwise C Insight lazily checks at most 16 actual macro uses and synchronizes those candidate documents only when the action is invoked. A macro without a resolved callable target keeps its existing result and shows an explanation. Refresh or Show Incoming Calls restores macro-use semantics. Callees and Relationship Graph remain on their existing Provider semantics, and synthetic macro-only roots never enter Callees.
+A contextual **Show Expanded Function Callers** title action and macro-root context-menu entry deliberately replace only the Callers tree with a callable expanded target. A retained Provider item is reused; otherwise C Insight lazily checks at most 16 actual macro uses and synchronizes those candidate documents only when the action is invoked. A macro without a resolved callable target keeps its existing result and shows an explanation. Run Show Incoming Calls on the macro name to restore macro uses. Callees and Relationship Graph remain on their existing Provider semantics, and synthetic macro-only roots never enter Callees.
 
 #### 3.4.3 Member access classification
 
@@ -329,7 +329,7 @@ Bookmarks persist important symbol and source positions per workspace. Add the e
 
 ### 3.12 Symbol Search
 
-Symbol Search keeps an editable input fixed at the top of the view while results scroll independently below it. Typing sends debounced workspace-symbol queries to the active analysis engine; the title Search command focuses the existing input. Grouping, kind filtering, refresh, clear, and workspace-session restore remain available. A single click previews a result, a double click opens it, and right click offers Open Location and Add Bookmark.
+Symbol Search keeps an editable input fixed at the top of the view while results scroll independently below it. Typing sends debounced workspace-symbol queries to the active analysis engine; Ctrl+F focuses the existing input. Grouping, kind filtering, refresh, clear, and workspace-session restore remain available. A single click previews a result, a double click opens it, and right click offers Open Location and Add Bookmark.
 
 <a id="view-document-symbols"></a>
 
@@ -339,11 +339,11 @@ Typing a filter keeps focus in the input and selects the first directly matching
 
 Document Symbols shows the active document hierarchy with theme-aware icons for symbol kinds.
 
-Document Symbols has a persistent top search inputusing the same surface as Project Files. It performs case-insensitive name-substring matching over all symbols already loaded for the active document, including members inside collapsed classes or structs. Results retain matching nodes and their ancestor context without querying an engine or loading other files. The × button and Escape clear the query without hiding the field; Ctrl+F/Cmd+F focuses it. Empty matches display a symbol-specific message. Search arrows, left/right keys and Collapse All affect only the matching projection, leaving ordinary expansion records intact. Single-click preview and double-click/Enter editor navigation remain unchanged.
+Document Symbols has a persistent top search input using the same surface as Project Files. It performs case-insensitive name-substring matching over all symbols already loaded for the active document, including members inside collapsed classes or structs. Results retain matching nodes and their ancestor context without querying an engine or loading other files. The × button and Escape clear the query without hiding the field; Ctrl+F/Cmd+F focuses it. Empty matches display a symbol-specific message. Search arrows, left/right keys and Collapse All affect only the matching projection, leaving ordinary expansion records intact. Single-click preview and double-click/Enter editor navigation remain unchanged.
 
 Document Symbols and Project Files share their filter-follow rules. While unlocked, successful double-click, Enter and context-menu Open Location actions clear the query after focus leaves, including repeated opens of the same result. Single-click preview retains it. Failed opens do not clear, and delayed completions cannot overwrite newer input. Search-box, list, context-menu and sort-picker interaction suppress automatic clearing and scrolling. Outside the view, enabled following clears only a query that hides the current center symbol; matching queries remain and the target is centered where possible. Hidden views retain search state and resume the same policy when shown, without additional background semantic queries.
 
-Its title bar contains Lock/Unlock, Sort and Refresh in stable slots. Lock pauses automatic clearing, scrolling and ancestor expansion: the active document inventory and center highlight still update, and explicit filtering, clearing, expansion, sorting and navigation remain available. Unlock resumes center following once focus is outside the view. The independent lock defaults off, lasts only for the current Extension Host session, and does not change `followEditorCenter` or another view's pin state.
+Its title bar contains Lock/Unlock, Sort, Refresh and Expand/Collapse All in stable slots. Lock pauses automatic clearing, scrolling and ancestor expansion: the active document inventory and center highlight still update, and explicit filtering, clearing, expansion, sorting and navigation remain available. Unlock resumes center following once focus is outside the view. The independent lock defaults off, lasts only for the current Extension Host session, and does not change `followEditorCenter` or another view's pin state.
 
 Expanded panes allow uninterrupted wheel browsing. When a combined pane returns to its base size, or the list height otherwise shrinks, an out-of-view followed row is smoothly centered after dimensions settle, including when it was scrolled away while expanded. Repeated expand/browse/contract cycles work the same way; a still-visible row does not move. Locks, disabled following and focus inside the view pause automatic positioning. Wheel input, search, locking and explicit navigation stop an in-progress centering animation. System or VS Code reduced-motion preferences use immediate positioning instead. The correction uses cached rows in that presentation only, without clearing the filter, expanding ancestors or querying the engine.
 
@@ -427,7 +427,7 @@ Scope, previous/next navigation and the file-filter toggle appear above the quer
 
 Each independent or combined presentation remembers its own filter/details expansion during the current extension session; reloading the window restores collapsed defaults. Disclosure changes do not run searches, clear inputs or invalidate replacement plans. Replace starts collapsed, with its toggle to the left of the query. Result checkboxes appear with replacement controls; closing them retains selections for the next opening. Replacement mode, queries, results and selections remain shared across presentations.
 
-Independent and combined views display the first 200 matches by default; file headers do not consume that allowance. The summary shows matches, or displayed/total when capped. Search details shows checked matches outside the list; replacement mode additionally keeps that warning visible. This display cap does not truncate the query or narrow file checkboxes and replacement selections. An Open results window button appears above results whenever there are matches, including fewer than 200. The command palette also offers C Insight: Open Results Window.
+Independent and combined views display the first 200 matches by default; file headers do not consume that allowance. The summary shows matches, or displayed/total when capped. Search details shows checked matches outside the list; replacement mode additionally keeps that warning visible. This display cap does not truncate the query or narrow file checkboxes and replacement selections. When matches are available, use Open Results Window in the title bar to take a snapshot. The command palette also offers C Insight: Open Results Window.
 
 The editor-area results window is a read-only snapshot of one query, with independent scroll, selection and file expansion. Single-click previews; double-click or Enter opens source. It has no replacement controls. A running query continues streaming into its window; completion or cancellation fixes the snapshot. Reopening the same query focuses its window, while different queries can remain open together. Source changes mark snapshots stale and navigation revalidates content before opening a target. Hiding all presentations of the current query, including its snapshot, cancels scanning; old query windows cannot keep a new query running. Closing a window releases its data references; snapshots do not restore across restarts.
 
@@ -463,7 +463,7 @@ View headers, containers, and layout moves remain native VS Code features; the r
 
 Run **C Insight: Create Combined View** and select panes. Up to four native slots—**Combined View 1**, **Combined View 2**, **Combined View 3**, and **Combined View 4**—can be shown and moved independently to the bottom, left, or right. Existing independent views remain available. Each combination supports horizontal or vertical arrangement regardless of docking location.
 
-Choose from Context, Code Preview, References, Callers, Callees, Supertypes, Subtypes, Includes, Included By, Navigation History, Bookmarks, Symbol Search, Document Symbols, Project Files, and Project Diagnostics. A role can appear once per combination and in multiple combinations; Relationship Graph remains an editor panel. The combination toolbar has four buttons: add panes, change orientation, toggle hover expansion and manage. Horizontal combinations place it vertically on the left, with buttons above the name; vertical combinations place it horizontally at the top, with the name on the left and buttons on the right. The outer surface has no side gutters: toolbar and content use the available width while keeping their internal padding. This follows arrangement rather than docking location; individual pane headers and VS Code's native title bar keep their layout. Long names truncate with a full-name tooltip, and the button group scrolls when space is limited. Management supports renaming, equal sizing and deletion; each pane's “…” menu provides its feature actions, expansion percentage, expansion direction, moving earlier/later and removal. The pane arrow collapses it. Drag splitters or focus a splitter and use arrow keys to adjust base proportions.
+Choose from Context, Code Preview, References, Callers, Callees, Supertypes, Subtypes, Includes, Included By, Navigation History, Bookmarks, Symbol Search, Document Symbols, Project Files, and Project Diagnostics. A role can appear once per combination and in multiple combinations; Relationship Graph remains an editor panel. The combination toolbar has four buttons: add panes, change orientation, toggle hover expansion and manage. Horizontal combinations place it vertically on the left, with buttons above the name; vertical combinations place it horizontally at the top, with the name on the left and buttons on the right. The outer surface has no side gutters: toolbar and content use the available width while keeping their internal padding. This follows arrangement rather than docking location; individual pane headers and VS Code's native title bar keep their layout. Long names truncate with a full-name tooltip, and the button group scrolls when space is limited. Management supports renaming, equal sizing and deletion; each pane uses the same action order as its independent view. Its “…” menu offers only actions without visible buttons, expansion percentage, expansion direction, moving earlier/later and removal. The pane arrow collapses it. Drag splitters or focus a splitter and use arrow keys to adjust base proportions.
 
 #### 4.2.2 Reorder and resize panes
 
@@ -543,7 +543,7 @@ VS Code already lets you move, group and resize native views. A combined view ad
 
 ### 5.1 Source-result mouse and keyboard actions
 
-Result trees use a shared Webview renderer. Clicking a source-location name previews it; double-clicking opens it in the editor without changing branch expansion. Only disclosure arrows or the left/right keys expand and collapse branches. The same rules apply to Callers, Callees, Context, References, Type/Include Hierarchy, Navigation History, Bookmarks, Document Symbols, and Project Diagnostics. Enter opens the selected result; Space previews it. Ordinary result views have Collapse All and a local filter for currently expanded rows; Ctrl+F/Cmd+F opens that filter and Escape clears it. Document Symbols and Project Files instead keep their search inputs visible; Escape clears without hiding them. Existing view-title commands and node context actions remain available. The renderer virtualizes rows and resolves source descriptions only for the displayed viewport.
+Result trees use a shared Webview renderer. Clicking a source-location name previews it; double-clicking opens it in the editor without changing branch expansion. Only disclosure arrows or the left/right keys expand and collapse branches. The same rules apply to Callers, Callees, Context, References, Type/Include Hierarchy, Navigation History, Bookmarks, Document Symbols, and Project Diagnostics. Enter opens the selected result; Space previews it. Press Ctrl+F/Cmd+F to filter loaded rows, including folded branches and the paths to matching descendants. This works in both call layouts without loading new branches. Use × to clear or Esc to clear and close. Document Symbols, Project Files, Symbol Search and Search & Replace keep their inputs visible; the shortcut focuses the input. References and Bookmarks share text filters across presentations. The renderer virtualizes rows and resolves source descriptions only for the displayed viewport.
 
 C Insight treats the second click on the same result name within `cInsight.navigation.doubleClickInterval` (default 500 ms) as a double click. The first click previews immediately; the second opens the editor and never changes expansion. Enter opens immediately, while Space previews. Symbol Search retains its existing activation classifier. Opening a result with double click or Enter does not immediately replace cursor-driven Context, Code Preview, References, Callers, or Callees results. Following resumes after the editor cursor moves to a different position with the mouse or keyboard; Document Symbols and Project Diagnostics still follow the active file immediately. Explicit Open Location, Go to Definition, Code Preview editor navigation, and Relationship Graph navigation retain their existing behavior. Clicking a navigable symbol inside Code Preview follows its definition there; double-clicking source text or blank space opens the corresponding or nearest rendered line in the editor. Pin and lock controls continue to block automatic replacement while allowing explicit navigation.
 
@@ -624,13 +624,17 @@ Compatibility queries verify the exact disk macro identity and merge references,
 
 ### 7.2 Editor menu and shortcuts
 
-All commands are available from the Command Palette under **C Insight**. Context menus and view title bars expose commands relevant to the current editor, view, or selected node.
+Find general commands under **C Insight** in the Command Palette. Context menus and view title bars expose commands relevant to the current editor, view, or selected node.
 
 The C/C++ editor context menu places C Insight's entries immediately after clangd's **Switch Between Source/Header**, when that command is present, with a native separator between the two groups. They start with **Open View…**, followed by Bookmark Current Symbol, Show Includes, Show Included By, Show Relationship Graph, Show File Relationship Graph, and **C Insight: Symbol Navigation**. That submenu contains Go to Definition, Find All References, Show Incoming Calls, Show Outgoing Calls, Show Supertypes, and Show Subtypes. Call commands appear for C/C++; type commands appear for C++/Objective-C++. The Command Palette, F12/Shift+F12, pane toolbars, result-item menus and native VS Code commands retain their existing entry points.
 
 ### 7.3 View-title actions
 
-Primary view-title actions use compact VS Code Theme Icons. Hover an icon to see its localized command title; the Command Palette also retains the full title. Context, Code Preview, References, Callers, Callees, and Document Symbols share the Refresh icon, while Clear Bookmark Filter uses the clear-all icon. Text, JSON, and Mermaid exports remain textual in the `...` overflow menu.
+Title-bar Refresh reruns the displayed target in Context, References, Callers or Callees. If the original symbol moved, select it again. Code Preview redraws its current snippet; Document Symbols rereads the active file. The Command Palette's **C Insight: Refresh** follows the editor cursor across views.
+
+Pins indicate locking without adding a row. Call trees place Pin, Refresh, Expand to Depth, Collapse All, Find Path and Layout in order. The optional expanded macro action comes last. Stop replaces Expand to Depth while running. Hierarchy exports and bookmark transfers are under **…**. History offers Back, Forward and a source filter, with Clear under **…**.
+
+Project Diagnostics provides Refresh, Copy Report, Export JSON and Expand/Collapse All. Open the engine, index or database group for maintenance actions. Activate button-like rows by click, Enter or Space. Moving the selection with arrow keys does not execute a repair.
 
 ### 7.4 Cross-compilation
 
@@ -824,26 +828,26 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Run Text Search | `cInsight.textSearch.run` | Command Palette; Search & Replace title |
 | Cancel Text Search | `cInsight.textSearch.cancel` | Command Palette; Search & Replace title |
 | Open Results Window | `cInsight.textSearch.openResults` | Command Palette; Search & Replace title |
-| Go Back | `cInsight.history.back` | Compatibility command (hidden); Navigation History title |
-| Go Forward | `cInsight.history.forward` | Compatibility command (hidden); Navigation History title |
-| Collapse All | `cInsight.callers.collapseAll` | Compatibility command (hidden); Callers title |
-| Collapse All | `cInsight.callees.collapseAll` | Compatibility command (hidden); Callees title |
-| Collapse All | `cInsight.supertypes.collapseAll` | Compatibility command (hidden); Supertypes title |
-| Collapse All | `cInsight.subtypes.collapseAll` | Compatibility command (hidden); Subtypes title |
-| Collapse All | `cInsight.includes.collapseAll` | Compatibility command (hidden); Includes title |
-| Collapse All | `cInsight.includedBy.collapseAll` | Compatibility command (hidden); Included By title |
+| Go Back | `cInsight.history.back` | Navigation History title |
+| Go Forward | `cInsight.history.forward` | Navigation History title |
+| Collapse All | `cInsight.callers.collapseAll` | Callers title |
+| Collapse All | `cInsight.callees.collapseAll` | Callees title |
+| Collapse All | `cInsight.supertypes.collapseAll` | Supertypes title |
+| Collapse All | `cInsight.subtypes.collapseAll` | Subtypes title |
+| Collapse All | `cInsight.includes.collapseAll` | Includes title |
+| Collapse All | `cInsight.includedBy.collapseAll` | Included By title |
 | Collapse All | `cInsight.references.collapseAll` | Command Palette; References title |
-| Collapse All | `cInsight.symbols.collapseAll` | Compatibility command (hidden); Document Symbols title |
-| Collapse All | `cInsight.status.collapseAll` | Compatibility command (hidden); Project Diagnostics title |
-| Collapse All | `cInsight.bookmarks.collapseAll` | Compatibility command (hidden); Bookmarks title |
+| Collapse All | `cInsight.symbols.collapseAll` | Document Symbols title |
+| Collapse All | `cInsight.status.collapseAll` | Project Diagnostics title |
+| Collapse All | `cInsight.bookmarks.collapseAll` | Bookmarks title |
 | Expand All | `cInsight.references.expandAll` | Command Palette; References title |
-| Expand All | `cInsight.symbols.expandAll` | Compatibility command (hidden); Document Symbols title |
-| Expand All | `cInsight.status.expandAll` | Compatibility command (hidden); Project Diagnostics title |
-| Refresh Context | `cInsight.context.refresh` | Compatibility command (hidden); Context title |
-| Refresh Code Preview | `cInsight.preview.refresh` | Compatibility command (hidden); Code Preview title |
-| Refresh References | `cInsight.references.refresh` | Compatibility command (hidden); References title |
-| Refresh Callers | `cInsight.callers.refresh` | Compatibility command (hidden); Callers title |
-| Refresh Callees | `cInsight.callees.refresh` | Compatibility command (hidden); Callees title |
-| Refresh Document Symbols | `cInsight.symbols.refresh` | Compatibility command (hidden); Document Symbols title |
+| Expand All | `cInsight.symbols.expandAll` | Document Symbols title |
+| Expand All | `cInsight.status.expandAll` | Project Diagnostics title |
+| Refresh Context | `cInsight.context.refresh` | Context title |
+| Refresh Code Preview | `cInsight.preview.refresh` | Code Preview title |
+| Refresh References | `cInsight.references.refresh` | References title |
+| Refresh Callers | `cInsight.callers.refresh` | Callers title |
+| Refresh Callees | `cInsight.callees.refresh` | Callees title |
+| Refresh Document Symbols | `cInsight.symbols.refresh` | Document Symbols title |
 
 <!-- GENERATED COMMAND REFERENCE END -->

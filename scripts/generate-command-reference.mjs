@@ -62,7 +62,7 @@ function generateReference(options) {
   const entries = new Map(
     (manifest.contributes?.commands ?? []).map((command) => [
       command.command,
-      new Set([hidden.has(command.command) ? options.hidden : options.palette]),
+      new Set(hidden.has(command.command) ? [] : [options.palette]),
     ]),
   );
 
@@ -94,7 +94,7 @@ function generateReference(options) {
 
   const rows = (manifest.contributes?.commands ?? []).map((command) => {
     const title = resolveMessage(command.title, messages).replace(/^C Insight[：:]\s*/, "");
-    const locations = [...(entries.get(command.command) ?? [])].join(options.separator);
+    const locations = [...(entries.get(command.command) ?? [])].join(options.separator) || options.hidden;
     return `| ${escapeCell(title)} | \`${command.command}\` | ${escapeCell(locations)} |`;
   });
   const generated = `${startMarker}

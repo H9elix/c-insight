@@ -153,14 +153,12 @@ export class ResultTreeModel<T extends object> {
   /** For fully materialized trees only (symbols, groups and diagnostics). */
   async expandLoaded(): Promise<void> {
     // Reuse the same stable keys as the filtered presentation, including duplicate siblings.
-    const temporary = !this.filterEnabled;
-    if (temporary) this.setFilterEnabled(true);
-    for (const row of this.filterRows ?? []) {
+    const loaded = this.filterRows ?? this.loadedRows();
+    for (const row of loaded) {
       if (row.expandable && this.source.loadedChildren?.(row.node).length) {
         this.expansion.set(row.id, { expanded: true, initial: row.initiallyExpanded });
       }
     }
-    if (temporary) this.setFilterEnabled(false);
     await this.refresh();
   }
 
@@ -216,6 +214,11 @@ export class ResultTreeModel<T extends object> {
 
   private refreshFilterSnapshot(): void {
     if (!this.filterEnabled || !this.source.loadedChildren) return;
+    this.filterRows = this.loadedRows();
+    this.filterById = new Map(this.filterRows.map(row => [row.id, row]));
+  }
+
+  private loadedRows(): ResultTreeRow<T>[] {
     const rows: ResultTreeRow<T>[] = [];
     const ancestors = new Set<T>();
     const visit = (nodes: readonly T[], parent?: string, depth = 0): void => {
@@ -239,8 +242,7 @@ export class ResultTreeModel<T extends object> {
       }
     };
     visit(this.source.roots());
-    this.filterRows = rows;
-    this.filterById = new Map(rows.map(row => [row.id, row]));
+    return rows;
   }
 
   private async expandToDepth(id: string, depth: number): Promise<void> {
