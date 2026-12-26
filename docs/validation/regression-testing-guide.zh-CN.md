@@ -193,7 +193,7 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 
 40. 内置索引恢复（[CI-REG-065](historical-issues.zh-CN.md#ci-reg-065)）：保持工程和索引配置不变，确认快照已保存后连续重载两次，检查未变化模型的解析数为 0。移走测试快照，暂缓重建，检查刷新不启动扫描、状态栏可恢复重建、确认后只启动一次。
 
-41. 编译数据库变更提示（[CI-REG-066](historical-issues.zh-CN.md#ci-reg-066)）：在 clangd 工程中核对活动数据库路径，间隔两秒分别测试未保存编辑、只保存源码、改非活动库、只更新时间戳、原样写回、仅改 JSON 排版和实际修改编译宏。设置 `cInsight.logLevel=debug`，等待 `baseline=ready` 后记录同一编号的文件事件、`contentChanged`、`entriesChanged`、通知次数及选择“稍后”后的引擎状态。前三项应无提示；时间戳、原样写回和排版变动的误报待修复。实际改宏应保留提示，并验证短时间连续写入只提示一次。
+41. 编译数据库变更提示（[CI-REG-066](historical-issues.zh-CN.md#ci-reg-066)）：在 clangd 工程中核对活动数据库路径，间隔两秒分别测试未保存编辑、只保存源码、改非活动库、只更新时间戳、原样写回、仅改 JSON 排版和实际修改编译宏。设置 `cInsight.logLevel=debug`，等待 `baseline=ready` 后记录同一编号的文件事件、`contentChanged`、`entriesChanged`、通知次数及选择“稍后”后的引擎状态。前六项均不提示。改宏应提示，连续写入只提示一次。选择“允许自动重启…”并保存到工作区，确认立即重启一次。再次改宏，持续编辑超过 15 秒，确认状态栏标黄且不打断编辑。等待期间还原命令、暂缓本次、立即重启和关闭自动重启分别验证；核对稳定 5 秒、编辑空闲 15 秒和自动重启间隔 60 秒同时满足后只重启一次。删除活动库只提供手动操作。
 
 42. 跨平台索引复用（[CI-REG-068](historical-issues.zh-CN.md#ci-reg-068)）：在测试副本原地切换编译数据库中的平台宏，保留源码和缓存，重启 clangd。先检查当前文件分支，再从当前文件查询另一未打开文件中的条件调用。记录结果后打开该文件复核，与分平台独立目录对照。
 

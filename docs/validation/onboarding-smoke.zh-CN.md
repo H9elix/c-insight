@@ -181,7 +181,7 @@ realpath "$DB_DIR/compile_commands.json"
 确认测试窗口使用简体中文。每次测试一种引擎时，运行 `"$HOME/projects/c-insight-onboarding-test/retest.sh"` 新建测试工程，直接选择对应引擎，保存到当前工作区并重新加载。下列操作只在测试工程中进行。
 
 1. **clangd 缺少编译数据库**：打开 `main.c`，等启动完成。只有缺库问题时应显示“C Insight: 1 个问题”。悬停应看到“未找到编译数据库”和“单击查看处理方式。”。单击后选择“选择或输入编译数据库路径…”，输入 `/not-found/compile_commands.json` 并回车，检查中文错误、原路径和 `ENOENT`。按 `Esc` 取消。
-2. **就绪与变更通知**：在这个新工程的根目录打开集成终端，运行下面的命令。等创建通知出现后选“重启 clangd”，悬停应显示“工程分析已就绪。”。单击查看工程诊断，检查编译数据库、当前文件和索引状态。打开 `compile_commands.json`，在文件末尾加一个换行并保存。应提示数据库已更改，按钮为“重启 clangd”和“稍后”。选择“稍后”不应重启。此项需使用工作区内的文件，第 5.1 节的外部数据库不在监听范围内。
+2. **就绪与变更通知**：在这个新工程的根目录打开集成终端，运行下面的命令。等创建通知出现后选“重启 clangd”，悬停应显示“工程分析已就绪。”。单击查看工程诊断，检查编译数据库、当前文件和索引状态。打开 `compile_commands.json`，在文件末尾加一个换行并保存。不应出现变更提示。将 `main.c` 的 `"-c"` 改为 `"-DTEST=1", "-c"` 后保存。应提示数据库已更改，按钮为“重启 clangd”、“允许自动重启…”和“稍后”。选择“稍后”不应重启。此项需使用工作区内的文件，第 5.1 节的外部数据库不在监听范围内。
 
 ```bash
 node -e 'const fs = require("node:fs"); const rows = ["main.c", "score.c"].map(file => ({ directory: process.cwd(), file, arguments: ["cc", "-c", file] })); fs.writeFileSync("compile_commands.json", JSON.stringify(rows), {flag:"wx"})'

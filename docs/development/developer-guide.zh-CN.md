@@ -161,6 +161,8 @@ AnalysisService（调度、计时、统一结果）
 | `clangdLocator.ts` | 配置路径、PATH 和常见安装位置中的 clangd 探测及版本检查。 |
 | `clangdArguments.ts` | 组合受管理参数、编译数据库目录和用户自定义参数。启动进程不经过 shell。 |
 | `compilationDatabase.ts` | 自动发现、路径排名、显式选择和发现缓存失效。 |
+| `databaseRestartPolicy.ts` | 从工程诊断解析的条目计算命令摘要，保留重复项和参数顺序；计算数据库稳定、编辑空闲和重启间隔三个截止时间。 |
+| `databaseRestartController.ts` | 合并文件事件，对照启动时的数据库，管理一次性提示、保存授权、等待状态、取消与失败恢复。 |
 | `indexProgress.ts` | 解析 clangd `$/progress` 信息，维护后台索引的已完成数、总数和百分比状态。 |
 | `clangdLog.ts` | 将 clangd 日志写入 VS Code LogOutputChannel。 |
 | `clangdLogClassifier.ts` | 将 clangd 的 `I/E/V` 前缀和多行续行映射为正确日志级别，避免普通协议日志被误报为错误。 |

@@ -873,7 +873,7 @@ VS Code 可能在一次源码修改中连续发布多批诊断。工程诊断会
 8. `_build`。
 9. 工作区内其他 `compile_commands.json` 候选。
 
-选中的目录会通过 `--compile-commands-dir` 传给 clangd。数据库变化后，C Insight 会延迟约 750 ms，询问是否重启 clangd 以重新加载全部编译命令。
+选中的目录会通过 `--compile-commands-dir` 传给 clangd。C Insight 将工作区内连续的编译数据库事件合并 750 毫秒，再比较活动路径和编译命令。仅保存源码、修改非活动库、更新时间戳、原样写回或调整 JSON 排版和对象键顺序，不会触发 clangd 重启提示。
 
 #### 3.15.3 Microsoft 查询证据
 
@@ -1446,7 +1446,13 @@ C Insight 有两类查询。
 
 引擎选择、路径配置、GB18030 回退及宏编码回退共用顶部保存范围选择框。核对修改内容和影响后按 Enter 写入，按 Esc 取消。右下角通知显示设置项、值和目标，提供“打开设置（JSON）”。单文件夹工程写入 `.vscode/settings.json`，已保存的工作区写入 `.code-workspace` 的 `settings`。用户默认由 VS Code 按当前配置文件管理。若存在更高优先级的设置，通知会指出当前工程仍在使用的值。
 
-当工作区内正在使用的 `compile_commands.json` 发生变化时，选择“重启 clangd”（Restart clangd）重新加载编译命令，或选“稍后”（Later）继续浏览。Microsoft C/C++ 自行加载配置，结果未更新时可选“重新加载窗口”（Reload Window）。内置索引不使用编译数据库。
+工作区内活动的 `compile_commands.json` 新建或编译命令改变时，默认在右下角询问。选择“重启 clangd”（Restart clangd）只重启这一次；“稍后”（Later）保留当前进程；“允许自动重启…”（Allow Automatic Restart…）会在顶部询问保存到当前工作区还是设为用户默认。设置在当前工程生效后立即重启一次，以后按以下规则等待。按 Esc 取消保存，或用户设置被工作区设置覆盖时，不执行这次重启。
+
+- 数据库稳定至少 5 秒、距最近一次编辑 C/C++ 文本至少 15 秒、距上次自动重启至少 60 秒。三个条件同时满足时重启，等待时间不累加。没有编辑时通常只等 5 秒。持续编辑会一直推迟重启；移动光标、滚动、切换标签页和没有文本改动的保存不重新计时。
+- 等待期间状态栏标黄，分析结果可能仍使用旧命令。单击可选“立即重启 clangd”（Restart clangd Now）、“暂缓本次自动重启”（Defer This Automatic Restart）或“关闭自动重启…”（Disable Automatic Restart…）。暂缓只针对本次命令变化，下一次不同的变化仍可触发；关闭后恢复询问。等待期间恢复到上次启动的命令会取消待办。
+- 删除活动数据库或缺少可靠的启动对照时，交由用户决定是否重启。数据库暂时无法解析时会复查一次；仍无效时请到工程诊断检查文件。重启失败后自动重启暂停，可手动重试、查看日志或打开工程诊断。重新加载编译命令不保证未打开文件的旧平台索引已更新，切换平台见[交叉编译配置](cross-compilation.zh-CN.md#4-clangd-模式)。
+
+Microsoft C/C++ 自行加载配置，结果未更新时可选“重新加载窗口”（Reload Window）。内置索引不使用编译数据库。
 
 ### 9.3 判断结果是否完整
 
@@ -1510,11 +1516,11 @@ clangd 模式下的可靠性判断依据：
 
 排查引擎问题时，查看 `[Engine]` 的选择来源、启动耗时、重启原因和 `[Microsoft]` 的提供程序状态。`[Index]` 中 `operation=check` 表示核对已有索引，`incremental` 表示增量更新，`build` 和 `rebuild` 分别表示建立与重建。结合 `checked`、`parsed` 和 `reused` 判断实际解析量。`[Encoding]` 给出编码分布、跳过或回退样例，每批最多 10 个，完整跳过列表见工程诊断。
 
-排查“编译数据库已更改”提示时，在当前工作区设置 `"cInsight.logLevel": "debug"`，等待 `[CompilationDB]` 显示 `baseline=ready` 后再编辑和保存。记录 `[Editor]` 与同一编号的 `[CompilationDB]` 日志，复制到 `choice=` 和对比结果都出现为止，随后恢复 `info`。
+排查“编译数据库已更改”提示时，在当前工作区设置 `"cInsight.logLevel": "debug"`，等待 `[CompilationDB]` 显示 `baseline=ready` 后再编辑和保存。记录 `[Editor]` 与同一编号的 `[CompilationDB]` 日志，记录 `decision=`、对比结果，以及出现的 `choice=` 或自动重启等待与完成事件，随后恢复 `info`。
 
 - `event` 和 `mergedEvents` 说明监听器收到哪些事件、合并了几次；`activeBefore`、`activeAfter` 和 `decision` 说明为何弹窗或跳过。
 - `contentChanged=false` 表示两次采样的字节一致，可能只是时间戳更新或原样写回。`contentChanged=true entriesChanged=false` 表示字节不同，但解析后的条目相同，例如仅重新排版。
-- `entriesChanged=true` 时查看增删改数量和参数类别。条目或参数顺序变化也会被记录。对比异步完成，不参与弹窗决策；`unknown` 表示缺少可比样本，请检查 `reason`。保存与数据库事件时间相邻不能证明是谁写了文件或是否重新编译。
+- `entriesChanged=true` 时查看增删改数量和参数类别。条目或参数顺序变化也会被记录。日志异步比较相邻样本，重启决策另与 clangd 启动时的活动路径及编译命令比较；`unknown` 表示缺少可比样本，请检查 `reason`。保存与数据库事件时间相邻不能证明是谁写了文件或是否重新编译。
 
 ### 10.3 C Insight: clangd
 
@@ -1566,6 +1572,8 @@ clangd 模式下的可靠性判断依据：
 | `cInsight.microsoft.callersMode` | string | `"references"` | `"references"`、`"native"`、`"disabled"` | Microsoft 模式的调用者（Callers）展开实现：引用（References）近似回退、cpptools 原生传入调用（Incoming Calls）或禁用；不影响 clangd |
 | `cInsight.clangd.path` | string | `""` | 可执行文件路径 | 空值从 `PATH` 自动寻找 `clangd-22`、`clangd-21`、`clangd-20`、`clangd`；明确路径用于固定版本 |
 | `cInsight.clangd.arguments` | string[] | `[]` | 任意 clangd CLI 参数数组 | 附加在 C Insight 管理参数之后；错误或重复参数可能导致 clangd 启动失败 |
+| `cInsight.clangd.autoRestartOnCompilationDatabaseChange` | boolean | `false` | `true` / `false` | 工作区内活动编译命令变化后，等待稳定和编辑空闲再自动重启 clangd |
+| `cInsight.clangd.autoRestartIdleSeconds` | integer | `15` | `5`～`300` 秒 | 自动重启前连续未编辑 C/C++ 文本的时间，不影响手动重启 |
 | `cInsight.clangd.macroEncodingFallback` | boolean | `false` | `true` / `false` | 补全 GB 系编码宏定义因磁盘与编辑器字节偏移不同而遗漏的引用和调用者；资源级配置，下一次查询生效，无需重启 clangd |
 | `cInsight.logLevel` | string | `"info"` | `"debug"`、`"info"`、`"warn"`、`"error"`、`"off"` | 设置 C Insight 自身的最低输出等级，立即生效 |
 | `cInsight.clangd.logLevel` | string | `"info"` | `"error"`、`"info"`、`"verbose"` | 控制传给 clangd 的日志等级 |
@@ -1586,7 +1594,7 @@ clangd 模式下的可靠性判断依据：
 
 兼容查询核对磁盘宏身份，再合并原始引用，不按同名文本补全，也不查询宏展开后函数的全部调用者。结果按需缓存；首次查询或缓存失效后的查询可能较慢。每次兼容过程最长 10 秒，最多缓存 32 个宏、合计 20,000 个位置；超出缓存预算的结果仍完整返回。只检查已打开且已保存、大小不超过 8 MiB 的文件。修改未保存、宏身份无法确认或兼容超时时保留原始结果，并在集中可靠性状态中说明；文件保存、显式刷新、相关配置变化或 clangd 重启后重新核对。该设置不改变 Microsoft 或内置索引。
 
-`cInsight.engine` 变化会提示 Reload Window。`cInsight.clangd.macroEncodingFallback` 在下一次查询生效；其他上述 clangd 配置只在 clangd 模式生效并触发 clangd 重启。`clangd.arguments` 中不需要添加 `--stdio`。`--query-driver` 属于这里，但 `--sysroot`、`--target`、`-mcpu`、`-I` 和 `-D` 属于每个文件的编译参数，不能作为 clangd 服务参数直接加入。C Insight 默认管理：
+`cInsight.engine` 变化会提示 Reload Window。`cInsight.clangd.macroEncodingFallback` 在下一次查询生效；两个自动重启设置即时生效，修改它们本身不会重启；其他上述 clangd 配置只在 clangd 模式生效并触发 clangd 重启。`clangd.arguments` 中不需要添加 `--stdio`。`--query-driver` 属于这里，但 `--sysroot`、`--target`、`-mcpu`、`-I` 和 `-D` 属于每个文件的编译参数，不能作为 clangd 服务参数直接加入。C Insight 默认管理：
 
 ```text
 --background-index
