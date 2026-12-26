@@ -13,7 +13,7 @@ const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
 function fixture() {
   const keys = new Map<string, string>(), commands: string[] = [];
-  const f = { roots: ["file:///first"], engine: "builtin", prompts: 0, probes: 0, valid: false,
+  const f = { roots: ["file:///first"], engine: "builtin", prompts: 0, probes: 0, valid: false, guarded: false,
     answer: undefined as number | undefined | Promise<number>, commands };
   const vscode = {
     EventEmitter: class { fire() {} dispose() {} },
@@ -34,8 +34,53 @@ function fixture() {
     id === "vscode" ? vscode : id === "../ids" ? ids : crypto });
   const state = { get: keys.get.bind(keys), update: async (key: string, value: string) => keys.set(key, value) };
   return Object.assign(f, { open: () => new exports.IndexConsent(state,
-    async () => { f.probes++; return f.valid; }, { warn: assert.fail, error: assert.fail }) });
+    async () => {
+      f.probes++;
+      if (f.guarded) throw Object.assign(new Error("low heap"), { name: "IndexProtection" });
+      return f.valid;
+    }, { warn: assert.fail, error: assert.fail }) });
 }
+
+it("waits for manual retry after snapshot protection without prompting or changing consent (CI-REG-073)", async () => {
+  for (const approved of [false, true]) {
+    const f = fixture();
+    if (approved) f.open().allow();
+    const gate = f.open();
+    f.valid = f.guarded = true;
+    gate.suggest();
+    await gate.check(true);
+    gate.suggest();
+    await gate.check(true);
+    await settle();
+    assert(gate.needsValidation && !gate.required && !gate.needsRebuild);
+    assert.equal(f.open().required, !approved);
+    assert.equal(f.prompts, 0);
+    assert.equal(f.probes, 1);
+    f.guarded = false;
+    await Promise.all([gate.retryCheck(), gate.retryCheck()]);
+    assert(!gate.needsValidation && !gate.required);
+    assert.equal(f.probes, 2);
+    assert.equal(f.prompts, 0);
+    assert.deepEqual(f.commands, []);
+  }
+});
+
+it("asks to rebuild only after retry confirms a missing approved snapshot (CI-REG-073)", async () => {
+  const f = fixture();
+  f.open().allow();
+  const gate = f.open();
+  f.guarded = true;
+  await gate.check(true);
+  await gate.retryCheck();
+  await settle();
+  assert(gate.needsValidation);
+  assert.equal(f.prompts, 0);
+  f.guarded = false;
+  await gate.retryCheck();
+  await settle();
+  assert(gate.required && gate.needsRebuild);
+  assert.equal(f.prompts, 1);
+});
 
 it("defers until reload, mutes only the current roots, and remembers a later manual build", async () => {
   const f = fixture();

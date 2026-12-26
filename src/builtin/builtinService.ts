@@ -82,10 +82,18 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         this.output.debug("Index", () => `snapshot=${location.cacheFile ? "not-found-or-inaccessible" : "memory-only"}`);
         return false;
       }
-      await this.ensureInitialized(!this.consent.needsValidation);
-      const reusable = Boolean(await this.send("checkCache", { ...location, key, snapshotKey, debug: output.isEnabled("debug") }));
-      output.debug("Index", () => `existing-snapshot reusable=${reusable}`);
-      return reusable;
+      // A protected cache read is retryable, not a worker initialization failure.
+      const loading = this.consent.needsValidation ? this.progress.start("build", true) : undefined;
+      try {
+        await this.ensureInitialized(true);
+        const reusable = Boolean(await this.send("checkCache", { ...location, key, snapshotKey, debug: output.isEnabled("debug") }));
+        output.debug("Index", () => `existing-snapshot reusable=${reusable}`);
+        if (loading !== undefined) this.progress.finish(loading, true);
+        return reusable;
+      } catch (error) {
+        if (loading !== undefined) this.progress.finish(loading, false);
+        throw error;
+      }
     }, output);
     this.subscriptions.push(this.consent);
     const watcher = vscode.workspace.createFileSystemWatcher(BUILTIN_GLOB);
@@ -156,7 +164,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   async whenIdle(): Promise<void> {
-    if (this.consent.needsValidation) await this.consent.check(true);
+    if (this.consent.needsValidation) await this.consent.retryCheck();
     if (this.consent.required || this.consent.needsValidation) return;
     await this.ensureInitialized(); if (this.buildError) throw this.buildError; await this.reconcile();
   }
@@ -287,7 +295,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private maintain(rebuild: boolean): Promise<void> {
     this.output.debug("Index", () => `maintenance requested rebuild=${rebuild} busy=${!!this.maintenance}`);
     if (this.consent.needsValidation) return this.consent.check(true).then(() =>
-      this.consent.required ? undefined : this.maintain(rebuild));
+      this.consent.required || this.consent.needsValidation ? undefined : this.maintain(rebuild));
     if (this.consent.required) return Promise.reject(new vscode.CancellationError());
     const epoch = this.journal.currentEpoch;
     if (this.maintenance?.epoch === epoch && (this.maintenance.rebuild || !rebuild)) return this.maintenance.promise;

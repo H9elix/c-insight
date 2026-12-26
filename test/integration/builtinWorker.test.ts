@@ -99,13 +99,26 @@ describe("bundled Built-in Index worker and persistent index", () => {
       assert.equal((await c.send("flush", {})).stats.cacheSaved, true);
       assert.notDeepEqual(await readFile(cacheFile), bytes);
     } finally { await c.stop(); }
+    const committed = await readFile(cacheFile);
     const warm = client(limited, { pressure: control });
     try {
       await warm.send("initialize", { assets, maximumBytes: config.maximumBytes });
       Atomics.store(control, 0, 1);
       await assert.rejects(warm.send("checkCache", config), /heap headroom/);
+      const interrupted = (await warm.send("stats", {})).stats;
+      assert.equal(interrupted.protection?.kind, "heap");
+      assert.equal(interrupted.protection?.operation, "checkCache");
+      assert.equal(interrupted.cacheLoaded, false);
+      assert.deepEqual(await readFile(cacheFile), committed);
       Atomics.store(control, 0, 0);
-      assert.equal((await warm.send("checkCache", config)).result, true);
+      const resumed = await warm.send("checkCache", config);
+      assert.equal(resumed.result, true);
+      assert.equal(resumed.stats.cacheLoaded, true);
+      assert.equal(resumed.stats.protection, undefined);
+      const restored = await warm.send("query", {
+        method: "workspace/symbol", params: { query: "replacement" }, documents: [], openUris: [],
+      });
+      assert.equal(restored.result.length, 1);
     } finally { await warm.stop(); }
   });
 

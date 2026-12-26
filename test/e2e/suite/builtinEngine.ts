@@ -282,7 +282,29 @@ export async function run(): Promise<void> {
       assert.match(first!.label, /Restart Built-in Index Worker/);
       return first;
     };
+    // CI-REG-073: simulate the protected reply without exhausting the Extension Host.
+    const service = builtin as any;
+    const send = service.send;
+    let probes = 0;
+    try {
+      service.send = async (method: string, params: unknown) => {
+        if (method !== "checkCache") return send.call(service, method, params);
+        probes++;
+        const guard = { kind: "heap", operation: "checkCache" };
+        service.worker.emit("message", { protection: guard, stats: { ...service.stats, protection: guard } });
+        throw Object.assign(new Error("heap headroom"), { name: "IndexProtection" });
+      };
+      await vscode.commands.executeCommand("cInsight.setup");
+      assert(!builtin.status.available && !builtin.status.workerFailed && !builtin.status.needsConsent);
+      assert.equal(analysis.sourceIndexStatus?.protection?.operation, "checkCache");
+      await assert.rejects(builtin.request("workspace/symbol", { query: "report" }), /cancel/i);
+      assert.equal(probes, 1);
+    } finally { service.send = send; }
+    const protectedWorker = service.worker;
+    api.showQuickPick = async (rows: vscode.QuickPickItem[]) => rows.find(row => row.label.includes("Check Built-in Index"));
     await vscode.commands.executeCommand("cInsight.setup");
+    assert.equal(service.worker, protectedWorker);
+    assert.equal(builtin.status.protection, undefined);
     assert(builtin.status.available && builtin.status.cacheLoaded);
     assert(builtin.status.generation! > beforeRecovery.generation!);
     assert.notEqual((builtin as any).worker, oldWorker);

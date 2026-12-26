@@ -646,6 +646,8 @@ Starting and restarting use the default background unless a problem needs attent
 
 A clock with **Pending load** or **Pending update** means the Built-in Index cannot serve queries yet. Wait for the next query or click the status bar and choose **Check Built-in Index**. Opening the menu alone doesn’t start a scan. If a previously approved project has no reusable snapshot, confirm the rebuild before scanning.
 
+If memory protection interrupts snapshot loading, the saved snapshot stays intact. Cursor movement won’t retry the load. Once memory is available, choose **Check Built-in Index** in the status bar menu to retry.
+
 Status text, tooltips and diagnostic actions follow the VS Code display language. The progress label stays `Indexing`. For a change to the active compilation database, see §8.2. Microsoft C/C++ reloads its own configuration; choose **Reload Window** if results remain stale. The Built-in Index does not use this database.
 
 If there is a warning or error, even during indexing, click the status item to see actions grouped by problem, with engine failures first. Press `Esc` to leave the sidebar and settings unchanged. **Common Actions** always offers **Switch Analysis Engine…** (or **Select Analysis Engine…**), **Open Project Diagnostics** and **Getting Started**.
