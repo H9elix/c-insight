@@ -219,6 +219,8 @@ describe("project diagnostics model", () => {
       },
       compilationDatabase: { path: "/private/build/compile_commands.json" },
       sourceIndex: { ...emptyBuiltinStats(), cacheMode: "memory" as const, cacheFile: "/private/project/.c-insight/index/source.gz",
+        protection: { kind: "token" as const, operation: "textDocument/semanticTokens", uri: "file:///private/sample.c", skipped: 1 },
+        heap: { used: 111, limit: 222 },
         cacheWarning: "Cannot save /private/project", detail: "Source /private/source" },
       currentFile: {
         path: "/private/src/main.c",
@@ -248,6 +250,8 @@ describe("project diagnostics model", () => {
     };
     const paths = redactProjectDiagnosticsReport(report, "paths");
     assert.equal(paths.sourceIndex?.cacheFile, "<redacted-path>");
+    assert.equal(paths.sourceIndex?.protection?.uri, "<redacted-path>");
+    assert.match(renderProjectDiagnosticsText(paths), /111 \/ 222\nIndex protection: token during textDocument\/semanticTokens; skipped tokens: 1/);
     assert(!JSON.stringify(paths.sourceIndex).includes("/private"));
     assert.match(renderProjectDiagnosticsText(report), /Source index storage: memory/);
     const encodingReport = { ...report, sourceIndex: { ...report.sourceIndex, encodings: { gbk: 2 }, guessedFiles: 1, encodingFallbacks: 1, skipReasons: { encoding: 3, binary: 1 } } };

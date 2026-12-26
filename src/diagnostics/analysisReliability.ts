@@ -14,6 +14,7 @@ export type ReliabilityIssueCode =
   | "missing-includes"
   | "syntax-index"
   | "source-index-partial"
+  | "source-index-protection"
   | "source-index-cache"
   | "source-index-updating"
   | "source-index-update-failed"
@@ -58,6 +59,7 @@ export interface ReliabilityInputs {
   missingIncludes: number;
   syntaxOnly?: boolean;
   sourceIndexSkipped?: number;
+  sourceIndexProtection?: string;
   sourceIndexActionable?: number;
   sourceIndexCacheWarning?: string;
   sourceIndexUpdating?: boolean;
@@ -74,12 +76,20 @@ export function cacheWarningMessage(l10n: Messages, warning: string): string {
   }
 }
 
+export function protectionMessage(l10n: Messages, protection: NonNullable<BuiltinIndexStats["protection"]>): string {
+  if (protection.kind === "token") return l10n.t("Simplified semantic coloring for {count} costly symbols.", { count: protection.skipped ?? 0 });
+  if (protection.kind === "work") return l10n.t("Stopped a costly query. Try a narrower search or exclude unrelated sources.");
+  if (protection.operation === "save") return l10n.t("Low query heap space. Snapshot saving stopped. Retry the index update later.");
+  return l10n.t("Low index worker heap space. The operation stopped. Consider excluding unrelated sources.");
+}
+
 export function builtinReliability(l10n: Messages, source: BuiltinIndexStats): AnalysisReliability {
   return evaluateReliability(l10n, {
     clangdState: source.workerFailed || (!source.available && source.updateError) ? "failed" : source.state,
     engineLabel: l10n.t("Built-in Index"), syntaxOnly: true,
     indexStatus: source.progress ? "indexing" : "idle",
     sourceIndexSkipped: source.available ? source.skipped : 0,
+    sourceIndexProtection: !source.workerFailed && source.protection ? protectionMessage(l10n, source.protection) : undefined,
     sourceIndexActionable: actionableSkips(source),
     sourceIndexCacheWarning: source.cacheWarning && cacheWarningMessage(l10n, source.cacheWarning),
     sourceIndexUpdating: Boolean(source.available && source.updating && !source.updateError),
@@ -99,6 +109,7 @@ export function evaluateReliability(
     if (inputs.sourceIndexSkipped) issues.push({ code: "source-index-partial", actionable: inputs.sourceIndexActionable !== 0,
       message: l10n.t("{count} files were skipped; see Project Diagnostics.", { count: inputs.sourceIndexSkipped }) });
     if (inputs.sourceIndexCacheWarning) issues.push({ code: "source-index-cache", message: inputs.sourceIndexCacheWarning });
+    if (inputs.sourceIndexProtection) issues.push({ code: "source-index-protection", message: inputs.sourceIndexProtection });
     if (inputs.sourceIndexUpdating) issues.push({ code: "source-index-updating", message: l10n.t("The source index is updating in the background. Queries may use the last committed index.") });
     if (inputs.sourceIndexUpdateError) issues.push({ code: "source-index-update-failed", message: l10n.t("Index update failed. The previous index remains available. Refresh to retry.") });
   }

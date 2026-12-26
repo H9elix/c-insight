@@ -7,7 +7,7 @@ import type { ClangdManager } from "../clangd/clangdManager";
 import { enableMacroFallback, MACRO_ENCODING_SETTING } from "../clangd/macroEncodingNotice";
 import { setAnalysisPath } from "./analysisPaths";
 import type { ProjectDiagnostics } from "../diagnostics/projectDiagnostics";
-import { builtinReliability, cacheWarningMessage } from "../diagnostics/analysisReliability";
+import { builtinReliability, cacheWarningMessage, protectionMessage } from "../diagnostics/analysisReliability";
 import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
 import { actionableSkips, activeCount, builtinWaitingState } from "../builtin/model";
@@ -158,8 +158,20 @@ function setupRows(context: SetupContext): Action[] {
       const index = analysis.indexDiagnostics;
       const update = command("refresh", vscode.l10n.t("Retry Index Update"), COMMANDS.BUILTIN_UPDATE_INDEX);
       const options = settings(vscode.l10n.t("Check Built-in Index Settings"), "cInsight.builtin");
+      if (source.protection && !source.workerFailed && index) {
+        const guard = source.protection;
+        group(vscode.l10n.t("Review Index Protection"),
+          action("settings-gear", vscode.l10n.t("Review Source Exclusions"),
+            () => vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude"),
+            protectionMessage(vscode.l10n, guard)),
+          ...(guard.operation === "save" ? [update] : []), log,
+          action("check", vscode.l10n.t("Dismiss Index Protection Warning"), () => index.clearProtection(guard),
+            guard.operation + (guard.uri ? " · " + vscode.workspace.asRelativePath(vscode.Uri.parse(guard.uri)) : "")));
+      }
       if (source.workerFailed || (source.state === "failed" && !source.updateError)) {
-        group(vscode.l10n.t("The Built-in Index is unavailable."), reload, options, log);
+        group(vscode.l10n.t("The Built-in Index is unavailable."),
+          ...(index && source.workerFailed ? [action("refresh", vscode.l10n.t("Restart Built-in Index Worker"), () => index.recover(),
+            vscode.l10n.t("Check the saved index before resuming queries."))] : []), options, log, reload);
       } else if (source.updateError) {
         group(source.available ? vscode.l10n.t("Index update failed") : vscode.l10n.t("Index build failed"),
           update, command("sync", vscode.l10n.t("Rebuild Built-in Index…"), COMMANDS.BUILTIN_REBUILD_INDEX), options, log);

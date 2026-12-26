@@ -152,6 +152,7 @@ async function handle(method: string, params: any): Promise<unknown> {
     if (params.method === "textDocument/semanticTokens") {
       const uri = params.params.textDocument.uri;
       const result = index.semanticTokens(uri, params.params, guard);
+      if (result) checkHeap(release);
       if (result && guard.skipped) protect("token", params.method, uri, guard.skipped);
       return result;
     }
@@ -171,7 +172,9 @@ async function handle(method: string, params: any): Promise<unknown> {
     }
     const result = index.guarded(guard, () => index.query(params.method, params.params));
     checkHeap(release);
-    return tagSourceResult(result, index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method, disk);
+    const tagged = tagSourceResult(result, index.files, generation, params.params.textDocument?.uri ?? params.params.item?.uri, params.method, disk, guard);
+    checkHeap(release);
+    return tagged;
   }
   if (method === "stats") return stats;
   throw new Error(`Unknown Built-in Index worker operation: ${method}`);

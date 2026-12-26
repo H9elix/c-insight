@@ -106,6 +106,8 @@ AnalysisService（调度、计时、统一结果）
 
 ### 4.2.1 内置源码索引 `src/builtin`
 
+`index.ts` 对成员链逐层合并重复的类型查找，别名按已访问的最短深度剪枝，保留不同源码位置的候选。`queryGuard.ts` 按访问量对每个语义标记及整次请求分别计费，`semanticTokens.ts` 只跳过独立超限的标记。`heapProtection.ts` 检查 V8 剩余堆空间，在安全点释放可重算的缓存或中止操作。`indexWorker.ts` 将保护原因、操作名与最近一次堆采样交给 `builtinService.ts`；`projectSetup.ts` 提供警告处理和手动重启入口。重启时保留代次计数，重新验证工作区快照及建库许可。
+
 `editorIntegration.ts` 监听扩展、设置和工作区变化，在外部语言服务活跃时注销原生提供程序；`editorProviders.ts` 将导航、高亮、符号、调用与补全适配到 VS Code API。请求直接进入 `AnalysisService`，不通过原生查询命令回调自己。注册代次、文档版本和取消令牌共同决定结果能否返回。原生调用节点以弱映射保留原始节点和源码指纹。
 
 `completion.ts` 在新增、移除和替换文件时维护工程名称前缀桶，按作用域筛选候选。`parser.ts` 从当前语法树提取补全位置和成员链，`index.ts` 按声明类型查找成员。语法树被淘汰时，工作线程按需请求一次当前文档文本，不重建工程。`suite/builtinEditor.ts` 检查原生调用、当前文档高亮、未保存补全与提供程序暂停和恢复。

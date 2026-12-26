@@ -51,6 +51,7 @@ export function registerBuiltinIndexCommands(register: RegisterCommand, analysis
       else void vscode.window.showInformationMessage(messages.join(" "));
       return true;
     } catch (error) {
+      if (analysis.sourceIndexStatus?.workerFailed || (error instanceof Error && error.name === "IndexProtection")) return false;
       const reload = vscode.l10n.t("Reload Window");
       void vscode.window.showErrorMessage(vscode.l10n.t("Built-in Index maintenance failed. {error}", { error: String(error) }),
         ...(analysis.sourceIndexStatus?.state === "failed" ? [reload] : [])).then(choice => {

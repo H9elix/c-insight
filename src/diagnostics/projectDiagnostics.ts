@@ -25,7 +25,7 @@ import {
   readConfiguration,
 } from "../configuration/configuration";
 import { TreeNode } from "../views/treeNode";
-import { progressPresentation, timingLines, waitingLabel } from "./builtinProgressPresentation";
+import { heapLabel, progressPresentation, timingLines, waitingLabel } from "./builtinProgressPresentation";
 import {
   CompilationDatabaseEntry,
   DiagnosticsReportRedaction,
@@ -40,6 +40,7 @@ import {
 import {
   AnalysisReliability,
   builtinReliability,
+  protectionMessage,
   evaluateReliability,
   cacheWarningMessage,
 } from "./analysisReliability";
@@ -315,6 +316,9 @@ export class ProjectDiagnostics implements vscode.Disposable {
               detail(vscode.l10n.t("Update / checked files"), `${diagnosticLabel(sourceIndex?.progress?.operation ?? sourceIndex?.updateMode ?? "idle")} / ${checked ?? 0}`, "sync"),
               detail(vscode.l10n.t("Committed generation / available"), `${sourceIndex?.generation ?? 0} / ${sourceIndex?.available ? vscode.l10n.t("Yes") : vscode.l10n.t("No")}`, "database"),
               detail(vscode.l10n.t("Background update"), backgroundState, "sync"),
+              ...(sourceIndex?.heap ? [detail(vscode.l10n.t("Built-in Index"), heapLabel(sourceIndex.heap), "info")] : []),
+              ...(sourceIndex?.protection && !sourceIndex.workerFailed ? [actionDetail(vscode.l10n.t("Review Index Protection"),
+                protectionMessage(vscode.l10n, sourceIndex.protection) + " · " + sourceIndex.protection.operation, "warning", "cInsight.setup")] : []),
               ...(sourceIndex?.updateError ? [detail(vscode.l10n.t("Update error"), sourceIndex.updateError, "warning")] : []),
               detail(vscode.l10n.t("Cache"), sourceIndex?.persistence === "pending" ? vscode.l10n.t("Pending") : sourceIndex?.persistence === "saving" ? vscode.l10n.t("Saving") : sourceIndex?.cacheSaved ? vscode.l10n.t("Saved") : sourceIndex?.cacheLoaded ? vscode.l10n.t("Loaded") : vscode.l10n.t("Not loaded"), "database"),
               detail(vscode.l10n.t("Cache storage"), sourceIndex?.cacheMode === "project" ? vscode.l10n.t("Project directory") : vscode.l10n.t("Memory only"), "database"),
@@ -323,8 +327,10 @@ export class ProjectDiagnostics implements vscode.Disposable {
               ...(sourceIndex?.detail ? [detail(vscode.l10n.t("Details"), sourceIndex.skipped
                 ? vscode.l10n.t("Some source files were skipped; check skip reasons, source encoding and size budgets.")
                 : sourceIndex.detail, "info")] : []),
-              ...sourceIndex?.needsConsent ? [] : [actionDetail(vscode.l10n.t("Update Built-in Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex")],
-              actionDetail(vscode.l10n.t("Force Rebuild Built-in Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
+              ...sourceIndex?.workerFailed ? [actionDetail(vscode.l10n.t("Review Options"), vscode.l10n.t("The Built-in Index is unavailable."), "warning", "cInsight.setup")] : [
+                ...sourceIndex?.needsConsent ? [] : [actionDetail(vscode.l10n.t("Update Built-in Index"), vscode.l10n.t("Recheck workspace files and reuse unchanged models"), "sync", "cInsight.builtin.updateIndex")],
+                actionDetail(vscode.l10n.t("Force Rebuild Built-in Index…"), vscode.l10n.t("Reparse all included files without reusing disk models"), "database", "cInsight.builtin.rebuildIndex"),
+              ],
             ]
           : this.engine === "microsoft"
           ? [

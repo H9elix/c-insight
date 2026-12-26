@@ -51,6 +51,12 @@ export function waitingLabel(waiting: "load" | "update"): string {
   return waiting === "load" ? vscode.l10n.t("Pending load") : vscode.l10n.t("Pending update");
 }
 
+export function heapLabel(heap: NonNullable<BuiltinIndexStats["heap"]>): string {
+  return vscode.l10n.t("Query heap at last sample: {used} / {limit} MiB", {
+    used: Math.round(heap.used / 1048576), limit: Math.round(heap.limit / 1048576),
+  });
+}
+
 export function builtinStatusPresentation(source: BuiltinIndexStats) {
   const label = vscode.l10n.t("Built-in Index");
   // Diagnostics are debounced. Use the current batch for both health and progress.
@@ -72,6 +78,7 @@ export function builtinStatusPresentation(source: BuiltinIndexStats) {
     lines.push(...timings);
     const budget = modelUsage(source);
     if (budget) lines.push(vscode.l10n.t("Index model budget") + ": " + budget.usage, ...budget.details);
+    if (source.heap) lines.push(heapLabel(source.heap));
     if (source.available && source.skipped && source.skipReasons) lines.push(skipSummary(source));
     const bullet = (issue: ReliabilityIssue) => `• ${builtinMessage(issue, source)}`;
     if (problems.length) lines.push("", ...problems.map(bullet));

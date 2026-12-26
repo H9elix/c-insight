@@ -252,6 +252,43 @@ export async function run(): Promise<void> {
   assert.equal(vscode.extensions.getExtension("ms-vscode.cpptools")?.isActive ?? false, false);
   assert(analysis.requestTimingStats().byMethod["builtin/textDocument/definition"]);
   await builtin.flush(); assert(builtin.status.files >= 3); assert(builtin.status.cacheSaved);
+  const api = vscode.window as any;
+  const { showErrorMessage, showQuickPick, showWarningMessage } = api;
+  const oldWorker = (builtin as any).worker;
+  const beforeRecovery = builtin.status;
+  const notices: string[] = [];
+  try {
+    // Exercise the notification, status bar and QuickPick without exhausting the host.
+    api.showWarningMessage = async (message: string) => { notices.push(message); };
+    const protection = { kind: "token", operation: "textDocument/semanticTokens", uri: main.uri.toString(), skipped: 2 };
+    for (let i = 0; i < 2; i++) oldWorker.emit("message", { protection, stats: { ...beforeRecovery, protection } });
+    await waitFor(() => status.text.includes("$(warning)"), "Protection did not reach the status bar");
+    assert.equal(notices.filter(n => n.includes("Simplified semantic coloring")).length, 1);
+    api.showQuickPick = async (rows: vscode.QuickPickItem[]) => rows.find(row => row.label.includes("Dismiss Index Protection"));
+    await vscode.commands.executeCommand("cInsight.setup");
+    assert.equal(builtin.status.protection, undefined);
+    assert.equal(builtin.status.generation, beforeRecovery.generation);
+    assert(builtin.status.available);
+    api.showErrorMessage = async (message: string) => { notices.push(message); };
+    await oldWorker.terminate();
+    await waitFor(() => !!builtin.status.workerFailed && status.text.includes("$(error)"), "Worker failure was not visible");
+    assert.equal(builtin.status.available, false);
+    await assert.rejects(builtin.whenIdle());
+    assert.equal((builtin as any).worker, undefined);
+    assert.equal(builtin.status.fullScans, beforeRecovery.fullScans);
+    assert.equal(notices.filter(n => n.includes("worker stopped")).length, 1);
+    api.showQuickPick = async (rows: vscode.QuickPickItem[]) => {
+      const first = rows.find(row => row.kind !== vscode.QuickPickItemKind.Separator);
+      assert.match(first!.label, /Restart Built-in Index Worker/);
+      return first;
+    };
+    await vscode.commands.executeCommand("cInsight.setup");
+    assert(builtin.status.available && builtin.status.cacheLoaded);
+    assert(builtin.status.generation! > beforeRecovery.generation!);
+    assert.notEqual((builtin as any).worker, oldWorker);
+    assert((await analysis.workspaceSymbols("report")).length);
+    console.log("BUILTIN_RECOVERY: manually restored saved index and queries after worker exit.");
+  } finally { Object.assign(api, { showQuickPick, showErrorMessage, showWarningMessage }); }
   const secondRootDirectory = await mkdtemp(join(tmpdir(), "c-insight-second-root-"));
   try {
     await mkdir(join(secondRootDirectory, ".vscode"));

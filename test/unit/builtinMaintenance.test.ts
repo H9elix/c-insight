@@ -9,6 +9,7 @@ import * as changes from "../../src/builtin/changeJournal";
 import * as model from "../../src/builtin/model";
 import * as cache from "../../src/builtin/cachePolicy";
 import * as resources from "../../src/builtin/resourceLimits";
+import * as reliability from "../../src/diagnostics/analysisReliability";
 import * as progress from "../../src/builtin/indexProgress";
 
 const compiled = ts.transpileModule(readFileSync("src/builtin/builtinService.ts", "utf8"), {
@@ -34,6 +35,7 @@ function fixture() {
     if (id === "./model") return model;
     if (id === "node:crypto") return crypto;
     if (id === "./indexConsent") return { IndexConsent: class { required = false; dispose() {} }, indexScopeId: () => "workspace" };
+    if (id === "../diagnostics/analysisReliability") return reliability;
     if (id === "./snapshotCache") return {};
     if (id === "./cachePolicy") return cache;
     if (id === "./changeJournal") return changes;

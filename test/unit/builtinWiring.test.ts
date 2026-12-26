@@ -4,12 +4,23 @@ import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { analysisEngineDisplayName, compilationDatabaseChangePresentation } from "../../src/analysis/enginePresentation";
 import { activeProviderConflicts } from "../../src/analysis/providerConflictModel";
-import { evaluateReliability } from "../../src/diagnostics/analysisReliability";
+import { builtinReliability, evaluateReliability } from "../../src/diagnostics/analysisReliability";
+import { emptyBuiltinStats } from "../../src/builtin/model";
 import { reliabilityStatusPresentation } from "../../src/diagnostics/reliabilityStatusPresentation";
 import { initialIndexProgress } from "../../src/clangd/indexProgress";
 import { sessionForAnalysisEngine } from "../../src/session/workspaceSessionModel";
 
 describe("standalone source-index integration contracts", () => {
+  it("warns on protection with a live index but reports a dead worker as unavailable", () => {
+    for (const kind of ["token", "work", "heap"] as const) {
+      const stats = { ...emptyBuiltinStats(), state: "ready" as const, available: true, protection: { kind, operation: "query", skipped: 3 } };
+      const health = builtinReliability(english, stats);
+      assert(health.issues.some(issue => issue.code === "source-index-protection"));
+      assert.equal(reliabilityStatusPresentation(english, health, undefined).severity, "warning");
+      const failed = builtinReliability(english, { ...stats, workerFailed: true, available: false });
+      assert.equal(reliabilityStatusPresentation(english, failed, undefined).severity, "error");
+    }
+  });
   it("keeps the independent index while detecting competing editor services", () => {
     assert.equal(analysisEngineDisplayName("builtin"), "Built-in Index");
     assert.doesNotMatch(compilationDatabaseChangePresentation(english, "builtin", "changed").message, /restart clangd/i);
@@ -49,6 +60,6 @@ describe("standalone source-index integration contracts", () => {
     const source = readFileSync("src/builtin/indexWorker.ts", "utf8");
     const snapshot = source.slice(source.indexOf("async function saveSnapshot("));
     assert(snapshot.indexOf("while (foreground && current())") < snapshot.indexOf("const entries = [...disk.entries()]"));
-    assert.match(snapshot, /while \(foreground && current\(\)\)[^\n]+\n\s*if \(!current\(\)\) return;\n\s*\/\/[^\n]+\n\s*const entries/);
+    assert.match(snapshot, /while \(foreground && current\(\)\)[^\n]+\n\s*if \(!current\(\)\) return;\n\s*(?:\/\/[^\n]+\n\s*)?checkHeap\(release\);\s*const entries/);
   });
 });

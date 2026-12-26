@@ -13,6 +13,7 @@ import { BuiltinProgressTracker, type FileProgress } from "./indexProgress";
 import { fileLimit, MiB, queryHeapLimitMiB } from "./resourceLimits";
 import { IndexConsent, indexScopeId } from "./indexConsent";
 import { SnapshotCache } from "./snapshotCache";
+import { protectionMessage } from "../diagnostics/analysisReliability";
 
 export interface AnalysisBackend {
   readonly onDidChange?: vscode.Event<BuiltinIndexStats>;
@@ -20,7 +21,7 @@ export interface AnalysisBackend {
   readonly onDidInvalidate?: vscode.Event<void>;
   readonly indexDiagnostics?: Pick<BuiltinService, "status" | "skipPage" | "retryFile" | "showLog" | "ignored" | "setIgnored" |
     "fileLimits" | "setFileLimit" | "whenIdle" | "fileCoverage" | "setFileLimits" | "setIgnoredRules" | "retryFiles" |
-    "fileEncodings" | "setFileEncodings" | "indexedEncodings">;
+    "fileEncodings" | "setFileEncodings" | "indexedEncodings" | "recover" | "clearProtection">;
   readonly consent?: IndexConsent;
   readonly status?: BuiltinIndexStats;
   request(method: string, params: unknown, token?: vscode.CancellationToken): Promise<unknown>;
@@ -51,6 +52,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private nextId = 0;
   private disposed = false;
   private failure?: Error;
+  private readonly notified = new Set<string>();
   private buildError?: Error;
   private blocked = false;
   private changeRevision = 0;
@@ -138,9 +140,9 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
 
   get status(): BuiltinIndexStats {
+    if (this.failure) return { ...this.stats, configuredBudget: this.budget, fullScans: this.fullScans, workerFailed: true, state: "failed", available: false, progress: undefined, updating: false };
     if (this.consent.required) return { ...emptyBuiltinStats(), available: false, fullScans: this.fullScans,
       needsConsent: true, needsRebuild: this.consent.needsRebuild };
-    if (this.failure) return { ...this.stats, configuredBudget: this.budget, workerFailed: true, state: "failed", available: false, progress: undefined, updating: false };
     return { ...this.stats, ...this.progress.snapshot, configuredBudget: this.budget, state: this.blocked && this.stats.state !== "failed" ? "indexing" : this.stats.state, available: !this.blocked && this.stats.available,
     updateError: this.buildError ? String(this.buildError) : this.stats.updateError, updating: this.buildError ? false : this.stats.updating,
     pendingChanges: this.journal.pending, fullScans: this.fullScans }; }
@@ -160,6 +162,37 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   }
   refresh(): Promise<void> { return this.maintain(false); }
   rebuild(): Promise<void> { return this.maintain(true); }
+
+  async recover(): Promise<void> {
+    const failure = this.failure;
+    if (!failure || this.disposed) return;
+    const scope = indexScopeId();
+    await Promise.allSettled([this.initialized, this.indexing, this.reconciliation, this.maintenance?.promise]);
+    if (this.disposed || this.failure !== failure || scope !== indexScopeId()) return;
+    this.output.info("Index", "Manual worker restart; checking the saved index");
+    this.failure = undefined;
+    this.documentVersions.clear();
+    this.stats = { ...emptyBuiltinStats(), generation: this.stats.generation, skipRevision: this.stats.skipRevision };
+    this.invalidate(true, "manual-recovery");
+    this.consent.reset();
+    this.emitter.fire(this.status);
+    await this.whenIdle();
+  }
+
+  async clearProtection(guard: NonNullable<BuiltinIndexStats["protection"]>): Promise<void> {
+    const current = this.stats.protection;
+    if (!this.worker || !current || current.operation !== guard.operation || current.kind !== guard.kind || current.uri !== guard.uri) return;
+    await this.send("clearProtection", {});
+    this.notified.delete(guard.kind);
+  }
+
+  private notifyProtection(message: string, failed = false): void {
+    const review = vscode.l10n.t("Review Options");
+    const notice = failed ? vscode.window.showErrorMessage(message, review) : vscode.window.showWarningMessage(message, review);
+    void notice.then(choice => {
+      if (choice === review && !this.disposed) void vscode.commands.executeCommand("cInsight.setup");
+    });
+  }
 
   get indexDiagnostics() { return this; }
   get fileEncodings(): Map<string, IndexEncoding> {
@@ -292,7 +325,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         return this.observe(this.send("documentOutline", { uri, text }), token);
       }
     }
-    if (this.failure) throw new Error(`Built-in Index worker is unavailable. Adjust source budgets/exclusions and Reload Window. ${this.failure.message}`);
+    if (this.failure) throw this.failure;
     await this.observe(this.ensureInitialized(), token);
     if (!this.buildError) {
       const updating = this.reconcile();
@@ -306,6 +339,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
   private async query(method: string, params: any, resend = false): Promise<unknown> {
     const epoch = this.journal.currentEpoch;
     const requested = params.textDocument?.uri ?? params.item?.uri;
+    this.output.debug("Index", () => `query=${method}${requested ? " file=" + this.output.file(vscode.Uri.parse(requested).fsPath) : ""}`);
     const documents = vscode.workspace.textDocuments.filter(document => document.uri.scheme === "file" && BUILTIN_EXTENSIONS.test(document.uri.fsPath) && !isBuiltinCachePath(document.uri.path));
     const changed = documents.filter(document => {
       const uri = document.uri.toString();
@@ -428,7 +462,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
     });
     this.worker = worker;
     this.output.debug("Index", () => `worker started modelMiB=${maximumMiB} heapLimitMiB=${worker.resourceLimits?.maxOldGenerationSizeMb}`);
-    worker.on("message", (message: { snapshot?: string; encodingSamples?: {uri: string; detail: string}[]; changed?: boolean; id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress; upgradedCache?: string }) => {
+    worker.on("message", (message: { protection?: BuiltinIndexStats["protection"]; guarded?: boolean; snapshot?: string; encodingSamples?: {uri: string; detail: string}[]; changed?: boolean; id?: number; result?: unknown; error?: string; stats?: BuiltinIndexStats; warning?: string; committed?: number; progressId?: number; files?: FileProgress; upgradedCache?: string }) => {
       if (this.disposed || this.worker !== worker) return;
       if (message.snapshot) this.output.debug("Index", () => `snapshot=${message.snapshot}`);
       if (message.encodingSamples && this.output.isEnabled("debug")) {
@@ -453,13 +487,26 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         const warning = this.stats.cacheWarning && `${this.stats.cacheFile ?? "memory"}:${this.stats.cacheWarning}`;
         if (warning && !this.cacheWarnings.has(warning)) { this.cacheWarnings.add(warning); this.output.warn("Index", "Snapshot unavailable; see Project Diagnostics"); }
       }
+      const guard = message.protection;
+      if (guard) {
+        this.output.debug("Index", () => `guard=${guard.kind} operation=${guard.operation} skipped=${guard.skipped ?? 0} heap=${JSON.stringify(this.stats.heap)}${guard.uri ? " file=" + this.output.file(vscode.Uri.parse(guard.uri).fsPath) : ""}`);
+        if (!this.notified.has(guard.kind)) {
+          this.notified.add(guard.kind);
+          this.output.warn("Index", `Protection: ${guard.kind} during ${guard.operation}`);
+          this.notifyProtection(protectionMessage(vscode.l10n, guard));
+        }
+      }
       if (message.committed !== undefined) {
-        this.output.debug("Index", () => `committed generation=${message.committed} modelBytes=${this.stats.modelBytes}`);
+        this.output.debug("Index", () => `committed generation=${message.committed} modelBytes=${this.stats.modelBytes} heap=${JSON.stringify(this.stats.heap)}`);
         this.commitEmitter.fire(message.committed);
       }
       if (message.id === undefined) return;
       const observer = this.pending.get(message.id); this.pending.delete(message.id);
-      if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);
+      if (message.guarded && message.stats?.protection) {
+        const error = new Error(protectionMessage(vscode.l10n, message.stats.protection));
+        error.name = "IndexProtection";
+        observer?.reject(error);
+      } else if (message.error) observer?.reject(new Error(message.error)); else observer?.resolve(message.result);
     });
     const failed = (error: Error) => {
       if (this.worker !== worker) return;
@@ -469,6 +516,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
       this.stats = { ...this.stats, state: "failed", detail: String(error) }; this.emitter.fire(this.status);
       for (const observer of this.pending.values()) observer.reject(error); this.pending.clear();
       this.output.error("Index", "Worker failed", error);
+      if (!this.disposed) this.notifyProtection(vscode.l10n.t("C Insight: The Built-in Index worker stopped. Click the status bar to restart it."), true);
     };
     worker.on("error", failed);
     worker.on("exit", code => { if (!this.disposed) failed(new Error(`Built-in Index worker exited (${code})`)); });
@@ -479,8 +527,7 @@ export class BuiltinService implements AnalysisBackend, vscode.Disposable {
         generation: this.stats.generation, skipRevision: this.stats.skipRevision,
         ...parserOnly ? {} : scope.location, debug: this.output.isEnabled("debug"), key: scope.key, snapshotKey: scope.snapshotKey });
     } catch (error) {
-      if (this.worker === worker) this.worker = undefined;
-      this.failure = error instanceof Error ? error : new Error(String(error));
+      failed(error instanceof Error ? error : new Error(String(error)));
       await worker.terminate(); throw error;
     }
     this.output.info("Index", "Built-in Index initialized; no external language provider is used.");

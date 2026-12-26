@@ -235,7 +235,9 @@ export function renderProjectDiagnosticsText(
   if (report.sourceIndex) lines.push(`Source index: ${report.sourceIndex.files} files, ${report.sourceIndex.symbols} symbols, ${report.sourceIndex.occurrences} occurrences; parsed ${report.sourceIndex.parsed}, reused ${report.sourceIndex.reused}, skipped ${report.sourceIndex.skipped}; ${report.sourceIndex.parseErrorFiles} files with syntax recovery.`);
   if (report.sourceIndex?.cacheMode) lines.push(`Source index storage: ${report.sourceIndex.cacheMode}${report.sourceIndex.cacheFile ? ` (${report.sourceIndex.cacheFile})` : ""}`);
   if (report.sourceIndex?.updateMode) lines.push(`Source index update: ${report.sourceIndex.updateMode}; checked ${report.sourceIndex.checked ?? 0}; persistence ${report.sourceIndex.persistence ?? "idle"}`);
-  const { progress, timings } = report.sourceIndex ?? {};
+  const { progress, timings, heap, protection } = report.sourceIndex ?? {};
+  if (heap) lines.push(`Last query worker heap sample (bytes): ${heap.used} / ${heap.limit}`);
+  if (protection) lines.push(`Index protection: ${protection.kind} during ${protection.operation}; skipped tokens: ${protection.skipped ?? 0}`);
   if (report.sourceIndex?.maximumBytes !== undefined) {
     const { modelBytes, maximumBytes, budgetSkippedBytes } = report.sourceIndex;
     lines.push(`Source model bytes: ${modelBytes ?? 0} / ${maximumBytes}; omitted models: ${budgetSkippedBytes ?? 0}`);
@@ -377,6 +379,7 @@ export function redactProjectDiagnosticsReport(
   const redacted = structuredClone(report);
   if (redacted.sourceIndex?.detail) redacted.sourceIndex.detail = "<redacted-source-index-detail>";
   if (redacted.sourceIndex?.cacheFile) redacted.sourceIndex.cacheFile = "<redacted-path>";
+  if (redacted.sourceIndex?.protection?.uri) redacted.sourceIndex.protection.uri = "<redacted-path>";
   if (redacted.sourceIndex?.cacheWarning) redacted.sourceIndex.cacheWarning = "<redacted-source-index-cache-warning>";
   if (redacted.sourceIndex?.updateError) redacted.sourceIndex.updateError = "<redacted-source-index-update-error>";
   redacted.clangd.executable = redactPath(redacted.clangd.executable);
