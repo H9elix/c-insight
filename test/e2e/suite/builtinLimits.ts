@@ -26,12 +26,35 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
   let pick = "", confirm = false;
   let destination = 0;
   let cancelInput = false, refreshDuringInput = false;
+  let cancelAdvice = false, ignoredBudget = false;
   let receipt: Promise<vscode.QuickPickItem | undefined> | undefined;
   const steps: string[] = [];
   const receipts: string[] = [];
   api.showInformationMessage = async (message: string) => { receipts.push(message); };
   const errors: string[] = [];
   api.showQuickPick = async (rows: vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
+    if (rows.some(row => row.label.includes("Review Skipped Files"))) {
+      steps.push("status");
+      const actions = rows.filter(row => row.kind !== vscode.QuickPickItemKind.Separator);
+      if (ignoredBudget) {
+        assert.match(actions[0].label, /Review Skipped Files \(1\)/);
+        assert(!actions.some(row => row.label.includes("Review Index Budget")));
+        return;
+      }
+      assert.match(actions[0].label, /Review Index Budget/);
+      assert.match(actions[1].label, /Review Skipped Files/);
+      assert.match(actions[2].label, /Review File Size Limit/);
+      assert.match(actions[0].detail!, /Estimated budget with headroom: 48 MiB/);
+      return refreshDuringInput ? acceptQuickInput(showQuickPick(rows, options)) : actions[0];
+    }
+    if (rows[0].label === "Increase Index Budget…") {
+      steps.push("advice");
+      assert.match(options.title!, /16.00 MiB/);
+      assert.match(rows[0].detail!, /Omitted models: .*48 MiB/);
+      assert.equal(rows[1].label, "Check Index Exclusions");
+      if (cancelAdvice) return;
+      return refreshDuringInput ? acceptQuickInput(showQuickPick(rows, options)) : rows[0];
+    }
     if (rows[0].label === "Done") {
       steps.push("receipt");
       receipts.push([options.title, rows[0].description, rows[0].detail, rows[1].label, rows[1].description].join(" "));
@@ -159,18 +182,43 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     // Long identifiers make large packed models without a large symbol count.
     await set("maximumIndexSize", 16);
     await waitBudget(16);
+    // An unrelated size omission must remain visible when budget warnings are muted.
+    await vscode.workspace.fs.writeFile(large, Buffer.alloc(3 * MiB + 1, 32));
     for (const [n, uri] of batch.entries()) {
       const contents = Array.from({ length: 1000 }, (_, i) => `int marker_${n}_${i}_${"x".repeat(950)};`).join("\n");
       await vscode.workspace.fs.writeFile(uri, Buffer.from(contents));
     }
     await builtin.refresh();
     assert(builtin.status.budgetSkippedBytes! > 0);
+    assert.equal(builtin.status.skipReasons?.size, 1);
     await vscode.commands.executeCommand("cInsight.diagnostics.refresh");
-    const increase = async () => {
+    const increase = async (fromStatus = false) => {
       steps.length = 0;
-      await act(roots().find(node => node.label.startsWith("Increase Index Budget")));
-      assert.deepEqual(steps, destination < 0 ? ["scope"] : cancelInput ? ["scope", "input"] : ["scope", "input", "receipt"]);
+      if (fromStatus) {
+        assert.equal(status.command, "cInsight.setup");
+        await vscode.commands.executeCommand("cInsight.setup");
+        assert.deepEqual(errors, []);
+      } else await act(roots().find(node => node.label.startsWith("Increase Index Budget")));
+      const expected = fromStatus ? ["status", "advice"] : [];
+      if (!cancelAdvice) expected.push("scope");
+      if (!cancelAdvice && destination >= 0) {
+        expected.push("input");
+        if (!cancelInput) expected.push("receipt");
+      }
+      assert.deepEqual(steps, expected);
     };
+    cancelAdvice = true;
+    await increase(true);
+    cancelAdvice = false;
+    const rules = await builtin.skipPage({ reason: "budget", offset: 0, revision: builtin.status.skipRevision! });
+    assert(rules.length);
+    await builtin.setIgnoredRules(rules, true);
+    ignoredBudget = true;
+    steps.length = 0;
+    await vscode.commands.executeCommand("cInsight.setup");
+    assert.deepEqual(steps, ["status"]);
+    await builtin.setIgnoredRules(rules, false);
+    ignoredBudget = false;
     destination = -1;
     await increase();
     destination = 0;
@@ -190,13 +238,15 @@ export async function verifyLimits(builtin: BuiltinService, views: ViewRegistry,
     destination = 0;
     refreshDuringInput = true;
     samples.length = 0;
-    await increase();
+    await increase(true);
     assert.equal((await receipt)?.label, "Done");
     assert.match(receipts.at(-1)!, /Workspace.*Effective here: \d+ MiB \(Workspace\).*"cInsight\.builtin\.maximumIndexSize".*memory use.*Open Settings.*fixture\.code-workspace/);
     assert.equal(builtin.status.fullScans, scansBefore + 2);
     assert.equal(config().inspect("maximumIndexSize")?.globalValue, userValue);
     assert(Number(config().inspect("maximumIndexSize")?.workspaceValue) > 16);
     assert.equal(builtin.status.budgetSkippedBytes, 0);
+    assert.equal(builtin.status.skipReasons?.size, 1);
+    console.log("BUILTIN_BUDGET_MENU: priority, cancel, ignore, restore and native status-bar Quick Picks passed.");
     const finalUsage = tooltip().match(/Index model budget: ([^\n]+)/)![1].trim();
     const total = config().get<number>("maximumIndexSize");
     const live = samples.filter(sample => sample.usage.includes("/ " + total + ".00 MiB"));

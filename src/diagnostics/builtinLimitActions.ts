@@ -2,8 +2,9 @@ import * as vscode from "vscode";
 import type { AnalysisBackend } from "../builtin/builtinService";
 import { indexScopeId } from "../builtin/indexConsent";
 import { saveGuidedSetting } from "../configuration/guidedSetting";
-import type { BuiltinIndexStats, BuiltinSkippedFile } from "../builtin/model";
+import { activeCount, type BuiltinIndexStats, type BuiltinSkippedFile } from "../builtin/model";
 import { MiB, suggestedBudgetMiB, workspaceMaxMiB, type SizeSetting } from "../builtin/resourceLimits";
+import { modelUsage } from "./builtinSkipLabels";
 
 type Service = NonNullable<AnalysisBackend["indexDiagnostics"]>;
 export interface FileOption extends vscode.QuickPickItem { run(): unknown }
@@ -21,6 +22,24 @@ export function budgetAdvice(stats: BuiltinIndexStats): string {
   return estimate > workspaceMaxMiB.maximumIndexSize
     ? summary + " " + vscode.l10n.t("Above the 1024 MiB limit. Exclude unneeded sources to reduce memory use.")
     : summary;
+}
+
+export async function reviewIndexBudget(service: Service): Promise<void> {
+  const stats = service.status;
+  if (!stats.available || !activeCount(stats, "budget")) return;
+  // The skipped models and the estimate belong to the last committed index.
+  const model = modelUsage({ ...stats, progress: undefined });
+  const increase = increaseLimit(service, "maximumIndexSize");
+  const exclude: FileOption = {
+    label: vscode.l10n.t("Check Index Exclusions"),
+    detail: increase ? vscode.l10n.t("Exclude generated code or other directories you do not need.") : budgetAdvice(stats),
+    run: () => vscode.commands.executeCommand("workbench.action.openSettings", "cInsight.builtin.exclude"),
+  };
+  const choice = await vscode.window.showQuickPick(increase ? [increase, exclude] : [exclude], {
+    title: [vscode.l10n.t("Index model budget"), model?.usage].filter(Boolean).join(" · "),
+    matchOnDetail: true,
+  });
+  await choice?.run();
 }
 
 export function impact(): string {

@@ -12,6 +12,7 @@ import { statusProblems } from "../diagnostics/reliabilityStatusPresentation";
 import { COMMANDS } from "../ids";
 import { actionableSkips, activeCount } from "../builtin/model";
 import { SKIPS_ID } from "../diagnostics/builtinFileDiagnostics";
+import { budgetAdvice, reviewIndexBudget } from "../diagnostics/builtinLimitActions";
 
 export interface SetupContext {
   analysis: AnalysisService;
@@ -161,9 +162,11 @@ function setupRows(context: SetupContext): Action[] {
       }
       const count = actionableSkips(source);
       if (source.available && count) {
+        const index = analysis.indexDiagnostics;
         group(vscode.l10n.t("Skipped files"),
+          ...(index && activeCount(source, "budget") ? [action("database", vscode.l10n.t("Review Index Budget"),
+            () => reviewIndexBudget(index), budgetAdvice(source))] : []),
           command("list-tree", vscode.l10n.t("Review Skipped Files ({count})", { count }), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID),
-          ...(activeCount(source, "budget") ? [command("database", vscode.l10n.t("Review Index Budget"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":fix:budget")] : []),
           ...(activeCount(source, "size") ? [command("file", vscode.l10n.t("Review File Size Limit"), COMMANDS.OPEN_PROJECT_DIAGNOSTICS, SKIPS_ID + ":size")] : []));
       }
       if (source.cacheWarning) {
