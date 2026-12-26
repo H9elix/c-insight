@@ -304,11 +304,18 @@ build/compile_commands.json
 
 `source-dark` 使用金色函数定义、蓝色形参、紫色成员和橙色全局变量，函数、类型及宏定义加粗，普通形参用正体，只读符号用斜体。若已有自定义 `tokenColors`，先移除对应覆盖项才能看到原始预设。
 
-默认只改变代码预览。若希望 C/C++ 编辑器跟随，执行 **C Insight：同步代码预览配色到编辑器**（Sync Code Preview Colors to Editor），或将 `cInsight.editor.syncPreviewColors` 设为 `true`。首次使用时，核对选择框里的目标路径并确认。普通文件夹写入 `.vscode/settings.json`，已保存的多根工作区写入 `.code-workspace` 的 `settings`；用户设置不变。只有受信任、可写的工作区支持同步。
+默认只改变代码预览。执行 **C Insight：同步代码预览配色到编辑器**（Sync Code Preview Colors to Editor），或将 `cInsight.editor.syncPreviewColors` 设为 `true`。这是唯一的开关，沿用 VS Code 配置优先级。若命令需要切换开关，只在当前工作区修改它；开关已经生效时保留来源。
+
+在受信任、可写的工作区选择**编辑器规则的写入位置**：
+
+- **仅当前工作区**（默认）：写入文件夹的 `.vscode/settings.json` 或多根工作区 `.code-workspace` 的 `settings`。
+- **用户设置**（User Settings）：VS Code 打开当前配置文件的用户设置，核对路径并确认。当前工程生效的预览配色将影响共用该配置文件的其他工程，不会改写用户的预览预设。其他工程若要接管更新，需要明确确认。
+
+再次执行同步命令可更改写入位置。确认后先恢复原位置，再写入新位置。若工作区的同名语义规则或语法规则数组覆盖用户配色，按提示打开工作区设置检查，或改写到工作区。插件不会自动删除覆盖项。
 
 同步使用 `editor.semanticTokenColorCustomizations` 和 `editor.tokenColorCustomizations`，只调整 C/C++ 文字颜色、粗体和斜体。背景、行号、字体和字号保持不变。固定预设与编辑器背景明暗不匹配时，每次开启期间提醒一次，仍使用预览原色。切回 `theme` 会撤回固定预设，仅保留 `tokenColors` 明确指定的配色及其继承类别。关闭预览视图后仍可跟随设置变化。
 
-执行 **C Insight：恢复编辑器原有配色**（Restore Original Editor Colors）或关闭开关可恢复原有规则。同步期间手动修改或删除的规则会按手动结果保留。规则保存在工作区文件，原值备份保存在当前 VS Code 工作区状态中。**卸载扩展、清理工作区存储或共享设置文件前请先关闭同步。**
+执行 **C Insight：恢复编辑器原有配色**（Restore Original Editor Colors）或关闭开关可恢复原有规则。同步期间手动修改或删除的规则会按手动结果保留。备份保存在 VS Code 扩展状态中，接管用户配色时沿用原始备份。**卸载扩展、清理工作区存储或共享设置文件前请先关闭同步。**
 
 不同引擎提供的类别和主题的专用规则可能影响最终显示。若已关闭 `editor.semanticHighlighting.enabled`，按提示打开设置核对；同步不会自动开启语义高亮。若设置文件有未保存的修改或语法错误，先保存或修正，再运行同步或恢复命令。
 
@@ -1660,7 +1667,7 @@ clangd 模式下的可靠性判断依据：
 | `cInsight.codePreview.linesBefore` | number | `6` | 0–100 | 目标行之前显示的源码行数 |
 | `cInsight.codePreview.linesAfter` | number | `8` | 0–100 | 目标行之后显示的源码行数 |
 | `cInsight.codePreview.semanticHighlighting` | boolean | `true` | `true` / `false` | 控制三种引擎的预览语义着色，关闭后保留语法着色 |
-| `cInsight.editor.syncPreviewColors` | boolean | `false` | `true`、`false` | 确认后将预览文字配色同步至当前工作区的 C/C++ 编辑器；关闭时恢复原有规则 |
+| `cInsight.editor.syncPreviewColors` | boolean | `false` | `true`、`false` | 将预览文字配色写入所选工作区或用户设置的 C/C++ 规则；关闭时恢复原有规则 |
 | `cInsight.codePreview.colorScheme` | string | `"theme"` | `"theme"`、`"fixed-dark"`、`"fixed-light"`、`"source-dark"` | 跟随主题、固定深色、固定浅色或源码深色 |
 | `cInsight.codePreview.tokenColors` | object | `{}` | 类别名到 `#RRGGBB` 字符串的映射 | 独立覆盖指定语义或词法类别的颜色；未指定类别使用所选预设 |
 | `cInsight.codePreview.semanticTokenTimeout` | number | `1500` | 100–10000 | 等待语义令牌的最长毫秒数；内置索引最多等待 250 ms，超时保留语法着色 |
@@ -2033,7 +2040,7 @@ Microsoft 模式的 Extension Host 与真实 FFmpeg 验收命令分别为 `npm r
 | 配置类别 | 生效方式 |
 | --- | --- |
 | `cInsight.clangd.*`、`compileCommandsDir`、`fallbackFlags`、`backgroundIndex` | 重启 clangd，相关结果标记已过期（stale）并清理相应缓存 |
-| `cInsight.codePreview.colorScheme`、`cInsight.codePreview.tokenColors` | 更新可见预览的样式；已开启编辑器同步时还会更新工作区着色规则。保留预览缓存、滚动、锁定及历史，不发起新语义查询 |
+| `cInsight.codePreview.colorScheme`、`cInsight.codePreview.tokenColors` | 更新可见预览的样式；已开启编辑器同步时还会更新选定位置的着色规则。保留预览缓存、滚动、锁定及历史，不发起新语义查询 |
 | 其他 `cInsight.codePreview.*` | 清除语义令牌缓存并重新渲染当前预览；滚动容量对后续记录生效 |
 | `cInsight.analysis.*` | 下一次语义请求进入调度器时更新总并发和后台并发上限 |
 | `cInsight.references.*` | 下次查询/分组/分页时生效；分组立即刷新当前树 |

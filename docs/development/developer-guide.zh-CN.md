@@ -86,7 +86,7 @@ AnalysisService（调度、计时、统一结果）
 | `src/activation/engineSelection.ts` | 首次引擎选择、可用性探测、工作区或用户设置写入、重新加载提示去重。 |
 | `src/configuration/configuration.ts` | 读取 C Insight 配置、默认值转换和 C/C++ 文档判断。新增配置需先更新 manifest，再在这里提供类型化读取。 |
 | `src/configuration/guidedSetting.ts` | 引导与诊断的保存范围选择、修改影响、写入及实际值复核、设置文件入口。引擎重载和索引更新由各模块管理。 |
-| `src/configuration/editorColorRules.ts`、`editorColorSettings.ts`、`editorColorSync.ts` | 将预览色板映射到 C/C++ 语义选择器和 TextMate 作用域。按选择器和具名语法规则合并工作区 JSONC，原值与上次写入值由 `workspaceState` 保存。控制器负责确认、合并配置变化、写入前检查文档版本和关闭恢复。 |
+| `src/configuration/editorColorRules.ts`、`editorColorSettings.ts`、`editorColorSync.ts` | 将预览色板映射到 C/C++ 语义选择器和 TextMate 作用域。按选择器和具名语法规则合并所选 JSONC。`workspaceState` 记录目标及恢复依据；`globalState` 存储用户规则的原始备份和接管标识，旧工程不能撤销新工程的写入。控制器负责确认、合并配置变化、写入前检查文档版本和关闭恢复。 |
 | `src/models/types.ts` | 跨模块共享的基础类型：引擎状态、位置、符号上下文、调用节点和视图更新意图。 |
 | `src/ids.ts` | 从 `package.json` 生成的命令、视图、内部命令和上下文 Key 常量。必须运行生成脚本，不应手工编辑。 |
 

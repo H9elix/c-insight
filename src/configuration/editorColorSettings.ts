@@ -4,7 +4,7 @@ import { editorColorRules, type EditorColorRules } from "./editorColorRules";
 import { previewPalette } from "../views/previewColors";
 
 export const syncSetting = "cInsight.editor.syncPreviewColors";
-const semanticKey = "editor.semanticTokenColorCustomizations";
+export const semanticKey = "editor.semanticTokenColorCustomizations";
 export const syntaxKey = "editor.tokenColorCustomizations";
 // VS Code adds the matching theme's TextMate rules to the ordinary rule
 // array. Replacing the ordinary array would hide inherited user rules.
@@ -46,16 +46,26 @@ function readSettings(text: string, workspaceFile: boolean): Settings {
   return JSON.parse(JSON.stringify(object(workspaceFile ? data.settings : data)));
 }
 
-/** Build one guarded workspace edit, without materializing inherited settings. */
+/** Check for direct workspace overrides without touching their values. */
+export function shadowedUserRules(desired: EditorColorRules, semantic: unknown, syntax: unknown): boolean {
+  const rules = (semantic as { rules?: Settings } | undefined)?.rules;
+  const localSyntax = (syntax as { textMateRules?: unknown } | undefined)?.textMateRules;
+  return (desired.syntax.length > 0 && Array.isArray(localSyntax)) ||
+    (!!rules && Object.keys(desired.semantic).some(key => Object.hasOwn(rules, key) && !isDeepStrictEqual(rules[key], desired.semantic[key])));
+}
+
+/** Build one guarded edit without materializing settings from another layer.
+ * User rules use the ordinary array, so a workspace can still add [*] rules. */
 export function editColorSettings(
   source: string, workspaceFile: boolean, desired: EditorColorRules | undefined, previous?: ColorBackup,
-  switchValue?: boolean, inheritedWildcard = false,
+  switchValue?: boolean, inheritedWildcard = false, user = false,
 ) {
+  if (user && (workspaceFile || switchValue !== undefined)) throw Error("target");
   const settings = readSettings(source, workspaceFile);
   const semantic = object(settings[semanticKey]);
   const rules = object(semantic.rules);
   const syntax = object(settings[syntaxKey]);
-  const theme = object(syntax[wildcard]);
+  const theme = user ? syntax : object(syntax[wildcard]);
   const array = theme.textMateRules;
   if (array !== undefined && !Array.isArray(array)) throw Error("invalidSettings");
   const existing: unknown[] = array ?? [];
@@ -143,12 +153,13 @@ export function editColorSettings(
       }
     }
   }
-  const syntaxPath = [syntaxKey, wildcard, "textMateRules"];
+  const syntaxPath = user ? [syntaxKey, "textMateRules"] : [syntaxKey, wildcard, "textMateRules"];
+  const syntaxParents = user ? [settings, syntax] : [settings, syntax, theme];
   if (removed.length || replacements.size || added.length) {
     if (existing.length === removed.length && !added.length && created.has("textMateRules")) {
-      prune(syntaxPath, [settings, syntax, theme]);
+      prune(syntaxPath, syntaxParents);
     } else if (!existing.length) {
-      remember(syntaxPath, [settings, syntax, theme]);
+      remember(syntaxPath, syntaxParents);
       put(syntaxPath, added);
     } else {
       for (const [index, rule] of replacements) put([...syntaxPath, index], rule);
@@ -160,7 +171,8 @@ export function editColorSettings(
   backup.exceptions = [...exceptions];
   if (text !== source) {
     const result = readSettings(text, workspaceFile);
-    const actual = object(object(result[syntaxKey])[wildcard]).textMateRules ?? [];
+    const section = object(result[syntaxKey]);
+    const actual = (user ? section : object(section[wildcard])).textMateRules ?? [];
     const expected = existing.flatMap((rule, i) => removed.includes(i) ? [] : [replacements.get(i) ?? rule]).concat(added);
     if (!isDeepStrictEqual(object(object(result[semanticKey]).rules), next) || !isDeepStrictEqual(actual, expected)) {
       throw Error("invalidSettings");

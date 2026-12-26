@@ -14,7 +14,7 @@ builtin 的 C/C++ 预览使用随扩展交付的 VS Code C/C++ 语法做 TextMat
 | --- | --- | --- |
 | `cInsight.codePreview.colorScheme` | `"theme"` | `"theme"` 使用原有公开主题变量映射；`"fixed-dark"` 固定深色；`"fixed-light"` 固定浅色；`"source-dark"` 源码深色 |
 | `cInsight.codePreview.tokenColors` | `{}` | 以下类别到不透明六位十六进制颜色 `#RRGGBB` 的对象；覆盖所选预设中的指定类别 |
-| `cInsight.editor.syncPreviewColors` | `false` | 确认后在当前工作区同步 C/C++ 编辑器的文字颜色、粗体和斜体 |
+| `cInsight.editor.syncPreviewColors` | `false` | 确认后在所选工作区或用户设置中同步 C/C++ 编辑器的文字颜色、粗体和斜体 |
 
 将下面的自定义示例合并到现有工作区 `.vscode/settings.json`，不要覆盖其他设置。示例只修改六个类别，未列出的类别保留当前预设：
 
@@ -104,7 +104,9 @@ builtin 的 C/C++ 预览使用随扩展交付的 VS Code C/C++ 语法做 TextMat
 
 在同步期间手动修改一条语义规则，删除一条以 `C Insight · ` 开头的语法规则。重新加载窗口并更换预设，确认手改结果仍保留。执行“C Insight：恢复编辑器原有配色”，确认原有同名规则恢复、手动修改未撤销。卸载前先关闭同步。
 
-语法规则放在 `editor.tokenColorCustomizations` 的 `[*]` 中。若用户设置已经使用该数组且写入将覆盖继承的规则，插件会暂停并提示。设置文件存在重复键、语法错误或未保存的编辑时，先修正并保存，再执行相应命令。
+用户设置使用 `editor.tokenColorCustomizations.textMateRules`，工作区使用 `editor.tokenColorCustomizations` 下的 `[*]` 追加规则。如果写入工作区会遮掉用户的 `[*]` 数组，插件会暂停并提示。设置文件存在重复键、语法错误或未保存的编辑时，先修正并保存，再执行相应命令。
+
+用隔离配置文件在工程 A 选择用户设置，确认原有非 C/C++ 规则保留；在工作区增加同名语义选择器，检查覆盖提示及跳转入口。切换写入位置时分别取消和确认，核对旧位置恢复、开关来源不变。工程 B 接管用户配色后，在 A 切换预设或关闭同步，不应覆盖或恢复 B 的规则。最后在 B 恢复原始用户配色。
 
 ## 更新与性能边界
 

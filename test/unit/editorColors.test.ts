@@ -6,7 +6,7 @@ import * as onig from "vscode-oniguruma";
 import { Registry, parseRawGrammar, INITIAL } from "vscode-textmate";
 import { previewPalette, PREVIEW_TOKEN_TYPES } from "../../src/views/previewColors";
 import { editorColorRules, rulePrefix } from "../../src/configuration/editorColorRules";
-import { editColorSettings, syncSetting, syntaxKey } from "../../src/configuration/editorColorSettings";
+import { editColorSettings, shadowedUserRules, syncSetting, syntaxKey } from "../../src/configuration/editorColorSettings";
 
 const palette = (name: string, colors = {}) => editorColorRules(previewPalette(name, colors));
 const semanticKey = "editor.semanticTokenColorCustomizations";
@@ -130,5 +130,30 @@ describe("CI-REG-020 editor colors", () => {
     }
     assert.throws(() => editColorSettings("{}", false, fixed, undefined, true, true), /inheritedWildcard/);
     assert.equal(editColorSettings("{}", false, palette("theme")).text, "{}");
+  });
+
+  it("only writes native rules in a profile and keeps its switch, palette, and other languages", () => {
+    const baseline = {
+      [syncSetting]: false, "cInsight.codePreview.colorScheme": "fixed-light",
+      [semanticKey]: { rules: { "function:c": "#777777" } },
+      [syntaxKey]: { textMateRules: [{ name: "python" }], "[*]": { textMateRules: [{ name: "shared" }] } },
+    };
+    const a = editColorSettings(JSON.stringify(baseline), false, fixed, undefined, undefined, false, true);
+    const result = parse(a.text);
+    assert.equal(result[syncSetting], false);
+    assert.equal(result["cInsight.codePreview.colorScheme"], "fixed-light");
+    assert.deepEqual(result[syntaxKey]["[*]"], baseline[syntaxKey]["[*]"]);
+    assert.equal(result[syntaxKey].textMateRules[0].name, "python");
+    assert.equal(result[semanticKey].rules["function:c"].foreground, "#E7C279");
+    const b = editColorSettings(a.text, false, undefined, a.backup, undefined, false, true);
+    assert.deepEqual(parse(b.text), baseline);
+    assert.throws(() => editColorSettings("{}", false, fixed, undefined, true, false, true), /target/);
+  });
+
+  it("detects direct workspace conflicts, ignoring unrelated selectors and additive syntax", () => {
+    assert(shadowedUserRules(fixed, { rules: { "function:c": "#222222" } }, undefined));
+    assert(shadowedUserRules(fixed, undefined, { textMateRules: [] }));
+    assert(!shadowedUserRules(fixed, { rules: { "type:go": "#222222" } }, { "[*]": { textMateRules: [] } }));
+    assert(!shadowedUserRules(palette("theme"), undefined, { textMateRules: [] }));
   });
 });

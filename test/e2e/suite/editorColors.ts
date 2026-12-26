@@ -21,11 +21,14 @@ export async function run(): Promise<void> {
   const api = vscode.window as unknown as Record<string, (...args: any[]) => any>;
   const { showQuickPick, showInformationMessage, showWarningMessage } = api;
   let prompts = 0, accept = false;
+  let user = false, confirmProfile = false, move = false;
   const messages: string[] = [];
   api.showQuickPick = async (items, options) => {
+    if (options?.title?.includes("Confirm User Settings")) return confirmProfile ? items[0] : undefined;
+    if (options?.title?.includes("Change Color Destination")) return move ? items[0] : undefined;
     if (!options?.title?.includes("Sync Code Preview")) return;
     prompts++;
-    return accept ? items[0] : undefined;
+    return accept ? items[user ? 1 : 0] : undefined;
   };
   api.showWarningMessage = api.showInformationMessage = async message => { messages.push(message); console.log(message); };
   try {
@@ -78,6 +81,77 @@ export async function run(): Promise<void> {
         await writeFile(saved, JSON.stringify(runtime!.workspaceState.get(stateKey)));
       }
       assert.equal(prompts, 2);
+    }
+    if (phase === "folder") {
+      const global = (key: string, value: unknown) => config().update(key, value, vscode.ConfigurationTarget.Global);
+      const userRules = () => config().inspect<any>(semantic)?.globalValue?.rules;
+      const previous = { rules: { "function:c": "#AAAAAA", "type:go": "#999999" } };
+      const existing = { textMateRules: [{ scope: ["source.python"], settings: { foreground: "#123456" } }] };
+      await global(semantic, previous);
+      await global(syntax, existing);
+      await update(semantic, { rules: { "function:c": "#333333" } });
+      user = true;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      assert.equal(config().get(flag), false);
+      assert.equal(userRules()["function:c"], "#AAAAAA");
+      confirmProfile = true;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      await until(() => userRules()["function:c"]?.foreground === "#DCDCAA", "User palette not applied");
+      assert.equal(config().inspect(flag)?.globalValue, undefined, "Color destination must not set a global switch");
+      assert.equal(config().inspect(flag)?.workspaceValue, true);
+      assert.equal(rules()["function:c"], "#333333");
+      assert.equal(syntaxRules(), undefined);
+      assert(messages.some(message => message.includes("Workspace color rules take precedence")));
+      await update("cInsight.codePreview.colorScheme", "source-dark");
+      await until(() => userRules()["function:c"]?.foreground === "#E7C279", "User colors did not follow effective palette");
+      await global(semantic, { rules: { ...userRules(), "type:cpp": "#654321" } });
+      await vscode.commands.executeCommand("cInsight.restoreEditorColors");
+      await until(() => userRules()["function:c"] === "#AAAAAA" && !config().get(flag), "User rules not restored");
+      assert.equal(userRules()["type:cpp"], "#654321");
+      assert.equal(userRules()["type:go"], "#999999");
+      assert.equal(rules()["function:c"], "#333333");
+      assert.deepEqual(JSON.parse(JSON.stringify(config().inspect(syntax)?.globalValue)), existing);
+      assert.equal(messages.filter(message => message.includes("Workspace color rules take precedence")).length, 1);
+      // With an inherited switch, changing the rule destination must
+      // neither copy the switch to the workspace nor change its global value.
+      await update(flag, undefined);
+      await global(flag, true);
+      await until(() => userRules()["function:c"]?.foreground === "#E7C279", "User switch should offer a rule destination");
+      assert.equal(config().inspect(flag)?.workspaceValue, undefined);
+      user = false;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      assert.equal(userRules()["function:c"]?.foreground, "#E7C279", "Cancelling a move changed User rules");
+      move = true;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      await until(() => userRules()["function:c"] === "#AAAAAA" && rules()["function:c"]?.foreground === "#E7C279", "User -> Workspace move");
+      user = true;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      await until(() => rules()["function:c"] === "#333333" && userRules()["function:c"]?.foreground === "#E7C279", "Workspace -> User move");
+      assert.equal(config().inspect(flag)?.workspaceValue, undefined);
+      assert.equal(config().inspect(flag)?.globalValue, true);
+      // Simulate separate workspace Mementos sharing a single profile.
+      const first = runtime!.workspaceState.get<{ userLease: string }>(stateKey);
+      assert(first?.userLease);
+      await runtime!.workspaceState.update(stateKey, undefined);
+      await update("cInsight.codePreview.colorScheme", "fixed-dark");
+      await pause(400);
+      assert.equal(userRules()["function:c"].foreground, "#E7C279", "A second project must not auto-write");
+      confirmProfile = false;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      assert.equal(userRules()["function:c"].foreground, "#E7C279");
+      confirmProfile = true;
+      await vscode.commands.executeCommand("cInsight.syncPreviewColors");
+      await until(() => userRules()["function:c"].foreground === "#DCDCAA", "Confirmed takeover failed");
+      const second = runtime!.workspaceState.get<{ userLease: string }>(stateKey);
+      assert(second?.userLease && second.userLease !== first.userLease);
+      await runtime!.workspaceState.update(stateKey, first);
+      await vscode.commands.executeCommand("cInsight.restoreEditorColors");
+      assert.equal(userRules()["function:c"].foreground, "#DCDCAA", "Previous project restored stale colors");
+      await runtime!.workspaceState.update(stateKey, second);
+      await global(flag, undefined);
+      await until(() => userRules()["function:c"] === "#AAAAAA", "Clearing inherited switch did not restore User rules");
+      await global(semantic, undefined);
+      await global(syntax, undefined);
     }
     assert.equal(config().inspect(semantic)?.globalValue, undefined);
     assert.equal(config().inspect(syntax)?.globalValue, undefined);
