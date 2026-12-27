@@ -64,6 +64,13 @@ export function registerCommands(context: vscode.ExtensionContext, dependencies:
     return editor ? { uri: editor.document.uri, position: editor.selection.active } : undefined;
   };
   const d = dependencies;
+  register(COMMANDS.CALLERS_EXPAND_ALL, () => d.views.setBranches(VIEWS.CALLERS, true));
+  register(COMMANDS.CALLEES_EXPAND_ALL, () => d.views.setBranches(VIEWS.CALLEES, true));
+  register(COMMANDS.SUPERTYPES_EXPAND_ALL, () => d.views.setBranches(VIEWS.SUPERTYPES, true));
+  register(COMMANDS.SUBTYPES_EXPAND_ALL, () => d.views.setBranches(VIEWS.SUBTYPES, true));
+  register(COMMANDS.INCLUDES_EXPAND_ALL, () => d.views.setBranches(VIEWS.INCLUDES, true));
+  register(COMMANDS.INCLUDED_BY_EXPAND_ALL, () => d.views.setBranches(VIEWS.INCLUDED_BY, true));
+  register(COMMANDS.BOOKMARKS_EXPAND_ALL, () => d.views.setBranches(VIEWS.BOOKMARKS, true));
   register(COMMANDS.CALLERS_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.CALLERS, false));
   register(COMMANDS.CALLEES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.CALLEES, false));
   register(COMMANDS.INCLUDES_COLLAPSE_ALL, () => d.views.setBranches(VIEWS.INCLUDES, false));

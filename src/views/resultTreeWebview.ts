@@ -302,7 +302,7 @@ export const resultTreeClientScript = String.raw`
     if (toolbar.dataset.treeControls === 'true' && (lastRows !== visibleRows || lastQuery !== needle)) {
       lastRows = visibleRows; lastQuery = needle;
       const expanded = visibleRows.some(row => row.expanded);
-      const branches = expanded || visibleRows.some(row => row.expandable);
+      const branches = expanded || visibleRows.some(row => row.expandable && (needle || row.loadedBranch));
       const report = [!!needle,expanded,branches].join(':');
       if (report !== lastReport) {
         lastReport = report;

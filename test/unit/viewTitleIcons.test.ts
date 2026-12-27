@@ -21,6 +21,19 @@ const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
 };
 
 describe("view title icon contract", () => {
+  it("pairs every collapse action with expand at the same position", () => {
+    const actions = manifest.contributes.menus["view/title"];
+    const collapses = actions.filter(item => item.command.endsWith(".collapseAll"));
+    assert.equal(collapses.length, 10);
+    for (const collapse of collapses) {
+      const view = collapse.command.split(".collapseAll")[0];
+      const expand = actions.find(item => item.command === view + ".expandAll");
+      assert.equal(expand?.group, collapse.group);
+      assert(collapse.when.endsWith(view + "HasBranches && " + view + "Expanded"));
+      assert.equal(expand?.when, collapse.when.replace(view + "Expanded", "!" + view + "Expanded"));
+    }
+  });
+
   it("gives every primary view-title action a Theme Icon", () => {
     const css = readFileSync("node_modules/@vscode/codicons/dist/codicon.css", "utf8");
     const used = new Map<string, string>();

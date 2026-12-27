@@ -137,6 +137,25 @@ function harness(persistentFilter = false, trackInteraction = false, selectFirst
 }
 
 describe("custom result tree browser interaction", () => {
+  it("switches the branch control for loaded, folded and filtered results only", () => {
+    const h = harness();
+    h.elements.get("toolbar")!.dataset.treeControls = "true";
+    const state = () => h.messages.filter(m => m.type === "treeState").at(-1);
+    const group = {id:"group", label:"Group", depth:0, expandable:true, expanded:false};
+    h.receive({type:"state",rows:[group]});
+    assert.equal(state().branches, false);
+    for (const expanded of [true, false]) {
+      h.receive({type:"state",sharedQuery:"item",rows:[{...group,loadedBranch:true,expanded}]});
+      assert.equal(state().branches, true);
+      assert.equal(state().expanded, expanded);
+    }
+    symbolHierarchy(h);
+    h.input("read");
+    assert(state().expanded);
+    h.receive({type:"filterExpansion",expand:false});
+    assert(state().branches && !state().expanded);
+  });
+
   it("opens only the focused local filter, searches folded descendants, and closes on Escape", () => {
     const h = harness();
     h.shortcut({shiftKey:true}); assert(h.elements.get("toolbar")!.hidden);

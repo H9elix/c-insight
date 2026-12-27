@@ -77,12 +77,14 @@ describe("custom result tree model", () => {
   });
 
   it("expands all materialized groups in one refresh without loading unrelated lazy branches", async () => {
-    const f = fixture([{key:"outer",children:[{key:"inner",children:[{key:"match"}]}]},
+    const f = fixture([{key:"outer",children:[{key:"inner",children:[{key:"match"}]},
+      {key:"default",initial:true,load:async()=>[]} ]},
       {key:"unloaded",load:async()=>[]}], true);
     f.model.setFilterEnabled(false);
     await f.model.refresh();
     await f.model.expandLoaded();
-    assert.deepEqual(f.model.snapshot().map(row=>row.label), ["outer","inner","match","unloaded"]);
+    assert.deepEqual(f.model.snapshot().map(row=>row.label), ["outer","inner","match","default","unloaded"]);
+    assert.equal(f.model.snapshot()[3].expanded, false);
     assert.equal(f.loads(),0);
     assert.equal(f.model.filterSnapshot(),undefined);
     await f.model.collapseAll();

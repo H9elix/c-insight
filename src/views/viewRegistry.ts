@@ -311,10 +311,10 @@ export class ViewRegistry implements vscode.Disposable {
             : undefined;
       if (callDirection) {
         this.lifecycle.track(
-          treeView.onDidExpandElement(({ element }) => {
+          treeView.onDidExpandElement(({ element, loadedOnly }) => {
             if (element.callPath) {
               this.expandedCallPaths[callDirection].add(element.callPath);
-              if (callDirection === "outgoing" && !this.automaticCallees.has(element)) {
+              if (!loadedOnly && callDirection === "outgoing" && !this.automaticCallees.has(element)) {
                 this.pendingCalleeValues.get(element)?.();
               }
             }

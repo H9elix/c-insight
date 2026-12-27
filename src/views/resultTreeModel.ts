@@ -48,7 +48,7 @@ export class ResultTreeModel<T extends object> {
   private filterById = new Map<string, ResultTreeRow<T>>();
   private readonly expansion = new Map<string, { expanded: boolean; initial: boolean }>();
   private readonly listeners = new Set<() => void>();
-  private readonly expansionListeners = new Set<(node: T, expanded: boolean) => void>();
+  private readonly expansionListeners = new Set<(node: T, expanded: boolean, loadedOnly?: boolean) => void>();
 
   constructor(private readonly source: ResultTreeSource<T>) {}
 
@@ -57,7 +57,7 @@ export class ResultTreeModel<T extends object> {
     return { dispose: () => this.listeners.delete(listener) };
   }
 
-  onExpansion(listener: (node: T, expanded: boolean) => void): { dispose(): void } {
+  onExpansion(listener: (node: T, expanded: boolean, loadedOnly?: boolean) => void): { dispose(): void } {
     this.expansionListeners.add(listener);
     return { dispose: () => this.expansionListeners.delete(listener) };
   }
@@ -80,7 +80,9 @@ export class ResultTreeModel<T extends object> {
     return row;
   }
 
-  async refresh(collapseNewBranches = false): Promise<void> {
+  refresh(): Promise<void> { return this.rebuild("refresh"); }
+
+  private async rebuild(mode: "refresh" | "collapse" | "loaded"): Promise<void> {
     const revision = ++this.revision;
     const next: ResultTreeRow<T>[] = [];
     const visit = async (nodes: readonly T[], parent?: string, depth = 0): Promise<void> => {
@@ -92,10 +94,13 @@ export class ResultTreeModel<T extends object> {
         occurrences.set(description.key, ordinal + 1);
         const id = `${parent ?? ""}/${encodeURIComponent(description.key)}:${ordinal}`;
         const previous = this.expansion.get(id);
-        const expanded = description.expandable && !collapseNewBranches && (
-          previous?.initial === description.initiallyExpanded
-            ? previous.expanded : description.initiallyExpanded
-        );
+        const loaded = mode === "loaded" ? this.source.loadedChildren?.(node) ?? [] : undefined;
+        const expanded = description.expandable && mode !== "collapse" && (loaded
+          ? loaded.length > 0 && depth < 100
+          : previous?.initial === description.initiallyExpanded ? previous.expanded : description.initiallyExpanded);
+        if (loaded && expanded && !previous?.expanded) {
+          for (const listener of this.expansionListeners) listener(node, true, true);
+        }
         this.expansion.set(id, { expanded, initial: description.initiallyExpanded });
         const row: ResultTreeRow<T> = {
           ...description, id, node, parent, depth,
@@ -104,7 +109,7 @@ export class ResultTreeModel<T extends object> {
         next.push(row);
         if (expanded && depth < 100) {
           try {
-            const children = await this.source.children(node);
+            const children = loaded ?? await this.source.children(node);
             if (revision !== this.revision) return;
             await visit(children, id, depth + 1);
           } catch (error) {
@@ -150,17 +155,8 @@ export class ResultTreeModel<T extends object> {
     await this.refresh();
   }
 
-  /** For fully materialized trees only (symbols, groups and diagnostics). */
-  async expandLoaded(): Promise<void> {
-    // Reuse the same stable keys as the filtered presentation, including duplicate siblings.
-    const loaded = this.filterRows ?? this.loadedRows();
-    for (const row of loaded) {
-      if (row.expandable && this.source.loadedChildren?.(row.node).length) {
-        this.expansion.set(row.id, { expanded: true, initial: row.initiallyExpanded });
-      }
-    }
-    await this.refresh();
-  }
+  /** Never prepare, reload or synthesize unseen branches, even if initially expanded. */
+  expandLoaded(): Promise<void> { return this.rebuild("loaded"); }
 
   async collapseAll(): Promise<void> {
     for (const state of this.expansion.values()) state.expanded = false;
@@ -170,7 +166,7 @@ export class ResultTreeModel<T extends object> {
         for (const listener of this.expansionListeners) listener(row.node, false);
       }
     }
-    await this.refresh(true);
+    await this.rebuild("collapse");
   }
 
   async reveal(node: T, depth = 0): Promise<string | undefined> {

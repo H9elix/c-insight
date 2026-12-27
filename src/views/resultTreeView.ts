@@ -10,7 +10,7 @@ import { parseResultTreeMessage, renderResultTreeWebview } from "./resultTreeWeb
 export interface ResultTreeView extends vscode.Disposable {
   readonly visible: boolean;
   readonly onDidChangeVisibility: vscode.Event<{ visible: boolean }>;
-  readonly onDidExpandElement: vscode.Event<{ element: TreeNode }>;
+  readonly onDidExpandElement: vscode.Event<{ element: TreeNode; loadedOnly?: boolean }>;
   readonly onDidCollapseElement: vscode.Event<{ element: TreeNode }>;
   reveal(node: TreeNode, options?: {
     expand?: boolean | number; focus?: boolean; select?: boolean;
@@ -81,7 +81,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
   private readonly disposables: vscode.Disposable[] = [];
   private readonly viewListeners: vscode.Disposable[] = [];
   private readonly visibilityEmitter = new vscode.EventEmitter<{ visible: boolean }>();
-  private readonly expandEmitter = new vscode.EventEmitter<{ element: TreeNode }>();
+  private readonly expandEmitter = new vscode.EventEmitter<{ element: TreeNode; loadedOnly?: boolean }>();
   private readonly collapseEmitter = new vscode.EventEmitter<{ element: TreeNode }>();
   private readonly resolutionTokens = new WeakMap<TreeNode, number>();
   private nextResolutionToken = 1;
@@ -132,8 +132,9 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     if (!options.persistentFilter) this.model.setFilterEnabled(false);
     this.disposables.push(
       this.model.onChange(() => this.publish()),
-      this.model.onExpansion((node, expanded) => {
-        (expanded ? this.expandEmitter : this.collapseEmitter).fire({ element: node });
+      this.model.onExpansion((node, expanded, loadedOnly) => {
+        if (expanded) this.expandEmitter.fire({ element: node, loadedOnly });
+        else this.collapseEmitter.fire({ element: node });
       }),
       provider.onDidChangeTreeData(node => {
         if (node && options.persistentFilter && options.filterLoadedChildren && this.model.filterSnapshot()) this.refreshPresentations([node]);
@@ -389,10 +390,8 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     }
     if (message.type === "treeState") {
       this.filtered = message.filtered;
-      if (this.id === "cInsight.symbols" || this.id === "cInsight.status" || this.id === "cInsight.references") {
-        this.setFlag("Expanded", message.expanded);
-        if (this.id === "cInsight.references") this.setFlag("HasBranches", message.branches);
-      }
+      this.setFlag("Expanded", message.expanded);
+      this.setFlag("HasBranches", message.branches);
       return;
     }
     if (message.type === "filterVisibility") {
@@ -457,7 +456,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       horizontal: this.options.callLayout?.horizontal,
       status: this.status, sharedQuery: this.options.sharedFilter?.searchText,
       rows: this.model.snapshot().map(({ node, ...row }) => ({
-        ...row, actions: this.actions(node),
+        ...row, loadedBranch: node.children?.length ? true : undefined, actions: this.actions(node),
       })),
       filterRows: this.model.filterSnapshot()?.map(({ node, ...row }) => ({
         ...row, actions: this.actions(node),

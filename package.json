@@ -888,9 +888,19 @@
         "icon": "$(arrow-right)"
       },
       {
+        "command": "cInsight.callers.expandAll",
+        "title": "%command.cInsight.callers.expandAll.title%",
+        "icon": "$(expand-all)"
+      },
+      {
         "command": "cInsight.callers.collapseAll",
         "title": "%command.cInsight.callers.collapseAll.title%",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "cInsight.callees.expandAll",
+        "title": "%command.cInsight.callees.expandAll.title%",
+        "icon": "$(expand-all)"
       },
       {
         "command": "cInsight.callees.collapseAll",
@@ -898,9 +908,19 @@
         "icon": "$(collapse-all)"
       },
       {
+        "command": "cInsight.supertypes.expandAll",
+        "title": "%command.cInsight.supertypes.expandAll.title%",
+        "icon": "$(expand-all)"
+      },
+      {
         "command": "cInsight.supertypes.collapseAll",
         "title": "%command.cInsight.supertypes.collapseAll.title%",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "cInsight.subtypes.expandAll",
+        "title": "%command.cInsight.subtypes.expandAll.title%",
+        "icon": "$(expand-all)"
       },
       {
         "command": "cInsight.subtypes.collapseAll",
@@ -908,9 +928,19 @@
         "icon": "$(collapse-all)"
       },
       {
+        "command": "cInsight.includes.expandAll",
+        "title": "%command.cInsight.includes.expandAll.title%",
+        "icon": "$(expand-all)"
+      },
+      {
         "command": "cInsight.includes.collapseAll",
         "title": "%command.cInsight.includes.collapseAll.title%",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "cInsight.includedBy.expandAll",
+        "title": "%command.cInsight.includedBy.expandAll.title%",
+        "icon": "$(expand-all)"
       },
       {
         "command": "cInsight.includedBy.collapseAll",
@@ -931,6 +961,11 @@
         "command": "cInsight.status.collapseAll",
         "title": "%command.cInsight.status.collapseAll.title%",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "cInsight.bookmarks.expandAll",
+        "title": "%command.cInsight.bookmarks.expandAll.title%",
+        "icon": "$(expand-all)"
       },
       {
         "command": "cInsight.bookmarks.collapseAll",
@@ -1019,6 +1054,34 @@
         },
         {
           "command": "cInsight.history.forward",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.callers.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.callees.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.supertypes.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.subtypes.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.includes.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.includedBy.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "cInsight.bookmarks.expandAll",
           "when": "false"
         },
         {
@@ -1518,8 +1581,13 @@
           "group": "navigation@4"
         },
         {
+          "command": "cInsight.callers.expandAll",
+          "when": "view == cInsight.callers && cInsight.callersHasBranches && !cInsight.callersExpanded",
+          "group": "navigation@5"
+        },
+        {
           "command": "cInsight.callers.collapseAll",
-          "when": "view == cInsight.callers",
+          "when": "view == cInsight.callers && cInsight.callersHasBranches && cInsight.callersExpanded",
           "group": "navigation@5"
         },
         {
@@ -1533,8 +1601,13 @@
           "group": "navigation@4"
         },
         {
+          "command": "cInsight.callees.expandAll",
+          "when": "view == cInsight.callees && cInsight.calleesHasBranches && !cInsight.calleesExpanded",
+          "group": "navigation@5"
+        },
+        {
           "command": "cInsight.callees.collapseAll",
-          "when": "view == cInsight.callees",
+          "when": "view == cInsight.callees && cInsight.calleesHasBranches && cInsight.calleesExpanded",
           "group": "navigation@5"
         },
         {
@@ -1548,8 +1621,13 @@
           "group": "navigation@1"
         },
         {
+          "command": "cInsight.supertypes.expandAll",
+          "when": "view == cInsight.supertypes && cInsight.clangdEngine && cInsight.supertypesHasBranches && !cInsight.supertypesExpanded",
+          "group": "navigation@2"
+        },
+        {
           "command": "cInsight.supertypes.collapseAll",
-          "when": "view == cInsight.supertypes && cInsight.clangdEngine",
+          "when": "view == cInsight.supertypes && cInsight.clangdEngine && cInsight.supertypesHasBranches && cInsight.supertypesExpanded",
           "group": "navigation@2"
         },
         {
@@ -1563,8 +1641,13 @@
           "group": "navigation@1"
         },
         {
+          "command": "cInsight.subtypes.expandAll",
+          "when": "view == cInsight.subtypes && cInsight.clangdEngine && cInsight.subtypesHasBranches && !cInsight.subtypesExpanded",
+          "group": "navigation@2"
+        },
+        {
           "command": "cInsight.subtypes.collapseAll",
-          "when": "view == cInsight.subtypes && cInsight.clangdEngine",
+          "when": "view == cInsight.subtypes && cInsight.clangdEngine && cInsight.subtypesHasBranches && cInsight.subtypesExpanded",
           "group": "navigation@2"
         },
         {
@@ -1578,8 +1661,13 @@
           "group": "navigation@1"
         },
         {
+          "command": "cInsight.includes.expandAll",
+          "when": "view == cInsight.includes && cInsight.includesHasBranches && !cInsight.includesExpanded",
+          "group": "navigation@2"
+        },
+        {
           "command": "cInsight.includes.collapseAll",
-          "when": "view == cInsight.includes",
+          "when": "view == cInsight.includes && cInsight.includesHasBranches && cInsight.includesExpanded",
           "group": "navigation@2"
         },
         {
@@ -1593,8 +1681,13 @@
           "group": "navigation@1"
         },
         {
+          "command": "cInsight.includedBy.expandAll",
+          "when": "view == cInsight.includedBy && cInsight.includedByHasBranches && !cInsight.includedByExpanded",
+          "group": "navigation@2"
+        },
+        {
           "command": "cInsight.includedBy.collapseAll",
-          "when": "view == cInsight.includedBy",
+          "when": "view == cInsight.includedBy && cInsight.includedByHasBranches && cInsight.includedByExpanded",
           "group": "navigation@2"
         },
         {
@@ -1609,27 +1702,32 @@
         },
         {
           "command": "cInsight.symbols.expandAll",
-          "when": "view == cInsight.symbols && !cInsight.symbolsExpanded",
+          "when": "view == cInsight.symbols && cInsight.symbolsHasBranches && !cInsight.symbolsExpanded",
           "group": "navigation@3"
         },
         {
           "command": "cInsight.symbols.collapseAll",
-          "when": "view == cInsight.symbols && cInsight.symbolsExpanded",
+          "when": "view == cInsight.symbols && cInsight.symbolsHasBranches && cInsight.symbolsExpanded",
           "group": "navigation@3"
         },
         {
           "command": "cInsight.status.expandAll",
-          "when": "view == cInsight.status && !cInsight.statusExpanded",
+          "when": "view == cInsight.status && cInsight.statusHasBranches && !cInsight.statusExpanded",
           "group": "navigation@7"
         },
         {
           "command": "cInsight.status.collapseAll",
-          "when": "view == cInsight.status && cInsight.statusExpanded",
+          "when": "view == cInsight.status && cInsight.statusHasBranches && cInsight.statusExpanded",
           "group": "navigation@7"
         },
         {
+          "command": "cInsight.bookmarks.expandAll",
+          "when": "view == cInsight.bookmarks && cInsight.bookmarksHasBranches && !cInsight.bookmarksExpanded",
+          "group": "navigation@4"
+        },
+        {
           "command": "cInsight.bookmarks.collapseAll",
-          "when": "view == cInsight.bookmarks",
+          "when": "view == cInsight.bookmarks && cInsight.bookmarksHasBranches && cInsight.bookmarksExpanded",
           "group": "navigation@4"
         },
         {

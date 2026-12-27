@@ -45,7 +45,9 @@ describe("combined pane header parity", () => {
     try {
       const pane = h.surface.panes.get("callers")! as any;
       let busy = false;
-      pane.tree = {toolbarFlags: () => ({"cInsight.callersExpanding":busy})};
+      let expanded = true, branches = true;
+      pane.tree = {toolbarFlags: () => ({"cInsight.callersExpanding":busy,
+        "cInsight.callersExpanded":expanded,"cInsight.callersHasBranches":branches})};
       const primary = () => Array.from(h.manager.actions("callers",pane) as Array<{primary:boolean;command:string}>)
         .filter(entry => entry.primary).map(entry=>entry.command.slice(9));
       assert.deepEqual(primary(), ["pinCallHierarchy","callers.refresh","callers.expandToDepth",
@@ -53,6 +55,10 @@ describe("combined pane header parity", () => {
       busy = true;
       assert.equal(primary()[2],"callHierarchy.stopExpansion");
       assert(!primary().includes("callers.expandToDepth"));
+      expanded = false;
+      assert.equal(primary()[3], "callers.expandAll");
+      branches = false;
+      assert(!primary().includes("callers.expandAll"));
       await h.manager.receive(1,h.surface,{type:"paneMenu",role:"callers"});
       assert.deepEqual(Array.from(h.picks.at(-1), (e:any)=>e.command).filter(Boolean),
         ["cInsight.callers.exportText","cInsight.callers.exportJson","cInsight.callers.exportMermaid"]);
