@@ -874,7 +874,6 @@
   "The current source file has no compile command; results may ignore project flags": "The current source file has no compile command; results may ignore project flags",
   "1 missing include diagnostic may affect analysis": "1 missing include diagnostic may affect analysis",
   "{count} missing include diagnostics may affect analysis": "{count} missing include diagnostics may affect analysis",
-  "C Insight: The original symbol moved or changed. Select it again to refresh.": "C Insight: The original symbol moved or changed. Select it again to refresh.",
   "C Insight: Could not refresh this view. Check the C Insight output for details.": "C Insight: Could not refresh this view. Check the C Insight output for details.",
   "This Folder Only": "This Folder Only",
   "This Workspace Only": "This Workspace Only",

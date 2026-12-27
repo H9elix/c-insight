@@ -489,6 +489,7 @@ interface CallOccurrenceProbe {
 }
 
 interface CallHierarchyProbe {
+  pinned: boolean;
   incomingLabels: string[];
   incomingRoots: string[];
   outgoingRoots: string[];
@@ -769,17 +770,44 @@ async function verifyFlatCallOccurrences(): Promise<void> {
   await waitForCallOccurrences("incoming", 5, "cInsight.showIncomingCalls", "Caller interaction root was not restored");
   await vscode.commands.executeCommand("cInsight.pinCallHierarchy");
   try {
+    // The host echoes programmatic selection changes asynchronously. Wait for
+    // the editor to confirm the position before simulating a toolbar click.
+    const move = async (position: vscode.Position) => {
+      let accepted = false;
+      const listener = vscode.window.onDidChangeTextEditorSelection(event => {
+        if (event.textEditor === probeEditor && event.selections[0].active.isEqual(position)) accepted = true;
+      });
+      try {
+        probeEditor.selection = new vscode.Selection(position, position);
+        await waitFor(async () => accepted || undefined, "Editor did not confirm the refresh target");
+      } finally { listener.dispose(); }
+    };
     const before = await vscode.commands.executeCommand<CallHierarchyProbe>("cInsight.test.callHierarchyState");
     const other = findPosition(document, "int main", "main");
-    probeEditor.selection = new vscode.Selection(other, other);
+    await move(other);
+    await vscode.commands.executeCommand("cInsight.preview.refresh");
+    const previewLine = async () => (await vscode.commands.executeCommand<{
+      range: {start: {line: number}};
+    }>("cInsight.test.previewState")).range.start.line;
+    assert.equal(await previewLine(), other.line);
     await vscode.commands.executeCommand("cInsight.callers.refresh");
     const refreshed = await vscode.commands.executeCommand<CallHierarchyProbe>("cInsight.test.callHierarchyState");
-    assert.deepEqual(refreshed.incomingRoots, ["report"]);
-    assert.equal(refreshed.incomingOccurrences.length, 5);
+    assert.deepEqual(refreshed.incomingRoots, ["main"]);
+    assert.equal(refreshed.pinned, true);
     assert.deepEqual(refreshed.outgoingRoots, before.outgoingRoots);
     assert.deepEqual(refreshed.outgoingOccurrences, before.outgoingOccurrences);
     assert.ok(!refreshed.incomingLabels.some(label => label.startsWith("Pinned:")));
-    probeEditor.selection = new vscode.Selection(reportDefinition, reportDefinition);
+    await move(new vscode.Position(1, 0));
+    await vscode.commands.executeCommand("cInsight.preview.refresh");
+    await vscode.commands.executeCommand("cInsight.callers.refresh");
+    assert.equal(await previewLine(), other.line);
+    assert.deepEqual((await vscode.commands.executeCommand<CallHierarchyProbe>("cInsight.test.callHierarchyState")).incomingRoots, ["main"]);
+    await move(reportDefinition);
+    await vscode.commands.executeCommand("cInsight.callers.refresh");
+    const restored = await vscode.commands.executeCommand<CallHierarchyProbe>("cInsight.test.callHierarchyState");
+    assert.deepEqual(restored.incomingRoots, ["report"]);
+    assert.equal(restored.incomingOccurrences.length, 5);
+    assert.deepEqual(restored.outgoingRoots, before.outgoingRoots);
     await verifySeparatedTreeInteraction("cInsight.callers", "add", false);
   } finally {
     await vscode.commands.executeCommand("cInsight.unpinCallHierarchy");

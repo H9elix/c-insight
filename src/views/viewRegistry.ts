@@ -363,8 +363,15 @@ export class ViewRegistry implements vscode.Disposable {
 
   private readonly displayed = new Map<keyof NavigationVisibility, PreviewOrigin>();
 
-  refreshTarget(role: keyof NavigationVisibility): PreviewOrigin | undefined {
-    return this.displayed.get(role);
+  beginViewRefresh(role: keyof NavigationVisibility): () => boolean {
+    if (role === "preview") return this.preview.beginManualRefresh();
+    const target = this.displayed.get(role);
+    return () => this.displayed.get(role) === target;
+  }
+
+  // A single-direction refresh can split the roots, even with a shared pin.
+  private get differentCallTargets(): boolean {
+    return this.displayed.get("callers") !== this.displayed.get("callees");
   }
 
   private publishContext(context: SymbolContext, candidates: PreviewCandidates, previewTitle: string): void {
@@ -492,7 +499,7 @@ export class ViewRegistry implements vscode.Disposable {
     if (role === "context") {
       this.publishContext(context, candidates, title);
     } else if (role === "preview") {
-      if (preferred && !this.preview.hasLocation) await this.preview.showLocation(preferred.location,
+      if (preferred) await this.preview.showLocation(preferred.location,
         preferred.kind === "definition" ? "definition" : "declaration", title, "selection", candidates);
     } else if (role === "references") {
       this.updateReferences(context.references, context.definitions, context.declarations,
@@ -579,7 +586,7 @@ export class ViewRegistry implements vscode.Disposable {
     const callRootDisplaySignature = functionLocationSignature(preferredLocation);
     if (
       allowCallUpdate &&
-      (this.callHierarchyDirty ||
+      (this.callHierarchyDirty || this.differentCallTargets ||
         callRootSignature !== this.callRootSignature ||
         intent.manualCallHierarchy)
     ) {
@@ -649,7 +656,7 @@ export class ViewRegistry implements vscode.Disposable {
       return false;
     }
     if (
-      !this.callViewState.pinned &&
+      !this.callViewState.pinned && !this.differentCallTargets &&
       callerRoot &&
       !callerRoot.callNode?.expandedMacroTarget
     ) {
@@ -668,7 +675,7 @@ export class ViewRegistry implements vscode.Disposable {
     }
     const signature = functionLocationSignature(preferred);
     if (
-      !this.callViewState.pinned &&
+      !this.callViewState.pinned && !this.differentCallTargets &&
       signature !== this.callRootDisplaySignature &&
       (this.isViewVisible(VIEWS.CALLERS) || this.isViewVisible(VIEWS.CALLEES))
     ) {

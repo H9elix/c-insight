@@ -274,39 +274,31 @@ export class ContextController implements vscode.Disposable {
 
   /** Refresh only the requested surface, even if other pinned views display another symbol. */
   async refreshView(role: keyof NavigationVisibility): Promise<void> {
-    if (role === "preview" && this.views.preview.hasLocation) {
-      this.views.preview.refresh();
-      return;
-    }
-    const target = this.views.refreshTarget(role);
-    const editor = vscode.window.activeTextEditor;
-    const uri = target?.uri ?? editor?.document.uri;
-    const position = target?.position ?? editor?.selection.active;
-    if (!uri || !position) return;
     this.refreshes.get(role)?.cancel();
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !isCppDocument(editor.document) || editor.document.uri.scheme !== "file") return;
+    const { document } = editor;
+    const { uri, version } = document;
+    const position = editor.selection.active;
+    const unchanged = this.views.beginViewRefresh(role);
     const request = new vscode.CancellationTokenSource();
     this.refreshes.set(role, request);
-    const current = () => !request.token.isCancellationRequested && this.views.refreshTarget(role) === target;
+    const current = () => !request.token.isCancellationRequested && unchanged() &&
+      !document.isClosed && document.version === version &&
+      vscode.window.activeTextEditor === editor && editor.selection.active.isEqual(position);
     try {
-      const document = await vscode.workspace.openTextDocument(uri);
-      if (!current() || !isCppDocument(document)) return;
-      const range = document.getWordRangeAtPosition(position);
-      if (target?.name && (!range || document.getText(range) !== target.name)) {
-        void vscode.window.showWarningMessage(vscode.l10n.t("C Insight: The original symbol moved or changed. Select it again to refresh."));
-        return;
-      }
-      const version = document.version;
       const demand = cursorQueryDemandForEngine({
         preview: role === "preview", context: role === "context", references: role === "references",
         callers: role === "callers", callees: role === "callees",
       }, this.analysis.analysisEngine);
       if (role === "callers" || role === "callees") this.callRepository.invalidateDirection(role === "callers" ? "incoming" : "outgoing");
-      const base = await this.resolveBase(uri, position, this.generation, request.token, demand, undefined, current);
-      if (!base || !current()) return;
+      const base = await this.resolveBase(uri, position, this.generation, request.token, demand, undefined, current,
+        role === "callers" || role === "callees");
+      if (!base || !current() || !hasCursorSymbolEvidence(base)) return;
       const references = demand.references
         ? await this.analysis.references(uri, position, readConfiguration().includeDeclarationInReferences, request.token)
         : [];
-      if (current() && document.version === version && !document.isClosed) {
+      if (current()) {
         await this.views.publishRefresh(role, {...base, references, detailsPending:false});
       }
     } catch (error) {
@@ -422,6 +414,7 @@ export class ContextController implements vscode.Disposable {
     demand: CursorQueryDemand,
     definitionRequest?: Promise<LocationResult[]>,
     current: () => boolean = () => generation === this.generation,
+    requireCallRoots = false,
   ): Promise<SymbolContext | undefined> {
     const definitionsRequest = demand.definitions
       ? definitionRequest ?? this.analysis.definition(uri, position, token)
@@ -445,7 +438,10 @@ export class ContextController implements vscode.Disposable {
                 declarations: declarationsRequest,
                 hover: queryHover,
               })
-              .catch(() => [])
+              .catch(error => {
+                if (requireCallRoots) throw error;
+                return [];
+              })
           : [],
         demand.hover
           ? queryHover()

@@ -178,6 +178,14 @@ export async function verifyPreviewHeader(): Promise<void> {
       assert.equal(narrow.line, ":181", "Scrolling must not change the target line label");
       await inspect(name, {width: 0});
     }
+    received.fire({type:"toggleLock"});
+    assert(provider.isLocked);
+    const stillCurrent = provider.beginManualRefresh();
+    assert(stillCurrent());
+    await provider.showLocation(other, "definition", "value_189");
+    assert(!stillCurrent(), "A later selection must cancel a pending refresh");
+    assert(provider.isLocked);
+    assert.equal(provider.sessionState()?.range.start.line, 189);
     assert.deepEqual(errors, []);
     console.log("PREVIEW_HEADER: native/combined single-row layout, safe metadata-only updates, status/errors without shifts, incremental anchors and narrow-toolbar focus passed");
   } finally {

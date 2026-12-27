@@ -362,7 +362,13 @@ export class CodePreviewProvider
     });
   }
 
-  get hasLocation(): boolean { return !!this.state; }
+  /** A later selection or history jump must win over a slow manual refresh. */
+  beginManualRefresh(): () => boolean {
+    this.cancelDefinition();
+    this.ownership.claimInteraction();
+    const generation = this.shared.locationGeneration;
+    return () => generation === this.shared.locationGeneration;
+  }
 
   refresh(): void {
     this.semanticTokens.clear();
