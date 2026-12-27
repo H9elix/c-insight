@@ -1415,7 +1415,7 @@ function htmlDocument(
       font-weight: var(--vscode-font-weight);
     }
     /* Cover the body's gutters too: the entire row must pause combined-pane hover. */
-    .header { box-sizing: border-box; flex: none; height: calc(1.5em + 16px); margin-inline: -8px; padding: 4px 8px; container-type: inline-size; }
+    .header { box-sizing: border-box; flex: none; height: calc(1.5em + 16px); margin-inline: -8px; padding: 0 8px; container-type: inline-size; }
     .heading { display: flex; height: 100%; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
     .title {
       display: flex; align-items: center; min-width: 0; flex: 1; overflow: hidden;

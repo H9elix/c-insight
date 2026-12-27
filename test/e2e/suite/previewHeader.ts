@@ -130,7 +130,7 @@ export async function verifyPreviewHeader(): Promise<void> {
       assert.equal(value.line, ":181"); assert.equal(value.symbol, 'header_symbol <unsafe> "value"');
       assert.equal(value.count, "2/2 ▾"); assert.equal(value.steps, 2);
       const narrow = await inspect(name, {width: 160, action: "focusLast"});
-      assert(narrow.candidatesVisible && narrow.buttonVisible, `Candidates and toolbar must fit in narrow ${name}`);
+      assert(narrow.candidatesVisible && narrow.buttonVisible, `Candidates and toolbar must fit in narrow ${name}: ${JSON.stringify(narrow)}`);
       await inspect(name, {width: 0});
       assert.equal(value.footer, false); assert(value.status.includes("500"));
       assert(value.codeTop <= value.headerHeight + 1); assert(Math.abs(value.codeBottom - value.height) < 1, "No footer/padding should occupy code height");
