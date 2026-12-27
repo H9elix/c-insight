@@ -1256,6 +1256,11 @@
       ],
       "view/title": [
         {
+          "command": "cInsight.openView",
+          "when": "view =~ /^cInsight\\./",
+          "group": "0_discovery@1"
+        },
+        {
           "command": "cInsight.documentSymbols.lock",
           "when": "view == cInsight.symbols && !cInsight.documentSymbolsLocked",
           "group": "navigation@0"

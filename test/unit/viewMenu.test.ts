@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { matchesPaneCondition } from "../../src/combined/combinedModel";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 describe("view discovery menu contracts", () => {
+  it("offers the catalog once in the overflow for all C Insight views, not unrelated views", () => {
+    const entries = manifest.contributes.menus["view/title"].filter((item: any) => item.command === "cInsight.openView");
+    assert.equal(entries.length, 1);
+    assert(!entries[0].group.startsWith("navigation"));
+    for (const {id} of manifest.contributes.views.cInsight) assert(matchesPaneCondition(entries[0].when, id, {}), id);
+    assert(!matchesPaneCondition(entries[0].when, "cInsightOther.preview", {}));
+  });
   it("keeps seven ordered top-level entries and moves six navigation actions to a localized submenu", () => {
     const items = manifest.contributes.menus["editor/context"];
     assert.deepEqual(items.map((item: any) => item.command ?? item.submenu), ["cInsight.openView", "cInsight.bookmarks.addCurrent",

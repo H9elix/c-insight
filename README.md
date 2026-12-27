@@ -138,7 +138,7 @@ C Insight searches the workspace root and common build directories, or you can r
 
 ### 4. Browse
 
-1. Open a C or C++ folder or workspace. Run **C Insight: Open View…** from the Command Palette or the C/C++ editor context menu to find all 16 independent views, open an existing combined view, or create/manage combinations. Search by view name or purpose; both localized and English names are supported.
+1. Open a C or C++ folder or workspace. Run **C Insight: Open View…** from the Command Palette, the C/C++ editor context menu, or the **…** menu on a C Insight view to find all 16 independent views, open an existing combined view, or create/manage combinations. Search by view name or purpose; both localized and English names are supported.
 2. Put the cursor on a function, variable, type, field, or macro.
 3. Open References, Callers, or Callees.
 4. Single-click a result to preview it; activate it again to open it in the editor.

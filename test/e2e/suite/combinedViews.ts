@@ -15,7 +15,7 @@ import { verifyFilterFirst } from "./filterFirst";
 interface Pane {role: string; visible: boolean; generation: number; acknowledged?: number}
 interface Surface {slot: number; ready: boolean; visible: boolean; panes: Pane[]}
 interface Row {id: string; label: string; expanded: boolean; expandable: boolean; uri?: string}
-interface Browser {hovered: number; panes: Array<{role: string; generation: number; width: number; height: number; filter?: string; theme?: string; iconFont?:string; collapsed: boolean; horizontalTree?: boolean; branches?: boolean}>}
+interface Browser {hovered: number; panes: Array<{role: string; generation: number; width: number; height: number; filter?: string; theme?: string; iconFont?:string; collapsed: boolean; horizontalTree?: boolean; branches?: boolean; branchControl?: string}>}
 const browser = (slot: number, action?: unknown) => vscode.commands.executeCommand<Browser>("cInsight.test.combinedBrowser", slot, action) as Promise<Browser>;
 const state = async () => await vscode.commands.executeCommand<Surface[]>("cInsight.test.combinedState") ?? [];
 async function wait<T>(query: () => Promise<T | undefined>, reason: string): Promise<T> {
@@ -135,6 +135,15 @@ export async function run(): Promise<void> {
     }, "Callers toolbar did not render horizontal branches");
     assert(!horizontal.panes.some(pane => pane.role !== "callers" && pane.horizontalTree));
     assert.deepEqual(horizontal.panes.map(p => p.generation), base.panes.map(p => p.generation));
+    assert.equal(horizontal.panes.find(p => p.role === "callers")?.branchControl, "collapse");
+    for (const expected of ["expand", "collapse"]) {
+      await browser(1, {action:"toggleBranches", role:"callers"});
+      await wait(async () => {
+        const pane = (await browser(1)).panes.find(p => p.role === "callers");
+        return pane?.branchControl === expected && pane.branches === (expected === "collapse") ? true : undefined;
+      }, "Loaded tree control did not switch to " + expected);
+    }
+    assert.equal(await requestCount(),countBeforeHover,"Toggling loaded branches must not query the engine");
     assert((await tree(1, "callers"))?.find(row => row.id === root.id)?.expanded);
     assert.equal((await tree(2, "callers"))?.find(row => row.id === secondRoot.id)?.expanded, false);
     await vscode.commands.executeCommand("cInsight.callees.toggleLayout");

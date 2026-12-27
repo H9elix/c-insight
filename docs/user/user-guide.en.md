@@ -94,7 +94,7 @@ Put the editor cursor on a symbol, open the required views, single-click a resul
 
 ### 2.2 Find a view
 
-Run **C Insight: Open View…** from the Command Palette or a C/C++ editor's context menu. The searchable picker lists 16 independent views with short purposes, up to four enabled combined views with their custom names and slot numbers, and actions to create/manage combinations. Search matches names, English aliases and purposes. Highlighting or cancelling opens nothing; accepting an independent view opens its native pane, not a combined presentation of that feature. Selecting a combination opens that exact slot. With no combinations, Manage offers to create one; Create uses the existing four-slot limit.
+Run **C Insight: Open View…** from the Command Palette, a C/C++ editor's context menu or the **…** menu on a C Insight view or combined pane. The searchable picker lists 16 independent views with short purposes, up to four enabled combined views with their custom names and slot numbers, and actions to create/manage combinations. Search matches names, English aliases and purposes. Highlighting or cancelling opens nothing; accepting an independent view opens its native pane, not a combined presentation of that feature. Selecting a combination opens that exact slot. With no combinations, Manage offers to create one; Create uses the existing four-slot limit.
 
 A nonmodal one-time tip appears when any independent or enabled combined pane first becomes visible, including a restored pane or History/Bookmarks. Activating the extension, opening only a source file, or opening only the picker does not trigger it. Dismissal is remembered in the extension host/profile's global state, without per-version resets or synchronization; local, WSL and SSH hosts keep separate records. Existing installations receive the tip once too. Its **Open Views…** action opens the same picker without moving other panes.
 
@@ -120,7 +120,7 @@ The content uses a single header row above the source: preview type, symbol, fil
 
 For callable symbols, Code Preview and both Callers/Callees roots prefer a provider definition distinct from the declaration. The Call Hierarchy query retains its original opaque provider item even when the displayed root points to the implementation. A declaration fallback is shown while no distinct definition is available; clangd index completion or bounded definition-only retries upgrade an untouched, unlocked, and unpinned preview without clearing loaded branches. After preview interaction, the other views may still accept that upgrade, but Code Preview waits for a new editor target or explicit refresh.
 
-When following the editor cursor, selecting a definition or declaration in Context, or following a symbol inside Code Preview, use `‹` and `›` to cycle within the current candidate group. Click `1/3 ▾` to filter the list by name, scope or path. A single candidate keeps the list button but hides the arrows. Click a row or press Enter to preview it, Esc to cancel, or use the row button to open it in the editor. Manual switching works while locked and leaves the editor cursor, Callers, Callees and References alone. The separate `←` and `→` buttons share the Navigation History cursor. Use the pin to lock the preview. The Copy menu offers selected text or the loaded snippet, the absolute path, or the path with the target line. The rightmost information icon shows load status.
+When following the editor cursor, selecting a definition or declaration in Context, or following a symbol inside Code Preview, use `‹` and `›` to cycle within the current candidate group. Click `1/3 ▾` to filter the list by name, scope or path. A single candidate keeps the list button but hides the arrows. Click a row or press Enter to preview it, Esc to cancel, or use the row button to open it in the editor. Manual switching works while locked and leaves the editor cursor, Callers, Callees and References alone. The separate `←` and `→` buttons share the Navigation History cursor. Use the pin to lock the preview. The Copy menu offers selected text or the loaded snippet, the absolute path, or the path with the target line. Click outside the view to dismiss the menu, or press Esc to return to the Copy button. The rightmost information icon shows load status.
 
 The picker groups candidate definitions, declarations and other workspace symbols with the same name. A check marks the previewed location. Each group has its own counter, so `1/1 ▾` can still lead to other groups. Locations with the same file and start position appear once. Opening the picker shows known locations immediately and requests workspace symbols from the active engine. Exact, case-sensitive names match: another file's private `init` can appear, but `init_device` cannot. Additional matches are ordered by path and line. They are useful for comparison, not necessarily targets of the original call. Coverage depends on the engine's index and build configuration. If loading fails, existing entries remain usable; reopen to retry.
 
@@ -463,7 +463,7 @@ View headers, containers, and layout moves remain native VS Code features; the r
 
 Run **C Insight: Create Combined View** and select panes. Up to four native slots—**Combined View 1**, **Combined View 2**, **Combined View 3**, and **Combined View 4**—can be shown and moved independently to the bottom, left, or right. Existing independent views remain available. Each combination supports horizontal or vertical arrangement regardless of docking location.
 
-Choose from Context, Code Preview, References, Callers, Callees, Supertypes, Subtypes, Includes, Included By, Navigation History, Bookmarks, Symbol Search, Document Symbols, Project Files, and Project Diagnostics. A role can appear once per combination and in multiple combinations; Relationship Graph remains an editor panel. The combination toolbar has four buttons: add panes, change orientation, toggle hover expansion and manage. Horizontal combinations place it vertically on the left, with buttons above the name; vertical combinations place it horizontally at the top, with the name on the left and buttons on the right. The outer surface has no side gutters: toolbar and content use the available width while keeping their internal padding. This follows arrangement rather than docking location; individual pane headers and VS Code's native title bar keep their layout. Long names truncate with a full-name tooltip, and the button group scrolls when space is limited. Management supports renaming, equal sizing and deletion; each pane uses the same action order as its independent view. Its “…” menu offers only actions without visible buttons, expansion percentage, expansion direction, moving earlier/later and removal. The pane arrow collapses it. Drag splitters or focus a splitter and use arrow keys to adjust base proportions.
+Choose from Context, Code Preview, References, Callers, Callees, Supertypes, Subtypes, Includes, Included By, Navigation History, Bookmarks, Symbol Search, Document Symbols, Project Files, Project Diagnostics, and Search and Replace. A role can appear once per combination and in multiple combinations; Relationship Graph remains an editor panel. The combination toolbar has four buttons: add panes, change orientation, toggle hover expansion and manage. Horizontal combinations place it vertically on the left, with buttons above the name; vertical combinations place it horizontally at the top, with the name on the left and buttons on the right. The outer surface has no side gutters: toolbar and content use the available width while keeping their internal padding. This follows arrangement rather than docking location; individual pane headers and VS Code's native title bar keep their layout. Long names truncate with a full-name tooltip, and the button group scrolls when space is limited. Management supports renaming, equal sizing and deletion; each pane uses the same action order as its independent view. Its “…” menu offers actions without visible buttons (including Open View…), expansion percentage, expansion direction, moving earlier/later and removal. The pane arrow collapses it. Drag splitters or focus a splitter and use arrow keys to adjust base proportions.
 
 #### 4.2.2 Reorder and resize panes
 
@@ -491,7 +491,7 @@ Targets cannot shrink a pane below its base size or compress neighbors below 160
 
 #### 4.2.5 Control protection and timing
 
-Entering the global toolbar, a pane header, the Code Preview header or a search/result toolbar cancels pending resizing and freezes an active animation at its visible pixels. Fresh pointer movement in content restarts the dwell. Mode changes made over controls are saved immediately but geometry changes wait until pointer departure. This protection also applies to both-direction mode.
+Entering the global toolbar, a pane header, the entire Code Preview header including both edges or a search/result toolbar cancels pending resizing and freezes an active animation at its visible pixels. Fresh pointer movement in content restarts the dwell. Mode changes made over controls are saved immediately but geometry changes wait until pointer departure. This protection also applies to both-direction mode.
 
 `cInsight.combinedViews.hoverEnterDelay` controls dwell (default `200` ms), `cInsight.combinedViews.hoverAnimationDuration` controls expansion/restoration animation (default `200` ms), and `cInsight.combinedViews.hoverLeaveDelay` controls the wait after leaving the entire combination (default `250` ms). All three are user-wide integer settings from `0` to `10000` ms and update all combinations without reloading. Zero means immediate expansion, no animation, or immediate restoration respectively; changing an active wait restarts it with the new value. Expanded panes have a minimum width of 160 px horizontally or height of 80 px vertically; undersized combinations scroll internally. A single expanded pane does not enlarge. Dragging, text selection, held mouse buttons and menus pause automatic resizing, and reduced-motion preferences always disable animation. Hovering does not focus, query the engine, reload code, or resize VS Code's outer view boundaries.
 
@@ -630,9 +630,11 @@ The C/C++ editor context menu places C Insight's entries immediately after clang
 
 ### 7.3 View-title actions
 
-Title-bar Refresh reruns the displayed target in Context, References, Callers or Callees. If the original symbol moved, select it again. Code Preview redraws its current snippet; Document Symbols rereads the active file. The Command Palette's **C Insight: Refresh** follows the editor cursor across views.
+In Context, Code Preview, References, Callers and Callees, title-bar Refresh queries the active C/C++ editor cursor for that view alone. For example, pin A, move to B and refresh Callers: Callers shows B, Callees stays on A, and both stay pinned. A position without a symbol preserves the existing results. Document Symbols rereads the active file. The Command Palette's **C Insight: Refresh** follows the editor cursor across views.
 
-Pins indicate locking without adding a row. Call trees place Pin, Refresh, Expand to Depth, Collapse All, Find Path and Layout in order. The optional expanded macro action comes last. Stop replaces Expand to Depth while running. Hierarchy exports and bookmark transfers are under **…**. History offers Back, Forward and a source filter, with Clear under **…**.
+Pins indicate locking without adding a row. Call trees place Pin, Refresh, Expand to Depth, Collapse/Expand All, Find Path and Layout in order. The optional expanded macro action comes last. Stop replaces the layers icon for Expand to Depth while running. Hierarchy exports and bookmark transfers are under **…**. History offers Back, Forward and a source filter, with Clear under **…**.
+
+Document Symbols, References, Bookmarks, Project Diagnostics, Callers, Callees, Supertypes, Subtypes, Includes and Included By show Collapse All when any branch is open. Once folded, Expand All restores only already loaded branches. The button disappears if there are no branches to act on. Use a single arrow or Expand to Depth to request new levels.
 
 Project Diagnostics provides Refresh, Copy Report, Export JSON and Expand/Collapse All. Open the engine, index or database group for maintenance actions. Activate button-like rows by click, Enter or Space. Moving the selection with arrow keys does not execute a repair.
 
@@ -704,7 +706,7 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Open User Guide | `cInsight.openUserGuide` | Command Palette |
 | Select Analysis Engine… | `cInsight.selectEngine` | Command Palette |
 | Check Project Setup | `cInsight.setup` | Command Palette |
-| Open View… | `cInsight.openView` | Command Palette; Editor context menu |
+| Open View… | `cInsight.openView` | Command Palette; Editor context menu; View title |
 | Create Combined View | `cInsight.combinedViews.create` | Command Palette |
 | Manage Combined View | `cInsight.combinedViews.manage` | Command Palette |
 | About | `cInsight.about` | Command Palette |
@@ -830,15 +832,22 @@ This section is generated from `package.json`. The table lists Command Palette, 
 | Open Results Window | `cInsight.textSearch.openResults` | Command Palette; Search & Replace title |
 | Go Back | `cInsight.history.back` | Navigation History title |
 | Go Forward | `cInsight.history.forward` | Navigation History title |
+| Expand All | `cInsight.callers.expandAll` | Callers title |
 | Collapse All | `cInsight.callers.collapseAll` | Callers title |
+| Expand All | `cInsight.callees.expandAll` | Callees title |
 | Collapse All | `cInsight.callees.collapseAll` | Callees title |
+| Expand All | `cInsight.supertypes.expandAll` | Supertypes title |
 | Collapse All | `cInsight.supertypes.collapseAll` | Supertypes title |
+| Expand All | `cInsight.subtypes.expandAll` | Subtypes title |
 | Collapse All | `cInsight.subtypes.collapseAll` | Subtypes title |
+| Expand All | `cInsight.includes.expandAll` | Includes title |
 | Collapse All | `cInsight.includes.collapseAll` | Includes title |
+| Expand All | `cInsight.includedBy.expandAll` | Included By title |
 | Collapse All | `cInsight.includedBy.collapseAll` | Included By title |
 | Collapse All | `cInsight.references.collapseAll` | Command Palette; References title |
 | Collapse All | `cInsight.symbols.collapseAll` | Document Symbols title |
 | Collapse All | `cInsight.status.collapseAll` | Project Diagnostics title |
+| Expand All | `cInsight.bookmarks.expandAll` | Bookmarks title |
 | Collapse All | `cInsight.bookmarks.collapseAll` | Bookmarks title |
 | Expand All | `cInsight.references.expandAll` | Command Palette; References title |
 | Expand All | `cInsight.symbols.expandAll` | Document Symbols title |

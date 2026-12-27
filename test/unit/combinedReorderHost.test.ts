@@ -61,7 +61,7 @@ describe("combined pane header parity", () => {
       assert(!primary().includes("callers.expandAll"));
       await h.manager.receive(1,h.surface,{type:"paneMenu",role:"callers"});
       assert.deepEqual(Array.from(h.picks.at(-1), (e:any)=>e.command).filter(Boolean),
-        ["cInsight.callers.exportText","cInsight.callers.exportJson","cInsight.callers.exportMermaid"]);
+        ["cInsight.openView","cInsight.callers.exportText","cInsight.callers.exportJson","cInsight.callers.exportMermaid"]);
       await h.manager.receive(1,h.surface,{type:"manage",action:"menu"});
       assert.deepEqual(Array.from(h.picks.at(-1),(e:any)=>e.action),["rename","equal","delete"]);
     } finally { h.manager.dispose(); }
