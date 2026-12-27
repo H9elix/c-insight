@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.15
+
+- Choose **Open View…** from a view’s title menu to open another C Insight view or manage combinations. Standalone and combined panes share the same button order, and pane menus no longer repeat visible actions.
+- Press `Ctrl+F` in a result tree to filter as you type. References searches all results from the current query, including later pages. Callers and Callees search loaded branches even when collapsed and show the path to each match. Press `Esc` to restore the previous expansion state.
+- Pins show the lock state without taking up a row. Refresh a pinned Context, Code Preview, References, Callers or Callees view to follow the editor cursor just in that view and keep it pinned.
+- Tree views toggle between Collapse All and Expand All. Expand All reopens loaded branches without fetching new levels. Expand to Depth changes to Stop while a call tree is expanding.
+- Copy code, the file path or the path with a line number from one Code Preview menu. Returning to the editor closes the menu. Moving over the preview header no longer triggers hover expansion in combined views.
+- Project Diagnostics distinguishes actions from information with subtly raised buttons, or outlines in high-contrast themes. Fixed the missing Open Results Window icon in Search & Replace and narrow buttons in combined views.
+
 ## 0.25.14
 
 - Code Preview adds a Source Dark preset. All four palettes support 39 customizable color categories, including function definitions, parameters, variables by scope, function pointers, macros and format placeholders.
