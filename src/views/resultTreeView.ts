@@ -1,7 +1,7 @@
 import { logger } from "../diagnostics/logger";
 import { createHash, randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { COMMANDS, INTERNAL_COMMANDS, ViewId } from "../ids";
+import { COMMANDS, INTERNAL_COMMANDS, VIEWS, ViewId } from "../ids";
 import { readConfiguration } from "../configuration/configuration";
 import { MutableTreeProvider, TreeNode } from "./treeNode";
 import { ResultTreeDescription, ResultTreeModel } from "./resultTreeModel";
@@ -221,6 +221,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
       hideCollapseAll: this.options.hideCollapseAll,
       trackInteraction: this.options.trackInteraction,
       callTree: !!this.options.callLayout,
+      diagnosticActions: this.id === VIEWS.STATUS,
       treeControls: !!(this.options.filterLoadedChildren || this.options.sharedFilter),
       clearTitle: this.options.clearTitle ?? vscode.l10n.t("Clear filter"),
       noMatchesTitle: this.options.noMatchesTitle ?? vscode.l10n.t("No matching results"),

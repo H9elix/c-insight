@@ -16,6 +16,8 @@ interface Inspection {
   input?: Record<string, string>;
   menu?: Record<string, string>;
   selected?: Record<string, string>;
+  action?: Record<string, string>;
+  info?: Record<string, string>;
   controls?: Record<string, string>;
   scrollbar: Record<string, string>;
   background?: string;
@@ -60,6 +62,8 @@ window.addEventListener('message',event=>{
     input:properties(input,['font-family','font-size','color','background-color','border-color']),
     menu:properties(document.getElementById('menu'),['color','background-color','border-color']),
     selected:properties(selectedRow,['color','background-color']),
+    action:properties(document.querySelector('#canvas .row.action .label'),['color','background-color','border-color','border-width','box-shadow','height']),
+    info:properties(document.querySelector('#canvas .row:not(.action) .label'),['box-shadow','border-width']),
     controls:properties(document.querySelector('button'),['font-family','font-size','color','background-color']),
     scrollbar:{...properties(scroll,['scrollbar-color']),...properties(scroll,['background-color'],'::-webkit-scrollbar-thumb'),
       corner:properties(scroll,['background-color'],'::-webkit-scrollbar-corner')?.['background-color']},
@@ -127,6 +131,7 @@ export async function verifyCombinedTheme(): Promise<void> {
       lightPreview: previewHtml.replace(/(<style id="preview-colors">)[\s\S]*?(<\/style>)/,`$1${previewColorStyle("fixed-light",{}).css}$2`),
       sourcePreview: previewHtml.replace(/(<style id="preview-colors">)[\s\S]*?(<\/style>)/,`$1${previewColorStyle("source-dark",{}).css}$2`),
       symbols: renderResultTreeWebview({nonce,cspSource:combined.webview.cspSource,iconsUri:"",label:"Symbols",collapseTitle:"Collapse",filterTitle:"Filter",expandTitle:"Expand",collapseNodeTitle:"Collapse",persistentFilter:true}),
+      status: renderResultTreeWebview({nonce,cspSource:combined.webview.cspSource,iconsUri:"",label:"Diagnostics",collapseTitle:"Collapse",filterTitle:"Filter",expandTitle:"Expand",collapseNodeTitle:"Collapse",diagnosticActions:true}),
       workspaceSymbols: renderSymbolSearchWebview({nonce,cspSource:combined.webview.cspSource,placeholder:"Search",clearTitle:"Clear",resultsLabel:"Symbols"}),
     };
     const natives = new Map<string,vscode.WebviewPanel>();
@@ -147,6 +152,14 @@ export async function verifyCombinedTheme(): Promise<void> {
     await combined.webview.postMessage({type:"layout",title:"Theme",hover:false,layout:{views:roles,ratios:roles.map(()=>1),direction:"horizontal"},
       panes:Object.entries(documents).map(([role,document])=>({role,title:role,actions:[],generation:1,html:embeddedDocument(html(document),nonce,1)}))});
     await wait(()=>ready.size===1+roles.length*2,`Theme renderers did not load: ${[...ready]}`);
+    for(const role of ["status","symbols"]){
+      const message={type:"state",rows:[
+        {id:"info",label:"Information",depth:0,filterText:"keep this query"},
+        {id:"action",label:"Open settings",depth:0,actionable:true,filterText:"keep this query"},
+      ]};
+      await natives.get(role)!.webview.postMessage(message);
+      await combined.webview.postMessage({type:"panePost",role,generation:1,message});
+    }
     const seeds = new Map<string,Inspection>();
     for(const role of roles)seeds.set(role,await inspect(combined,role,true));
     const themes = [
@@ -174,6 +187,16 @@ export async function verifyCombinedTheme(): Promise<void> {
         assert.deepEqual(embedded.input,native.input,`${theme}: ${role} input differs`);
         assert.deepEqual(embedded.menu,native.menu,`${theme}: ${role} menu differs`);
         assert.deepEqual(embedded.selected,native.selected,`${theme}: ${role} selection differs`);
+        if(role==="status"||role==="symbols"){
+          assert.deepEqual(embedded.action,native.action,`${theme}: ${role} action appearance differs`);
+          assert.deepEqual(embedded.info,native.info,`${theme}: ${role} information row differs`);
+          assert.equal(embedded.info?.["box-shadow"],"none");
+          assert.equal(embedded.info?.["border-width"],"0px");
+          assert.equal(embedded.action?.["border-width"],"1px");
+          const raised=role==="status"&&!kind.startsWith("vscode-high-contrast");
+          assert.equal(embedded.action["box-shadow"].includes("inset"),raised,`${theme}: ${role} relief`);
+          if(role==="status")assert.equal(embedded.action["border-color"]==="rgba(0, 0, 0, 0)",raised,`${theme}: diagnostic border`);
+        }
         assert.deepEqual(embedded.controls,native.controls,`${theme}: ${role} toolbar typography differs`);
         assert.deepEqual(embedded.scrollbar,native.scrollbar,`${theme}: ${role} scrollbar differs`);
         assert.equal(embedded.scrollbar["background-color"],"rgb(55, 84, 111)",`${theme}: scrollbar must use the public theme color`);

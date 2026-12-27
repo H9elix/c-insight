@@ -636,7 +636,7 @@ Pins indicate locking without adding a row. Call trees place Pin, Refresh, Expan
 
 Document Symbols, References, Bookmarks, Project Diagnostics, Callers, Callees, Supertypes, Subtypes, Includes and Included By show Collapse All when any branch is open. Once folded, Expand All restores only already loaded branches. The button disappears if there are no branches to act on. Use a single arrow or Expand to Depth to request new levels.
 
-Project Diagnostics provides Refresh, Copy Report, Export JSON and Expand/Collapse All. Open the engine, index or database group for maintenance actions. Activate button-like rows by click, Enter or Space. Moving the selection with arrow keys does not execute a repair.
+Project Diagnostics provides Refresh, Copy Report, Export JSON and Expand/Collapse All. Open the engine, index or database group for maintenance actions. Actions appear as slightly raised buttons, or outlined buttons in high-contrast themes. Click a button or press Enter or Space to run it. Moving the selection with arrow keys does not execute a repair.
 
 ### 7.4 Cross-compilation
 

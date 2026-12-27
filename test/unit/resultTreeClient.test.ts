@@ -176,7 +176,7 @@ describe("custom result tree browser interaction", () => {
     h.filterKey("Escape"); assert.equal(h.messages.at(-1).query, "");
   });
 
-  it("does not execute actions on arrow focus or repeat the second click", () => {
+  it("runs actions once per click, Enter or Space, never on arrow focus or the second click", () => {
     const h = harness();
     h.receive({type:"state",rows:[{id:"fix",label:"Fix",actionable:true}]});
     h.dispatch("keydown",h.elements.get("tree")!,{key:"ArrowDown"});
@@ -185,6 +185,8 @@ describe("custom result tree browser interaction", () => {
     assert(!h.messages.some(m => m.type==="activate"));
     h.dispatch("click", row); h.dispatch("click", row, {detail:2});
     assert.equal(h.messages.filter(m => m.type==="activate").length,1);
+    for (const key of ["Enter", " "]) h.dispatch("keydown", h.elements.get("tree")!, {key});
+    assert.deepEqual(h.messages.filter(m => m.type==="activate").map(m => m.id), ["fix","fix","fix"]);
   });
 
   it("switches call layouts locally and keeps navigation separate from expanding and filtering", () => {

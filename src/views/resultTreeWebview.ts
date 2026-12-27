@@ -62,8 +62,26 @@ interface ResultTreeWebviewOptions {
   noMatchesTitle?: string;
   trackInteraction?: boolean;
   callTree?: boolean;
+  diagnosticActions?: boolean;
   treeControls?: boolean;
 }
+
+const diagnosticActionStyles = `
+    .row.action .label { border-color: var(--vscode-contrastBorder, currentColor); }
+    #tree:focus-visible .row.action.selected { outline-color: var(--vscode-list-focusOutline, var(--vscode-focusBorder)); }
+    @media (forced-colors: none) {
+      body:is(.vscode-dark, .vscode-light) .row.action .label {
+        border-color: transparent;
+        box-shadow: inset 0 1px rgba(255,255,255,.16), inset 0 -1px rgba(0,0,0,.16), 0 1px 1px rgba(0,0,0,.14);
+      }
+      body:is(.vscode-dark, .vscode-light) .row.action:hover .label {
+        background: color-mix(in srgb, var(--vscode-button-secondaryBackground), white 8%);
+      }
+      body:is(.vscode-dark, .vscode-light) .row.action:active .label {
+        box-shadow: inset 0 1px 2px rgba(0,0,0,.28), inset 0 -1px rgba(255,255,255,.1);
+      }
+    }
+`;
 
 export function renderResultTreeWebview(options: ResultTreeWebviewOptions): string {
   const escape = (text: string): string => text.replaceAll("&", "&amp;")
@@ -112,6 +130,7 @@ export function renderResultTreeWebview(options: ResultTreeWebviewOptions): stri
     #menu button { display: block; width: 100%; padding: 5px 9px; text-align: left; color: inherit; }
     #menu button:hover, #menu button:focus { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
     @media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none !important; } }
+    ${options.diagnosticActions ? diagnosticActionStyles : ""}
     ${options.callTree ? horizontalCallStyles : ""}
   </style></head><body>
   <div id="toolbar" ${options.persistentFilter ? "" : "hidden"} data-ci-hover-pause data-tree-controls="${!!options.treeControls}" data-persistent-filter="${!!options.persistentFilter}" data-track-interaction="${!!options.trackInteraction}" data-select-first-match="${!!options.selectFirstMatchOnFilter}">
