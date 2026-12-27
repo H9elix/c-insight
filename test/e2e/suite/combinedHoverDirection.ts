@@ -59,6 +59,11 @@ export async function verifyCombinedHoverDirection(requestCount:()=>Promise<numb
       await reset();await content("preview");await control("preview","header");const cancelled=await browser();await pause(550);
       assert.equal((await browser()).hovered,-1,"Entering controls must cancel a pending dwell");
       assert.deepEqual(dimensions(await browser()),dimensions(cancelled));
+      await reset();
+      const beforeGutter=await browser();
+      await control("preview","gutter");await pause(550);
+      assert.equal((await browser()).hovered,-1,"Preview right gutter must not start expansion");
+      assert.deepEqual(dimensions(await browser()),dimensions(beforeGutter));
       // Entering headers freezes the current pixels rather than finishing or reversing an animation.
       await content("preview");await wait(async()=>(await browser()).hovered===0,"Preview did not expand");await pause(60);
       await control("preview","header");const frozen=await browser();await browser({action:"staleContent",role:"preview"});await pause(500);

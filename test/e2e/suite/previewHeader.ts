@@ -13,6 +13,7 @@ interface Inspection {
   top: number; left: number; firstLine: number; lastLine: number; sourceColor: string; kindColor: string;
   buttonVisible: boolean; controlsLeft: number; targetVisible: boolean; targetTop: number; lineHeight: number;
   count: string; steps: number; candidatesVisible: boolean;
+  copyOpen: boolean; edgesProtected: boolean;
 }
 
 const PROBE = String.raw`
@@ -26,10 +27,14 @@ window.addEventListener('message',event=>{
   }
   if(message.action==='load')requestMore(message.direction);
   if(message.action==='focusLast')document.querySelector('.controls button:last-child').focus();
+  if(message.action==='copyMenu')document.getElementById('copy-toggle').click();
+  if(message.action==='loseFocus')window.dispatchEvent(new Event('blur'));
   const bounds=header.getBoundingClientRect(),box=code.getBoundingClientRect(),controls=document.querySelector('.controls'),controlBox=controls.getBoundingClientRect();
   const lastButton=controls.lastElementChild.getBoundingClientRect(),target=code.querySelector('.line.target')?.getBoundingClientRect();
   const candidates=document.querySelector('.candidates'),groupBox=candidates.getBoundingClientRect();
   headerTestApi.postMessage({type:'headerInspection',request:message.request,result:{
+    copyOpen:!document.getElementById('copy-menu').hidden && document.getElementById('copy-toggle').getAttribute('aria-expanded')==='true',
+    edgesProtected:[1,document.body.clientWidth-2].every(x=>!!document.elementFromPoint(x,bounds.top+bounds.height/2)?.closest('[data-ci-hover-pause]')),
     count:candidates.querySelector('.candidate-list').textContent,steps:candidates.querySelectorAll('.candidate-step:not([hidden])').length,
     candidatesVisible:!candidates.hidden&&groupBox.width>0&&groupBox.right<=candidates.parentElement.getBoundingClientRect().right+1,
     headerHeight:bounds.height,codeTop:box.top,codeBottom:box.bottom,height:document.documentElement.clientHeight,width:document.body.clientWidth,
@@ -119,6 +124,9 @@ export async function verifyPreviewHeader(): Promise<void> {
     const baseline = new Map<string, Inspection>();
     for (const name of ["native", "combined"] as const) {
       const value = await inspect(name); baseline.set(name, value);
+      assert(value.edgesProtected, `Header gutter can trigger expansion in ${name}`);
+      assert((await inspect(name, {action:"copyMenu"})).copyOpen);
+      assert(!(await inspect(name, {action:"loseFocus"})).copyOpen, `Copy menu survived blur in ${name}`);
       assert.equal(value.line, ":181"); assert.equal(value.symbol, 'header_symbol <unsafe> "value"');
       assert.equal(value.count, "2/2 ▾"); assert.equal(value.steps, 2);
       const narrow = await inspect(name, {width: 160, action: "focusLast"});

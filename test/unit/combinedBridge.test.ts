@@ -15,7 +15,8 @@ describe("embedded presentation bridge", () => {
     const messages:any[]=[],listeners=new Map<string,(event:any)=>void>();
     const body=themeBody([]);let now=100;
     const parent={document:{body,documentElement:{style:{length:0}}},getComputedStyle:()=>({length:0}),postMessage:(value:unknown)=>messages.push(value)};
-    const window={addEventListener:()=>undefined,getSelection:()=>""};
+    let selection = "";
+    const window={addEventListener:()=>undefined,getSelection:()=>selection};
     runInNewContext(`(${FRAME_BRIDGE})(3,{})`,{parent,window,performance:{timeOrigin:1000,now:()=>now},
       document:{body,documentElement:{style:{setProperty:()=>undefined}},getElementById:()=>undefined,addEventListener:(name:string,fn:(event:any)=>void)=>listeners.set(name,fn)}});
     const event=(protectedArea:boolean,type="pointermove")=>({type,screenX:10,screenY:20,buttons:0,target:{closest:(selector:string)=>selector==="[data-ci-hover-pause]"&&protectedArea?{}:null}});
@@ -24,6 +25,9 @@ describe("embedded presentation bridge", () => {
     now+=80;listeners.get("pointermove")!(event(false));assert.equal(messages.at(-1).payload.protected,false);assert.equal(messages.at(-1).payload.move,true);
     listeners.get("focusin")!(event(true,"focusin"));assert.equal(messages.at(-1).payload.protected,true);
     listeners.get("selectionchange")!({});assert.equal(messages.at(-1).payload.protected,undefined,"Selection evidence must not clear pointer protection");
+    selection="selected text";
+    now+=80;listeners.get("pointermove")!(event(false));assert.equal(messages.at(-1).payload.busy,true);
+    selection="";listeners.get("selectionchange")!({});assert.equal(messages.at(-1).payload.busy,false);
   });
   it("keeps API state local and accepts host messages only from its owning window", () => {
     const messages: any[] = [], delivered: any[] = [];

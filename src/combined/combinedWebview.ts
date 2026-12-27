@@ -211,6 +211,8 @@ function applyHoverTiming(value){
   if(next.leaveDelay!==previous.leaveDelay&&leaveTimer!==undefined)scheduleLeave();
 }
 function outerActivity(event){
+  // Only the child document knows whether this pixel is content or a toolbar.
+  if(event.target.tagName==='IFRAME')return;
   const protectedArea=!!event.target.closest?.('#bar,.pane header,.splitter');
   const activity={move:event.type==='pointermove',x:event.screenX,y:event.screenY,busy:!!event.buttons,protected:protectedArea,at:performance.timeOrigin+performance.now()};
   const pane=event.target.closest?.('.pane');
@@ -350,7 +352,8 @@ window.addEventListener('message',event=>{
     else if(message.action==='staleContent')consider(message.role,{move:true,x:message.x||9999,y:120,busy:false,protected:false,at:lastActivityAt-10});
     else if(message.action==='controlPointer'){
       const child=item?.iframe.contentDocument;
-      const target=message.target==='bar'?barActions.lastElementChild:message.target==='header'?item?.element.querySelector('header button:last-child'):
+      const target=message.target==='gutter'?child?.elementFromPoint(child.documentElement.clientWidth-2,12):
+        message.target==='bar'?barActions.lastElementChild:message.target==='header'?item?.element.querySelector('header button:last-child'):
         message.target==='content'?child?.querySelector('.code,#tree,#results'):child?.querySelector('[data-ci-hover-pause] '+(message.target==='input'?'input':'button'));
       if(target)for(const type of ['pointerover','pointermove'])target.dispatchEvent(new PointerEvent(type,{bubbles:true,screenX:message.x||200,screenY:100,clientX:10,clientY:10}));
     }

@@ -1414,7 +1414,8 @@ function htmlDocument(
       font-size: var(--vscode-font-size);
       font-weight: var(--vscode-font-weight);
     }
-    .header { box-sizing: border-box; flex: none; height: calc(1.5em + 16px); padding: 4px 0; container-type: inline-size; }
+    /* Cover the body's gutters too: the entire row must pause combined-pane hover. */
+    .header { box-sizing: border-box; flex: none; height: calc(1.5em + 16px); margin-inline: -8px; padding: 4px 8px; container-type: inline-size; }
     .heading { display: flex; height: 100%; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
     .title {
       display: flex; align-items: center; min-width: 0; flex: 1; overflow: hidden;
@@ -1890,6 +1891,11 @@ function htmlDocument(
     });
     for (const name of ['pointerdown','focusin']) document.addEventListener(name, event => {
       if (!copyMenu.hidden && !copyMenu.contains(event.target) && !copyButton.contains(event.target)) closeCopyMenu(false);
+    });
+    // Focus can leave this document entirely (editor, another pane, or application).
+    window.addEventListener('blur', () => closeCopyMenu(false));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) closeCopyMenu(false);
     });
     document.querySelector('.heading')?.addEventListener('click', event => {
       const action = event.target.closest && event.target.closest('button[data-action]');
