@@ -643,12 +643,12 @@
       {
         "command": "cInsight.callers.expandToDepth",
         "title": "%command.cInsight.callers.expandToDepth.title%",
-        "icon": "$(expand-all)"
+        "icon": "$(layers)"
       },
       {
         "command": "cInsight.callees.expandToDepth",
         "title": "%command.cInsight.callees.expandToDepth.title%",
-        "icon": "$(expand-all)"
+        "icon": "$(layers)"
       },
       {
         "command": "cInsight.callHierarchy.stopExpansion",
@@ -712,12 +712,12 @@
       {
         "command": "cInsight.supertypes.expandToDepth",
         "title": "%command.cInsight.supertypes.expandToDepth.title%",
-        "icon": "$(expand-all)"
+        "icon": "$(layers)"
       },
       {
         "command": "cInsight.subtypes.expandToDepth",
         "title": "%command.cInsight.subtypes.expandToDepth.title%",
-        "icon": "$(expand-all)"
+        "icon": "$(layers)"
       },
       {
         "command": "cInsight.typeHierarchy.stopExpansion",
@@ -771,12 +771,12 @@
       {
         "command": "cInsight.includes.expandToDepth",
         "title": "%command.cInsight.includes.expandToDepth.title%",
-        "icon": "$(expand-all)"
+        "icon": "$(layers)"
       },
       {
         "command": "cInsight.includedBy.expandToDepth",
         "title": "%command.cInsight.includedBy.expandToDepth.title%",
-        "icon": "$(expand-all)"
+        "icon": "$(layers)"
       },
       {
         "command": "cInsight.includes.stopExpansion",
@@ -875,7 +875,7 @@
       {
         "command": "cInsight.textSearch.openResults",
         "title": "%command.cInsight.textSearch.openResults.title%",
-        "icon": "$(open-in-editor)"
+        "icon": "$(open-preview)"
       },
       {
         "command": "cInsight.history.back",

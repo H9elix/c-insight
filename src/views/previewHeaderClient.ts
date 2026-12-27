@@ -30,7 +30,7 @@ export const PREVIEW_HEADER_CLIENT = String.raw`
       status.title = message;
       status.setAttribute('aria-label', message);
       const symbol = status.querySelector('.status-symbol'), label = status.querySelector('.status-label');
-      symbol.textContent = error ? '⚠' : loading ? '◌' : 'ⓘ';
+      symbol.className = 'status-symbol codicon codicon-' + (error ? 'warning' : loading ? 'loading' : 'info');
       label.hidden = !error;
       label.textContent = error ? text.loadingFailed : '';
       const announcement = document.getElementById('preview-announcement');

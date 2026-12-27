@@ -1430,7 +1430,7 @@ function htmlDocument(
     .preview-symbol { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .separator { flex: none; color: var(--vscode-descriptionForeground); }
     .controls { display: flex; flex: 0 1 auto; min-width: 0; max-width: 60%; height: 100%; align-items: center; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background) transparent; }
-    .controls button { flex: none; white-space: nowrap; }
+    .controls button { flex: none; white-space: nowrap; min-width: 22px; height: 22px; padding: 3px; }
     button {
       font: inherit;
       border: 0; padding: 2px 5px; color: var(--vscode-foreground);
@@ -1500,7 +1500,8 @@ function htmlDocument(
     .sem-mod-deprecated { text-decoration: line-through; }
     .sem-mod-readonly { font-style: italic; }
     .preview-status { display: inline-flex; align-items: center; flex: none; gap: 3px; max-width: 6em; color: var(--vscode-descriptionForeground); white-space: nowrap; }
-    .status-symbol { display: inline-block; }
+    .status-symbol { display: inline-block; padding: 3px; color: var(--vscode-foreground); }
+    .preview-status.error .status-symbol { color: inherit; }
     .status-label { overflow: hidden; text-overflow: ellipsis; font-size: .9em; }
     .preview-status.error { color: var(--vscode-errorForeground); }
     .preview-status.loading .status-symbol { animation: preview-spin 1s linear infinite; }
@@ -1526,13 +1527,13 @@ function htmlDocument(
         <span class="location"${header.fileName ? "" : " hidden"}><span class="preview-file">${escapeHtml(header.fileName)}</span><span class="preview-line">${escapeHtml(header.line)}</span></span>
       </div>
       <div class="controls">
-        <button data-action="back" title="${text.back}"${controls.back ? "" : " disabled"}>←</button>
-        <button data-action="forward" title="${text.forward}"${controls.forward ? "" : " disabled"}>→</button>
+        <button data-action="back" class="codicon codicon-arrow-left" title="${text.back}" aria-label="${text.back}"${controls.back ? "" : " disabled"}></button>
+        <button data-action="forward" class="codicon codicon-arrow-right" title="${text.forward}" aria-label="${text.forward}"${controls.forward ? "" : " disabled"}></button>
         <button data-action="toggleLock" title="${controls.locked ? text.unlock : text.lock}" aria-label="${controls.locked ? text.unlock : text.lock}" aria-pressed="${controls.locked}" class="codicon codicon-${controls.locked ? "pinned" : "pin"}"></button>
         <button id="copy-toggle" title="${text.copy}" aria-label="${text.copy}" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu"><span class="codicon codicon-copy"></span>▾</button>
-        <button data-action="openCurrent" title="${text.open}">↗</button>
+        <button data-action="openCurrent" class="codicon codicon-link-external" title="${text.open}" aria-label="${text.open}"></button>
       </div>
-      <span class="preview-status" role="img" tabindex="0"${nonce ? "" : " hidden"}><span class="status-symbol" aria-hidden="true">ⓘ</span><span class="status-label" aria-hidden="true" hidden></span></span>
+      <span class="preview-status" role="img" tabindex="0"${nonce ? "" : " hidden"}><span class="status-symbol codicon codicon-info" aria-hidden="true"></span><span class="status-label" aria-hidden="true" hidden></span></span>
     </div>
   </div>
   <div id="copy-menu" role="menu" aria-label="${text.copy}" data-ci-hover-pause hidden>

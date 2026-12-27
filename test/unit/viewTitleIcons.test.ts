@@ -9,6 +9,7 @@ interface CommandContribution {
 
 interface ViewTitleMenu {
   command: string;
+  when: string;
   group?: string;
 }
 
@@ -21,6 +22,8 @@ const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
 
 describe("view title icon contract", () => {
   it("gives every primary view-title action a Theme Icon", () => {
+    const css = readFileSync("node_modules/@vscode/codicons/dist/codicon.css", "utf8");
+    const used = new Map<string, string>();
     const commands = new Map(
       manifest.contributes.commands.map((command) => [
         command.command,
@@ -40,6 +43,11 @@ describe("view title icon contract", () => {
         /^\$\([a-z0-9-]+\)$/,
         `Primary view-title action falls back to text: ${action.command}`,
       );
+      const icon = contribution.icon!.slice(2, -1);
+      assert(css.includes(".codicon-" + icon + ":before"), `Missing codicon: ${action.command} (${icon})`);
+      const key = action.when.split(" && ")[0] + ":" + icon;
+      assert(!used.has(key), `Duplicate icon for ${action.command} and ${used.get(key)}`);
+      used.set(key, action.command);
     }
   });
 });

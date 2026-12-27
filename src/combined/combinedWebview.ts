@@ -20,6 +20,7 @@ export function renderCombinedWebview(nonce: string, cspSource: string, iconsUri
   .pane{display:flex;flex-direction:column;flex:none;overflow:hidden;transition:flex-basis var(--ci-combined-animation-duration,200ms) ease;min-width:0;min-height:0;outline:1px solid var(--vscode-contrastBorder,transparent);outline-offset:-1px}.pane header{display:flex;align-items:center;gap:2px;min-height:27px;padding:2px 3px;color:var(--vscode-sideBarSectionHeader-foreground,var(--vscode-foreground));background:var(--vscode-sideBarSectionHeader-background);border-bottom:1px solid var(--vscode-panel-border)}.title{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}.actions{display:flex;overflow-x:auto;flex-shrink:1}.pane iframe{border:0;width:100%;flex:1;min-height:0;background:var(--vscode-sideBar-background)}.pane.collapsed iframe{visibility:hidden;pointer-events:none}
   .splitter{flex:0 0 5px;cursor:col-resize;background:var(--vscode-panel-border)}.vertical>.splitter{cursor:row-resize}.splitter:hover,.splitter:focus{background:var(--vscode-focusBorder)}#panes.dragging .pane{transition:none}#panes.dragging iframe{pointer-events:none}#empty{margin:14px;line-height:1.6}#empty[hidden]{display:none}
   .pane.collapsed iframe{display:none}#panes:not(.vertical)>.pane.collapsed header{height:100%;flex-direction:column}#panes:not(.vertical)>.pane.collapsed .title{writing-mode:vertical-rl}#panes:not(.vertical)>.pane.collapsed .actions{display:none}
+  .actions button{min-width:22px;min-height:22px}
   .vscode-reduce-motion .pane{transition:none}
   #panes.hover-freeze .pane{transition:none}
   .title{cursor:grab;user-select:none;touch-action:none}#panes:has(>.pane:only-child) .title{cursor:default}
@@ -125,7 +126,7 @@ const barActions=document.getElementById('bar-actions');
 barActions.append(
   button('add',labels.add,()=>post({type:'manage',action:'add'})),
   button('layout',labels.direction,()=>post({type:'manage',action:'direction'})),
-  button('expand-all',labels.hover,()=>post({type:'manage',action:'hover'})),
+  button('screen-full',labels.hover,()=>post({type:'manage',action:'hover'})),
   button('gear',labels.manage,()=>post({type:'manage',action:'menu'})));
 // Native focus may leave a partly visible icon clipped. Scroll this toolbar only.
 barActions.addEventListener('focusin',event=>{
@@ -240,7 +241,7 @@ function render(message){
   document.getElementById('name').title=message.title;
   document.documentElement.classList.toggle('combined-vertical',layout.direction==='vertical');
   document.getElementById('bar').setAttribute('aria-orientation',layout.direction==='vertical'?'horizontal':'vertical');
-  const toggle=document.getElementById('bar').querySelector('.codicon-expand-all');toggle.setAttribute('aria-pressed',String(hoverEnabled));
+  const toggle=barActions.querySelector('.codicon-screen-full');toggle.setAttribute('aria-pressed',String(hoverEnabled));
   container.classList.toggle('vertical',layout.direction==='vertical');
   for(const [role,item] of frames)if(!layout.views.includes(role)){item.element.remove();frames.delete(role);delete paneState[role];}
   for(const pane of message.panes){

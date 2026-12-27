@@ -60,12 +60,14 @@ describe("compact preview header", () => {
   it("exposes loading/error details and announcements without reserving a footer", () => {
     const page = browser();
     page.updatePreviewStatus("Lines 2–80 / 200 · Scroll for more context");
-    assert.equal(page.node(".status-symbol").textContent, "ⓘ"); assert(page.node(".status-label").hidden);
+    assert.match(page.node(".status-symbol").className, /codicon-info$/); assert(page.node(".status-label").hidden);
     page.updatePreviewStatus("Loading earlier source lines…", false, true);
     assert(page.node(".preview-status").classList.contains("loading"));
+    assert.match(page.node(".status-symbol").className, /codicon-loading$/);
     assert.equal(page.node("preview-announcement").textContent, "Loading earlier source lines…");
     page.updatePreviewStatus("Source loading failed: <failure>", true);
     assert(page.node(".preview-status").classList.contains("error")); assert(!page.node(".preview-status").classList.contains("loading"));
+    assert.match(page.node(".status-symbol").className, /codicon-warning$/);
     assert.equal(page.node(".status-label").textContent, "Loading failed"); assert(!page.node(".status-label").hidden);
     assert.equal(page.node(".preview-status").attributes["aria-label"], "Source loading failed: <failure>");
     page.updatePreviewStatus("Lines 1–200 / 200 · Complete file");
@@ -84,6 +86,7 @@ describe("compact preview header", () => {
     const positions = ["back","forward","toggleLock","copy-toggle","openCurrent","preview-status"].map(key => heading.indexOf('"' + key + '"'));
     assert(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])));
     assert(heading.includes('controls.locked ? "pinned" : "pin"'));
+    for (const icon of ["arrow-left", "arrow-right", "link-external", "info"]) assert(heading.includes("codicon-" + icon));
     assert.equal(provider.match(/role="menuitem" data-action="copy/g)?.length, 3);
   });
 
