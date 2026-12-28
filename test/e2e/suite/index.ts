@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { verifyMacroCallerRepositoryRegressions } from "./macroCallerRegressions";
 import { verifyEditorNavigationHistory } from "./editorNavigationRegressions";
 import { verifyPreviewColors } from "./previewColorRegressions";
+import { verifyPreviewHistory } from "./previewHistory";
 import { verifyDocumentSymbolSearch } from "./documentSymbolSearch";
 import { verifyFilterFirst } from "./filterFirst";
 
@@ -321,6 +322,7 @@ async function runClangdAcceptance(): Promise<void> {
   await vscode.commands.executeCommand("cInsight.callHierarchy.stopExpansion");
 
   assert.ok(references.length >= 2);
+  await verifyPreviewHistory(document, 6, position, "add");
   await verifyEditorNavigationHistory();
   await verifyPreviewColors();
   await verifyDocumentSymbolSearch();

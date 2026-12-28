@@ -55,6 +55,8 @@ export const CONTEXT_KEYS = {
   BUILTIN_ENGINE: "cInsight.builtinEngine",
   CONTEXT_PINNED: "cInsight.pinned",
   PREVIEW_LOCKED: "cInsight.previewLocked",
+  HISTORY_CAN_BACK: "cInsight.historyCanBack",
+  HISTORY_CAN_FORWARD: "cInsight.historyCanForward",
   PROJECT_FILES_LOCKED: "cInsight.projectFilesLocked",
   DOCUMENT_SYMBOLS_LOCKED: "cInsight.documentSymbolsLocked",
   REFERENCES_PINNED: "cInsight.referencesPinned",

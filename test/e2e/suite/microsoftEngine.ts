@@ -2,6 +2,7 @@ import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { verifyEditorNavigationHistory } from "./editorNavigationRegressions";
 import { verifyPreviewColors } from "./previewColorRegressions";
+import { verifyPreviewHistory } from "./previewHistory";
 
 export async function run(): Promise<void> {
   const configuration = vscode.workspace.getConfiguration("cInsight");
@@ -54,6 +55,7 @@ export async function run(): Promise<void> {
       "microsoft",
     );
     await verifyMemberCallerScope(workspace);
+    await verifyPreviewHistory(document, 6, new vscode.Position(10, addColumn + 1), "add");
     await verifyEditorNavigationHistory();
     await verifyPreviewColors();
   } finally {

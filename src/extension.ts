@@ -131,6 +131,7 @@ export async function activate(
     includeRepository,
     bookmarks,
     output,
+    navigationHistory,
   );
   const views = new ViewRegistry(
     analysis,
@@ -168,9 +169,18 @@ export async function activate(
       else views.preferPresentation(`cInsight.${role}` as ViewId, tree);
     },
     flags: () => ({...views.presentationFlags(), [CONTEXT_KEYS.CONTEXT_PINNED]: controller.isPinned,
+      [CONTEXT_KEYS.HISTORY_CAN_BACK]: navigationHistory.canBack,
+      [CONTEXT_KEYS.HISTORY_CAN_FORWARD]: navigationHistory.canForward,
       [CONTEXT_KEYS.PROJECT_FILES_LOCKED]: projectFiles.isLocked}),
   }, viewDiscovery.registerView);
   context.subscriptions.push(combinedViews);
+  const updateHistoryActions = () => {
+    void vscode.commands.executeCommand("setContext", CONTEXT_KEYS.HISTORY_CAN_BACK, navigationHistory.canBack);
+    void vscode.commands.executeCommand("setContext", CONTEXT_KEYS.HISTORY_CAN_FORWARD, navigationHistory.canForward);
+    combinedViews.refreshActions();
+  };
+  context.subscriptions.push(navigationHistory.onDidChangeAvailability(updateHistoryActions));
+  updateHistoryActions();
   context.subscriptions.push(views.callers.onDidChangeTreeData(() => combinedViews.refreshActions()));
   const databaseLog = new DatabaseLog(context.extensionPath, output);
   const projectDiagnostics = new ProjectDiagnostics(

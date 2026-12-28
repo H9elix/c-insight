@@ -234,7 +234,7 @@
   "configuration.cInsight.references.groupBy.description": "引用视图持久保存的分组模式。",
   "configuration.cInsight.references.autoExpandGroups.description": "发布分组引用结果时自动展开全部引用分组。默认关闭。",
   "configuration.cInsight.history.maximumEntries.description": "当前 VS Code 会话保留的导航历史最大条目数。",
-  "configuration.cInsight.history.mergeConsecutiveDuplicates.description": "合并位置、模式和来源均相同的连续导航记录。",
+  "configuration.cInsight.history.mergeConsecutiveDuplicates.description": "合并位置、模式和来源均相同的连续编辑器导航记录。重复显示同一预览始终只计一步。",
   "configuration.cInsight.symbolSearch.groupBy.description": "符号搜索视图持久保存的分组模式。",
   "configuration.cInsight.bookmarks.sortBy.description": "每个分组内书签持久保存的排序模式。",
   "configuration.cInsight.session.restore.description": "自动保存并恢复当前文件夹或多根工作区的 C Insight 浏览状态。",

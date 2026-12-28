@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import type { BookmarkExplorer } from "../../../src/bookmarks/bookmarkExplorer";
 import type { CallHierarchyRepository } from "../../../src/callHierarchy/callHierarchyRepository";
-import type { NavigationHistoryExplorer } from "../../../src/history/navigationHistoryExplorer";
+import { NavigationHistoryExplorer } from "../../../src/history/navigationHistoryExplorer";
 import type { IncludeHierarchyRepository } from "../../../src/includeHierarchy/includeHierarchyRepository";
 import type { LocationResult } from "../../../src/models/types";
 import type { RelationshipGraphModel } from "../../../src/relationshipGraph/graphModel";
@@ -53,10 +53,8 @@ export async function verifyEditorNavigationHistory(): Promise<void> {
     uri: targetUri,
     range: new vscode.Range(destination, destination.translate(0, 5)),
   };
-  const preview = new CodePreviewProvider(
-    {} as AnalysisService,
-    {} as NavigationHistoryExplorer,
-  );
+  const history = new NavigationHistoryExplorer();
+  const preview = new CodePreviewProvider({} as AnalysisService, history);
   const previewProbe = preview as unknown as PreviewNavigationProbe;
   // Exercise the real Webview message handlers without browser timing or any
   // semantic query: only a document and a known graph location are needed.
@@ -68,6 +66,7 @@ export async function verifyEditorNavigationHistory(): Promise<void> {
     {} as IncludeHierarchyRepository,
     {} as BookmarkExplorer,
     new InsightLogger(output),
+    history,
   );
   const graphProbe = graph as unknown as {
     model: RelationshipGraphModel;
@@ -171,6 +170,7 @@ export async function verifyEditorNavigationHistory(): Promise<void> {
     console.log("Editor navigation regressions passed: closed/open target view state, tree activation, Code Preview, graph navigation, same-file Back/Forward, and collapsed carets.");
   } finally {
     preview.dispose();
+    history.dispose();
     graph.dispose();
     output.dispose();
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");

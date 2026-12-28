@@ -101,6 +101,7 @@ export function boundWorkspaceSessionSnapshot(
     snapshot.history &&
     snapshot.history.entries.length > 20
   ) {
+    const active = snapshot.history.entries.find(item => item.id === snapshot.history?.currentId);
     snapshot.history.entries = snapshot.history.entries.slice(-20);
     if (
       snapshot.history.currentId !== undefined &&
@@ -108,8 +109,11 @@ export function boundWorkspaceSessionSnapshot(
         (entry) => entry.id === snapshot.history?.currentId,
       )
     ) {
-      snapshot.history.currentId =
-        snapshot.history.entries.at(-1)?.id;
+      if (active?.visit === "automatic" || active?.visit === "manual") {
+        snapshot.history.entries[0] = active;
+      } else {
+        snapshot.history.currentId = snapshot.history.entries.at(-1)?.id;
+      }
     }
     dropped.push("older Navigation History entries");
     byteLength = size();

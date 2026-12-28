@@ -24,6 +24,7 @@ import { verifyIndexMaintenance } from "./builtinMaintenance";
 import { verifyRuntimeEngineConfiguration } from "./builtinConfiguration";
 import { verifyPreviewCandidates } from "./previewCandidates";
 import { verifyBuiltinPreviewTextMate } from "./builtinPreviewTextMate";
+import { verifyPreviewHistory } from "./previewHistory";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
@@ -83,6 +84,7 @@ export async function run(): Promise<void> {
   const definitions = await analysis.definition(main.uri, position);
   await verifyBuiltinEditor(main, position);
   assert.equal(definitions.length, 1); assert.equal(definitions[0].uri.toString(), vscode.Uri.joinPath(root, "api.c").toString());
+  await verifyPreviewHistory(main, 0, position, "report");
   const expectedCache = builtinCacheLocation([{ uri: root.toString(), fsPath: root.fsPath }]);
   await builtin.flush();
   progress.dispose();

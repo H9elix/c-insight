@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as vscode from "vscode";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
-import type { NavigationHistoryExplorer } from "../../../src/history/navigationHistoryExplorer";
+import { NavigationHistoryExplorer } from "../../../src/history/navigationHistoryExplorer";
 import type { LocationResult } from "../../../src/models/types";
 import { CodePreviewProvider } from "../../../src/views/codePreviewProvider";
 
@@ -12,12 +12,10 @@ export async function verifyPreviewColors(): Promise<void> {
   const previousColors = config.inspect("tokenColors")?.globalValue;
   const noQueries = new Proxy({}, { get: (_, key) =>
     key === "setup" ? undefined : key === "analysisEngine" ? "clangd" : assert.fail(`A style update must not access analysis.${String(key)}`) });
-  const preview = new CodePreviewProvider(
-    noQueries as AnalysisService,
-    { canBack: false, canForward: false } as NavigationHistoryExplorer,
-  );
+  const history = new NavigationHistoryExplorer();
+  const preview = new CodePreviewProvider(noQueries as AnalysisService, history);
   const probe = preview as unknown as {
-    state: { mode: string; title: string; location: LocationResult };
+    state: { mode: string; title: string; location: LocationResult; visit: {source: string} };
     rendered: unknown;
     locked: boolean;
     semanticTokens: Map<string, unknown>;
@@ -46,7 +44,7 @@ export async function verifyPreviewColors(): Promise<void> {
   preview.resolveWebviewView(view as unknown as vscode.WebviewView);
   assert.equal(htmlWrites, 1, "The initial empty preview must render before style changes");
   htmlWrites = 0; // Exclude the initial, target-free shell.
-  probe.state = { mode: "definition", title: "add", location: {
+  probe.state = { visit: {source: "selection"}, mode: "definition", title: "add", location: {
     uri, range: new vscode.Range(2, 0, 2, 3),
   } };
   probe.semanticTokensFor = async () => { tokenRequests++; return new Map(); };
@@ -117,6 +115,7 @@ export async function verifyPreviewColors(): Promise<void> {
     console.log("Code Preview color regressions passed: initial presets, custom/reset colors, style-only updates, retained caches/state/lock, hidden views, and ready synchronization.");
   } finally {
     preview.dispose();
+    history.dispose();
     visibility.dispose();
     disposed.dispose();
     received.dispose();

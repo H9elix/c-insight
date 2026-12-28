@@ -54,7 +54,7 @@
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
 | 预览定义、语义令牌与 HTML/CSS | 011–021、024、049 | `builtinIndex`、`test:e2e:builtin` 核对符号分类、缓存切片和预览叠加；`codePreview`、`previewHeader`、`previewCandidates`、`previewColors`、`definitionLocation`、`previewClearGuard`、`previewOwnership`、`previewRange`；内置宿主验证 TextMate 跨行、UTF-16 与配色类别；E2E 含真实原生／组合单行头部、加载状态、窄栏及受控配色回归，见[头部验证](code-preview-header.zh-CN.md)；编译宏原始定义与预览选择路径另查 049；主题、滚轮与空白双击人工检查 |
-| 结果树、导航、固定、节点投影 | 022–028、043、048 | `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`；真实导航历史 E2E |
+| 结果树、导航、固定、节点投影 | 022–028、043、048、076 | `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`、`navigationHistory`；[预览历史宿主测试](../../test/e2e/suite/previewHistory.ts)与编辑器原生历史分别验证 |
 | 局部变量、初始化与函数引用 | 009–010、027–031、034、063 | [共用样例](../../test/fixtures/call-ownership/main.c)与 `npm run test:e2e:call-ownership`：设置 `CINSIGHT_TEST_CLANGD20` 为 clangd 20+ 可执行文件的绝对路径，准备微软 C/C++ 扩展，或用 `C_INSIGHT_CALL_ENGINE` 单选引擎。查询第 17 行 `local` 应显示第 11 行定义并能继续展开到 `main`，第 12、16、17 行是使用点。显式查询 `run` 的被调用者，`target` 应列出第 11、14、16、18、19 行。另手测折叠、切换符号、隐藏、固定、导出和节点上限。 |
 | 字段调用者、宏、引用分类 | 029–034、048–049、058、063 | `memberCallerScopeModel`、`memberCallerRepositoryWiring`、`macroCallerScopeModel`、`macroCallerRepositoryWiring`、`referenceModel`、`referenceExplorerWiring`；双引擎、宏仓库 E2E 与编译参数宏场景；内置索引函数式宏与同名变量优先级另查 `builtinIndex`、`builtinWorker` 和内置宿主回归 |
 | 自动刷新、资源、取消、包含层次 | 035–039、049、067 | `cursorRefreshModel`、`cursorSymbolEvidence`、`navigationDemand`、`requestScheduler`、`lruPromiseCache`、`includeModel`；计数、压力、按方向查询及宏证据共享验证。打开 DEBUG 输出并选中日志，确认没有重复编辑和选区抑制日志，切回源码后正常跟随 |
@@ -209,7 +209,7 @@ C_INSIGHT_FFMPEG_WORKSPACE=/path/to/FFmpeg npm run test:e2e:ffmpeg:microsoft
 
 48. 标题与筛选回归（CI-REG-025、026、042、043、048、053、074、075）：并排打开独立与组合视图，逐项对照图标顺序、收纳菜单去重和展开/停止按钮。固定符号 A 后选择 B，单独刷新引用或调用者，确认只有点击的视图改查 B，图钉保持固定；空白位置保留结果。验证 Ctrl+F 可见已加载的折叠后代及其祖先、引用可匹配未翻页结果、Esc 恢复树；对照工程诊断的普通信息行和操作按钮，深浅主题下按钮轻微凸起，悬停、按下时位置保持不变，高对比度主题下以边框代替阴影。键盘焦点应清楚，方向键不能执行操作，单击、Enter 或空格各执行一次。代码预览可复制选区、路径及路径和行号。点击编辑器应自动关闭复制菜单；沿预览标题边缘移动不触发展开，有选区时暂停伸缩。分组书签及层次树全部折叠后可展开已加载分支，不增加语义请求。
 
-49. 预览内后退（[CI-REG-076](historical-issues.zh-CN.md#ci-reg-076)）：分别从空历史和已有引用记录开始，用编辑器光标触发函数定义 A 的自动预览，在预览内单击类型名进入 B。检查预览后退能否回到 A、前进能否回到 B，主编辑器光标应保持不动。对照从其他位置手动选择 A 的情况，并在导航历史中核对记录和当前游标。
+49. 预览内后退（[CI-REG-076](historical-issues.zh-CN.md#ci-reg-076)）：分别从空历史和已有引用记录开始，让编辑器光标触发第 32 行的函数定义预览。横向和纵向滚动，在第 39 行单击类型名进入定义。后退一次应恢复原阅读区域并高亮第 39 行的类型名，第 32 行不单独停留，前进应回到类型定义。主编辑器光标保持不动。在独立和组合视图中交替使用两处箭头，检查自动预览、手动预览各记一次，跳过“仅编辑器”记录。重载窗口后核对多层路径、返回位置及前进分支。关闭滚动恢复后仍应定位到第 39 行。
 
 ## 7. 新问题登记模板与维护流程
 

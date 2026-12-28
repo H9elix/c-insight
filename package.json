@@ -879,11 +879,13 @@
       },
       {
         "command": "cInsight.history.back",
+        "enablement": "cInsight.historyCanBack",
         "title": "%command.cInsight.history.back.title%",
         "icon": "$(arrow-left)"
       },
       {
         "command": "cInsight.history.forward",
+        "enablement": "cInsight.historyCanForward",
         "title": "%command.cInsight.history.forward.title%",
         "icon": "$(arrow-right)"
       },

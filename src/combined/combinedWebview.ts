@@ -9,6 +9,7 @@ export function renderCombinedWebview(nonce: string, cspSource: string, iconsUri
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' ${cspSource}; script-src 'nonce-${nonce}'; style-src ${cspSource} 'unsafe-inline'; font-src ${cspSource} blob:; img-src ${cspSource} data:;">
   <link rel="stylesheet" href="${escapeHtml(iconsUri)}">
   <style>
+  button:disabled{opacity:.45;cursor:default;background:transparent}
   *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}body{padding:0;color:var(--vscode-foreground);background:var(--vscode-sideBar-background);font:var(--vscode-font-size) var(--vscode-font-family);display:flex;flex-direction:row}
   button{color:inherit;background:transparent;border:0;border-radius:3px;padding:3px;cursor:pointer;flex:none}button:hover{background:var(--vscode-toolbar-hoverBackground)}button:focus-visible{outline:1px solid var(--vscode-focusBorder)}button[aria-pressed=true]{background:var(--vscode-toolbar-activeBackground);color:var(--vscode-list-highlightForeground)}
   #bar{display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 36px;width:36px;min-height:0;padding:3px 2px;overflow:hidden;border-right:1px solid var(--vscode-panel-border)}
@@ -262,7 +263,11 @@ function render(message){
       element.append(header,iframe);item={element,iframe,actions,generation:-1};frames.set(pane.role,item);
       if(paneState[pane.role]?.collapsed){element.classList.add('collapsed');collapse.className='codicon codicon-chevron-right';collapse.setAttribute('aria-expanded','false');post({type:'collapse',role:pane.role,collapsed:true});}
     }
-    item.actions.replaceChildren(...pane.actions.filter(action=>action.primary).map(action=>button(action.icon||'circle-outline',action.title,()=>post({type:'action',role:pane.role,command:action.command}))));
+    item.actions.replaceChildren(...pane.actions.filter(action=>action.primary).map(action=>{
+      const control=button(action.icon||'circle-outline',action.title,()=>post({type:'action',role:pane.role,command:action.command}));
+      control.disabled=!!action.disabled;
+      return control;
+    }));
     if(item.generation!==pane.generation){
       item.generation=pane.generation;
       // The host supplies nonce-normalized trusted HTML, not source text or arbitrary URLs.

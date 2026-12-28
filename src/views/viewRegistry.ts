@@ -285,6 +285,10 @@ export class ViewRegistry implements vscode.Disposable {
           : id === VIEWS.REFERENCES ? { sharedFilter: this.referenceExplorer, filterTitle: vscode.l10n.t("Match source text, file name, or path") }
           : id === VIEWS.BOOKMARKS ? { sharedFilter: bookmarks, filterTitle: vscode.l10n.t("Match bookmark name, group, file path, or symbol") }
           : { filterLoadedChildren: true });
+      if (id === VIEWS.HISTORY && treeView instanceof WebviewResultTree) {
+        history.setVisible(treeView.effectiveVisible);
+        this.lifecycle.track(treeView.onDidChangeEffectiveVisibility(({visible}) => history.setVisible(visible)));
+      }
       if (id === VIEWS.SYMBOLS && treeView instanceof WebviewResultTree) {
         this.documentSymbolFollow = new ResultTreeFollowController(treeView, {
           target: opened => this.documentSymbolFollowTarget(opened),

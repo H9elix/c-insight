@@ -11,6 +11,7 @@ function entry(
   title = `symbol${line}`,
 ): NavigationHistoryInput {
   return {
+    visit: "manual",
     uri: "file:///workspace/main.cpp",
     range: {
       start: { line, character: 1 },
@@ -51,11 +52,51 @@ describe("navigation history", () => {
     assert.ok(next.id > second.id);
   });
 
-  it("retains duplicates when merging is disabled", () => {
+  it("retains explicit editor duplicates when merging is disabled", () => {
     const store = new NavigationHistoryStore(20, false);
-    store.add(entry(1));
-    store.add(entry(1));
+    store.add({...entry(1), visit: "editor"});
+    store.add({...entry(1), visit: "editor"});
     assert.equal(store.all.length, 2);
+  });
+
+  it("returns to the clicked word, skips editor actions and preserves each visit across reload", () => {
+    const store = new NavigationHistoryStore(20, true);
+    const a = store.add({...entry(31), visit: "automatic"});
+    const editor = store.add({...entry(9), visit: "editor"});
+    assert.equal(store.current?.id, a.id);
+    const b = store.add(entry(207), 12, {id: a.id, range: entry(38).range, title: "Timer"});
+    assert.equal(store.all.length, 3);
+    const restored = new NavigationHistoryStore(20, true);
+    restored.restore(JSON.parse(JSON.stringify(store.all)), b.id);
+    assert.equal(restored.select(editor.id), undefined);
+    assert.equal(restored.back()?.id, a.id);
+    assert.equal(restored.current?.returnPoint?.range.start.line, 38);
+    assert.equal(restored.current?.range.start.line, 31);
+    assert.equal(restored.canBack, false);
+    restored.add({...entry(6), visit: "editor"});
+    assert.equal(restored.forward()?.id, b.id);
+    restored.back();
+    restored.add(entry(38));
+    assert.equal(restored.canForward, true, "same displayed location must not erase forward history");
+    restored.add(entry(7));
+    assert.equal(restored.canForward, false);
+    assert.deepEqual(restored.all.map(e => e.range.start.line), [31, 9, 6, 7]);
+  });
+
+  it("replays distinct visible targets only, including a declaration followed by its definition", () => {
+    const store = new NavigationHistoryStore(20, false);
+    store.restore([{...entry(4), visit: undefined, id: 3, timestamp: 42}]);
+    const a = store.add({...entry(1), mode: "declaration", visit: "automatic"});
+    store.add(entry(1));
+    store.add(entry(5));
+    const last = store.add(entry(1));
+    assert.equal(store.all.length, 4);
+    assert.notEqual(last.id, a.id);
+    assert.equal(store.back()?.range.start.line, 5);
+    assert.equal(store.back()?.id, a.id);
+    assert.equal(store.canBack, false);
+    assert.equal(store.select(last.id)?.id, last.id);
+    assert.equal(store.canForward, false);
   });
 
   it("enforces the maximum entry count", () => {
@@ -68,6 +109,32 @@ describe("navigation history", () => {
       store.all.map((item) => item.range.start.line),
       [2, 3, 4],
     );
+  });
+
+  it("skips unavailable entries in both directions until manually selected", () => {
+    const store = new NavigationHistoryStore(20, true);
+    const a = store.add(entry(1));
+    const missing = store.add(entry(2));
+    const b = store.add(entry(3));
+    store.markUnavailable(missing);
+    assert.equal(store.back()?.id, a.id);
+    assert.equal(store.forward()?.id, b.id);
+    store.select(missing.id);
+    assert.equal(store.forward()?.id, b.id);
+    assert.equal(store.back()?.id, missing.id);
+  });
+
+  it("keeps distinct scroll offsets on repeated visits and discards malformed snapshots", () => {
+    const store = new NavigationHistoryStore(20, true);
+    const first = store.add(entry(1));
+    const scroll = {startLine: 0, endLine: 20, anchorLine: 4, anchorOffset: 3, scrollLeft: 15};
+    first.scroll = scroll;
+    store.add(entry(2)).scroll = {...scroll, anchorLine: 21};
+    store.add(entry(1)).scroll = {...scroll, scrollLeft: 27};
+    store.restore(store.all);
+    assert.equal(store.current?.scroll?.scrollLeft, 27);
+    assert.equal(store.back()?.scroll, undefined);
+    assert.deepEqual(store.back()?.scroll, scroll);
   });
 
   it("supports back, forward, selection, and branch truncation", () => {

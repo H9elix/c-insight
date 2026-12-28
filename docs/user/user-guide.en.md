@@ -317,7 +317,17 @@ Included By finds workspace files that include the selected file. Run Show Inclu
 
 ### 3.10 Navigation History
 
-Navigation History lists explicit browsing locations in reverse chronological order. Automatic cursor following does not add records. Single-click restores a preview; double-click opens that location. Its cursor is shared with Code Preview Back/Forward, while VS Code editor Back/Forward remains separate. History and its source filter are restored when the corresponding workspace-session option is enabled.
+Navigation History shows the newest entries first and marks the current preview. Back and Forward in both views follow the order in which Code Preview displayed source locations. VS Code editor navigation is independent.
+
+- **Automatic preview** records locations shown after moving the editor cursor with the mouse or arrow keys. A declaration and a subsequent definition at a different location count as two visits if both were displayed.
+- **Manual preview** records locations shown after selecting a result, switching candidates or following a definition inside Code Preview.
+- **Editor only** records locations opened directly in the editor through C Insight. **Legacy entry** identifies older records with no display information. Both are skipped by the arrows. Click one to preview it as a new visit.
+
+If a function starts on line 32 and you click a type on line 39 to follow its definition, Back returns to line 39 and highlights the type. Line 32 is not an extra stop. Scrolling, recoloring, repeated displays of the same target and simultaneous standalone and combined previews do not add steps.
+
+Click a previous preview to select it without adding a visit. Forward remains available until you preview a new location. Double-click or press Enter to open the entry in the editor without moving the preview cursor. Filtering by source affects only the list. Clear Navigation History clears both sets of arrows. If a file or line is unavailable, C Insight warns and skips it. Click the entry to retry.
+
+With `cInsight.session.restore` and `cInsight.session.persistNavigationHistory` enabled (the defaults), a valid workspace snapshot restores the order, return locations, cursor and source filter. Disabling `cInsight.codePreview.restoreScrollPositions` still returns to the clicked symbol without restoring scroll offsets.
 
 <a id="view-bookmarks"></a>
 

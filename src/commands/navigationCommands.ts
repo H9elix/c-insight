@@ -41,12 +41,12 @@ export function registerNavigationCommands(
     if (!location?.uri || !location.range) return;
     const document = await openSourceDocument(location.uri, location.range);
     assertSourceLocation(document, location.range);
-    if (candidate.contextValue !== "historyLocation") {
-      history.record(location, candidate.previewMode ?? "reference",
-        candidate.previewTitle ?? candidate.label ?? "Location", "selection");
-    }
     await showEditorLocation(document, location.range,
       candidate.contextValue === "projectFile" ? projectFileOpenOptions(location.uri) : undefined);
+    if (candidate.contextValue !== "historyLocation") {
+      history.record(location, candidate.previewMode ?? "reference",
+        candidate.previewTitle ?? candidate.label ?? "Location", "editor");
+    }
   });
   register(INTERNAL_COMMANDS.ACTIVATE_TREE_LOCATION, async (
     value: unknown,
@@ -64,16 +64,14 @@ export function registerNavigationCommands(
       : treeClicks.classify(key, readConfiguration().navigationDoubleClickInterval);
     if (intent === "preview" || intent === "open") treeClicks.reset();
     let location = node.location;
-    let mode = (node.previewMode ?? "reference") as PreviewMode;
-    let title = node.previewTitle ?? node.label;
-    let source = explicitPreviewSource(node.navigationSource);
+    const mode = (node.previewMode ?? "reference") as PreviewMode;
+    const title = node.previewTitle ?? node.label;
+    const source = explicitPreviewSource(node.navigationSource);
     if (node.historyEntryId !== undefined) {
-      const selected = history.select(node.historyEntryId);
+      const selected = history.entry(node.historyEntryId);
       if (!selected) return;
+      if (activation === "preview") return preview.showHistoryEntry(selected);
       location = history.entryLocation(selected);
-      mode = selected.mode;
-      title = selected.title;
-      source = "history";
     }
     logger.debug("Navigation", () => `tree action=${activation} target=${logger.file(location.uri.fsPath)}:${location.range.start.line + 1}`);
     if (activation === "preview") {
@@ -85,6 +83,7 @@ export function registerNavigationCommands(
     try {
       await openEditorLocation(location, node.contextValue === "projectFile" ? projectFileOpenOptions(location.uri) : undefined);
       controller.completeProgrammaticNavigation(navigation);
+      if (node.historyEntryId === undefined) history.record(location, mode, title, "editor");
     } catch (error) {
       controller.cancelProgrammaticNavigation(navigation);
       throw error;
@@ -105,10 +104,9 @@ export function registerNavigationCommands(
     }
     const editor = vscode.window.activeTextEditor;
     const range = editor?.document.getWordRangeAtPosition(editor.selection.active);
-    history.record(locations[0], "definition",
-      range && editor ? editor.document.getText(range) : "Definition", "selection");
     await vscode.commands.executeCommand(COMMANDS.OPEN_LOCATION, {
-      location: locations[0], contextValue: "historyLocation",
+      location: locations[0], previewMode: "definition",
+      previewTitle: range && editor ? editor.document.getText(range) : "Definition",
     });
   });
 }

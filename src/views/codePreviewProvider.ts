@@ -8,8 +8,13 @@ import { CONTEXT_KEYS, INTERNAL_COMMANDS, VIEWS } from "../ids";
 import { AnalysisService } from "../analysis/analysisService";
 import { NavigationHistoryExplorer } from "../history/navigationHistoryExplorer";
 import {
+  isPreview,
+  NavigationHistoryEntry,
   NavigationMode,
   NavigationSource,
+  PreviewDeparture,
+  PreviewScrollState,
+  replayTarget,
 } from "../history/navigationHistoryModel";
 import { LocationResult } from "../models/types";
 import type { PreviewSessionState } from "../session/workspaceSession";
@@ -44,6 +49,7 @@ export type PreviewMode = NavigationMode;
 export type ExplicitPreviewSource = Exclude<NavigationSource, "context">;
 
 interface PreviewState {
+  visit: PreviewVisit;
   mode: PreviewMode;
   title: string;
   location: LocationResult;
@@ -51,7 +57,18 @@ interface PreviewState {
   session?: number;
 }
 
+/** All presentations share a visit, but acknowledge their own HTML document. */
+interface PreviewVisit {
+  source: NavigationSource;
+  departure?: PreviewDeparture;
+  entryId?: number;
+  confirmed?: boolean;
+}
+
 interface RenderedDocument {
+  renderId: number;
+  visit: PreviewVisit;
+  ready?: boolean;
   document: vscode.TextDocument;
   version: number;
   startLine: number;
@@ -60,6 +77,7 @@ interface RenderedDocument {
 }
 
 interface PreviewMessage {
+  renderId?: unknown;
   action?: unknown;
   type?: unknown;
   session?: unknown;
@@ -90,14 +108,6 @@ export interface PreviewColorResult {
 interface SemanticTokenCacheEntry {
   promise: Promise<SemanticTokenDocument | SemanticFailure>;
   byteLength?: number;
-}
-
-interface PreviewScrollState {
-  startLine: number;
-  endLine: number;
-  anchorLine: number;
-  anchorOffset: number;
-  scrollLeft: number;
 }
 
 export class CodePreviewProvider
@@ -175,6 +185,9 @@ export class CodePreviewProvider
     if (!owner) this.disposables.push(this.syntax);
     this.semanticTokens = owner?.semanticTokens ?? new Map();
     if (!owner) this.disposables.push(
+      navigationHistory.onDidChangeAvailability(() => {
+        for (const view of this.allPresentations()) view.updateArrows();
+      }),
       vscode.window.onDidChangeActiveColorTheme(() => {
         this.refreshColors();
       }),
@@ -213,7 +226,11 @@ export class CodePreviewProvider
         }
       }),
       view.onDidChangeVisibility(() => {
-        if (view.visible && (!this.rendered || this.rendered.version !== this.rendered.document.version || !this.state || !sameDefinitionLocation(this.rendered.target, this.state.location))) void this.render();
+        if (view.visible && (!this.rendered || this.rendered.version !== this.rendered.document.version || this.rendered.visit !== this.state?.visit)) {
+          void this.render();
+        } else if (view.visible && this.rendered?.ready) {
+          this.confirmPreview();
+        }
         this.refreshColors();
         this.emitVisibility();
       }),
@@ -228,11 +245,12 @@ export class CodePreviewProvider
     title?: string,
     source: ExplicitPreviewSource = "selection",
     candidates?: PreviewCandidates,
+    departure?: PreviewDeparture,
   ): Promise<void> {
-    if (this.owner) return this.owner.showLocation(location, mode, title, source, candidates);
+    if (this.owner) return this.owner.showLocation(location, mode, title, source, candidates, departure);
     this.cancelDefinition();
     this.ownership.claimInteraction();
-    await this.applyLocation(location, mode, title, source, candidates);
+    await this.applyLocation(location, mode, title, source, candidates, departure);
   }
 
   async showContextLocation(
@@ -268,6 +286,7 @@ export class CodePreviewProvider
     title: string | undefined,
     source: NavigationSource,
     candidates?: PreviewCandidates,
+    departure?: PreviewDeparture,
   ): Promise<void> {
     this.pickerCancellation?.cancel();
     const generation = ++this.shared.locationGeneration;
@@ -281,17 +300,14 @@ export class CodePreviewProvider
       assertSourceLocation(document, location.range);
     }
     const next: PreviewState = {
+      visit: this.state && sameDefinitionLocation(this.state.location, location)
+        ? this.state.visit : {source, departure},
       location,
       mode,
       title: title ?? previewModeLabel(mode),
       candidates,
       session: candidates && (candidates === this.state?.candidates ? this.state.session : ++this.candidateSession),
     };
-    const sameTarget = this.state?.mode === mode &&
-      sameDefinitionLocation(this.state.location, location);
-    if (!sameTarget) {
-      this.navigationHistory.record(location, mode, next.title, source);
-    }
     this.state = next;
     // Even a metadata-only switch back to the visible target supersedes an in-flight render.
     for (const view of this.allPresentations()) view.renderGeneration++;
@@ -299,9 +315,41 @@ export class CodePreviewProvider
       sameDefinitionLocation(view.rendered.target, location) ? view.updateMetadata(next) : view.render()));
   }
 
+  private confirmPreview(): void {
+    const state = this.state;
+    const rendered = this.rendered;
+    if (!this.view?.visible || !state || !rendered || rendered.visit !== state.visit ||
+      rendered.document.version !== rendered.version) return;
+    const visit = state.visit;
+    if (!visit.confirmed) {
+      visit.confirmed = true;
+      if (visit.source === "history") {
+        if (visit.entryId !== undefined) this.navigationHistory.select(visit.entryId);
+      } else {
+        visit.entryId = this.navigationHistory.record(
+          state.location, state.mode, state.title, visit.source, visit.departure,
+        ).id;
+      }
+      visit.departure = undefined;
+    }
+    this.updateArrows();
+  }
+
+  private updateArrows(): void {
+    if (!this.view?.visible || !this.rendered?.ready) return;
+    void this.view.webview.postMessage({
+      type: "previewHistory", back: this.navigationHistory.canBack, forward: this.navigationHistory.canForward,
+    }).then(undefined, () => undefined);
+  }
+
   private async updateMetadata(state: PreviewState): Promise<void> {
     if (!this.view) {
       return;
+    }
+    // A → pending B → A: reuse the still-visible document, including its scroll.
+    if (this.rendered && this.rendered.visit !== state.visit) {
+      this.rendered.visit = state.visit;
+      if (this.rendered.ready) this.confirmPreview();
     }
     await this.view.webview.postMessage({
       type: "previewMetadata",
@@ -414,6 +462,7 @@ export class CodePreviewProvider
   handleDocumentChange(event: vscode.TextDocumentChangeEvent): void {
     this.presentations.forEach(view => view.handleDocumentChange(event));
     const document = event.document;
+    if (!this.owner && event.contentChanges.length) this.navigationHistory.invalidateScroll(document.uri.toString());
     if (!this.owner && event.contentChanges.length && this.state?.candidates?.includesFile(document.uri.toString())) {
       this.invalidateCandidates(true);
     }
@@ -498,7 +547,10 @@ export class CodePreviewProvider
       CONTEXT_KEYS.PREVIEW_LOCKED,
       this.locked,
     );
+    const current = this.navigationHistory.current;
+    const resume = current && sameDefinitionLocation(replayTarget(current), state);
     this.state = {
+      visit: resume ? {source: "history", entryId: current.id} : {source: "selection"},
       location: {
         uri: vscode.Uri.parse(state.uri),
         range: new vscode.Range(
@@ -535,6 +587,7 @@ export class CodePreviewProvider
   }
 
   private async receiveMessage(message: PreviewMessage): Promise<void> {
+    if (message.renderId !== undefined && message.renderId !== this.rendered?.renderId) return;
     switch (message.type) {
       case "setup":
         if (!this.state) await this.analysis.runSetupAction(message.action);
@@ -548,12 +601,16 @@ export class CodePreviewProvider
         break;
       case "previewReady":
         this.refreshColors();
+        if (this.rendered && message.renderId === this.rendered.renderId) {
+          this.rendered.ready = true;
+          this.confirmPreview();
+        }
         break;
       case "previewDefinition": {
         if (this.analysis.needsSetup) { this.analysis.suggestSetup(); break; }
         const position = this.validPosition(message);
         if (position) {
-          await this.followDefinition(position);
+          await this.followDefinition(position, this.readScrollState(message));
         }
         break;
       }
@@ -563,7 +620,13 @@ export class CodePreviewProvider
           this.ownership.claimInteraction();
           this.cancelDefinition();
           this.clearGuard.arm();
-          await openEditor(this.rendered.document, position);
+          const document = this.rendered.document;
+          const range = document.getWordRangeAtPosition(position) ?? new vscode.Range(position, position);
+          await openEditor(document, position);
+          if (!this.state || !sameDefinitionLocation(this.state.location, {uri: document.uri, range})) {
+            this.navigationHistory.record({uri: document.uri, range}, "reference",
+              document.getText(range) || vscode.workspace.asRelativePath(document.uri), "editor");
+          }
         }
         break;
       }
@@ -646,7 +709,7 @@ export class CodePreviewProvider
     return new vscode.Position(line, character);
   }
 
-  async followDefinition(position: vscode.Position): Promise<void> {
+  async followDefinition(position: vscode.Position, scroll?: PreviewScrollState): Promise<void> {
     if (this.disposed || !this.rendered) {
       return;
     }
@@ -657,6 +720,14 @@ export class CodePreviewProvider
     this.definitionCancellation = cancellation;
     this.shared.definitionOwner = this;
     const sourceDocument = this.rendered.document;
+    const visit = this.rendered.visit;
+    if (this.state?.visit !== visit || this.rendered.version !== sourceDocument.version) return;
+    const wordRange = sourceDocument.getWordRangeAtPosition(position);
+    const word = wordRange ? sourceDocument.getText(wordRange) : "";
+    const departure = visit.entryId === undefined ? undefined : {
+      id: visit.entryId, range: serializeRange(wordRange ?? new vscode.Range(position, position)),
+      title: word || this.state.title, scroll,
+    };
     const origin = previewOrigin(sourceDocument.uri, position);
     try {
       const definitions = await this.analysis.definition(
@@ -674,14 +745,13 @@ export class CodePreviewProvider
         logger.debug("Preview", () => `follow generation=${generation} discard=${definitions.length ? "stale" : "no-definition"}`);
         return;
       }
-      const wordRange = sourceDocument.getWordRangeAtPosition(position);
-      const word = wordRange ? sourceDocument.getText(wordRange) : "";
       await this.showLocation(
         definitions[0],
         "definition",
         word || "Definition",
         "interaction",
         new PreviewCandidates(origin, definitions),
+        departure,
       );
     } catch (error) {
       if (!cancellation.token.isCancellationRequested) {
@@ -755,21 +825,45 @@ export class CodePreviewProvider
   }
 
   async moveHistory(delta: -1 | 1): Promise<void> {
-    const entry =
-      delta < 0
-        ? this.navigationHistory.back()
-        : this.navigationHistory.forward();
-    if (!entry) {
-      return;
-    }
+    const entry = this.navigationHistory.adjacent(delta);
+    if (entry) await this.showHistoryEntry(entry, delta);
+  }
+
+  async showHistoryEntry(entry: NavigationHistoryEntry, delta?: -1 | 1): Promise<void> {
     this.ownership.claimInteraction();
     this.cancelDefinition();
-    this.state = {
-      location: this.navigationHistory.entryLocation(entry),
-      mode: entry.mode,
-      title: entry.title,
-    };
-    await this.renderAll();
+    const generation = this.shared.locationGeneration;
+    let candidate: NavigationHistoryEntry | undefined = entry;
+    let warned = false;
+    while (candidate) {
+      const location = this.navigationHistory.entryLocation(candidate);
+      try {
+        const document = await openSourceDocument(location.uri);
+        if (generation !== this.shared.locationGeneration || this.disposed) return;
+        if (location.range.start.line >= document.lineCount) throw new RangeError();
+        location.range = document.validateRange(location.range);
+      } catch {
+        if (generation !== this.shared.locationGeneration || this.disposed) return;
+        if (!warned) void vscode.window.showWarningMessage(vscode.l10n.t(
+          "C Insight: Cannot preview {file}:{line}. Check that the file and line still exist.",
+          {file: vscode.workspace.asRelativePath(location.uri), line: location.range.start.line + 1},
+        ));
+        warned = true;
+        this.navigationHistory.markUnavailable(candidate);
+        candidate = delta && this.navigationHistory.adjacent(delta, candidate.id);
+        continue;
+      }
+      if (!this.navigationHistory.entry(candidate.id)) return;
+      const {mode, title} = replayTarget(candidate);
+      if (!isPreview(candidate)) {
+        await this.applyLocation(location, mode, title, "selection");
+      } else {
+        this.state = {location, mode, title, visit: {source: "history", entryId: candidate.id}};
+        await this.renderAll();
+      }
+      if (!this.visible) await vscode.commands.executeCommand(VIEWS.PREVIEW + ".focus", {preserveFocus: true});
+      return;
+    }
   }
 
   private async copyCode(selection?: string): Promise<void> {
@@ -802,7 +896,7 @@ export class CodePreviewProvider
       this.view.webview.html = emptyHtml(this.analysis.setup);
       return;
     }
-    const { location } = this.state;
+    const { location, visit } = this.state;
     const trace = logger.trace("Preview", () => `render generation=${generation} target=${logger.file(location.uri.fsPath)}:${location.range.start.line+1}`);
     try {
       const document = await openSourceDocument(location.uri, location.range);
@@ -838,10 +932,12 @@ export class CodePreviewProvider
       );
       let { startLine, endLine } = initialRange;
       const scrollKey = previewScrollKey(this.state);
-      const savedScroll = config.get<boolean>("restoreScrollPositions", true)
-        ? this.scrollStates.get(scrollKey)
-        : undefined;
-      const restoredRange = savedScroll
+      const savedScroll = !config.get<boolean>("restoreScrollPositions", true) ? undefined
+        : visit.entryId !== undefined ? this.navigationHistory.entry(visit.entryId)?.scroll
+          : this.scrollStates.get(scrollKey);
+      const restoredRange = savedScroll && savedScroll.anchorLine < document.lineCount &&
+        savedScroll.anchorLine >= savedScroll.startLine && savedScroll.anchorLine <= savedScroll.endLine &&
+        savedScroll.anchorLine < savedScroll.startLine + maximumLoadedLines
         ? restorePreviewRange(
             savedScroll,
             document.lineCount - 1,
@@ -869,7 +965,7 @@ export class CodePreviewProvider
       }
       const tokens = typeof result === "string" ? undefined : result;
       const usage = { semantic: false };
-      this.rendered = { document, version: document.version, startLine, endLine, target: location };
+      this.rendered = { renderId: generation, visit, document, version: document.version, startLine, endLine, target: location };
       const lines = renderSourceLines(
         document,
         startLine,
@@ -891,6 +987,7 @@ export class CodePreviewProvider
         },
         {
           enabled: incrementalLoading,
+          renderId: generation,
           hasBefore: startLine > 0,
           hasAfter: endLine < document.lineCount - 1,
           startLine,
@@ -1099,10 +1196,12 @@ export class CodePreviewProvider
     }
   }
 
-  private saveScrollState(message: PreviewMessage): void {
+  private readScrollState(message: PreviewMessage): PreviewScrollState | undefined {
     if (
       !this.state ||
       !this.rendered ||
+      this.rendered.visit !== this.state.visit ||
+      this.rendered.version !== this.rendered.document.version ||
       !Number.isInteger(message.anchorLine) ||
       typeof message.anchorOffset !== "number" ||
       !Number.isFinite(message.anchorOffset) ||
@@ -1118,15 +1217,23 @@ export class CodePreviewProvider
     ) {
       return;
     }
-    const key = previewScrollKey(this.state);
-    this.scrollStates.delete(key);
-    this.scrollStates.set(key, {
+    return {
       startLine: this.rendered.startLine,
       endLine: this.rendered.endLine,
       anchorLine,
       anchorOffset: Math.max(0, message.anchorOffset),
       scrollLeft: Math.max(0, message.scrollLeft),
-    });
+    };
+  }
+
+  private saveScrollState(message: PreviewMessage): void {
+    const scroll = this.readScrollState(message);
+    if (!this.state || !scroll) return;
+    const id = this.state.visit.entryId;
+    if (id !== undefined) this.navigationHistory.saveScroll(id, scroll);
+    const key = previewScrollKey(this.state);
+    this.scrollStates.delete(key);
+    this.scrollStates.set(key, scroll);
     const maximum = vscode.workspace
       .getConfiguration("cInsight.codePreview")
       .get<number>("maximumScrollPositions", 100);
@@ -1364,6 +1471,7 @@ function htmlDocument(
   nonce: string,
   controls: { back: boolean; forward: boolean; locked: boolean },
   incremental: {
+    renderId?: number;
     enabled: boolean;
     hasBefore: boolean;
     hasAfter: boolean;
@@ -1551,6 +1659,7 @@ function htmlDocument(
   <div id="preview-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   ${nonce ? `<script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
+    const renderId = ${incremental.renderId ?? 0};
     const text = ${scriptText};
     ${PREVIEW_HEADER_CLIENT}
     let clickTimer;
@@ -1664,23 +1773,26 @@ function htmlDocument(
       return delta;
     }
     let scrollSaveTimer;
-    function saveScroll() {
+    function scrollPosition() {
       if (!codeContainer) return;
       const lines = codeContainer.querySelectorAll('.line[data-line]');
+      const firstTop = lines[0]?.offsetTop ?? 0;
       let anchor = lines[0];
       for (const line of lines) {
-        if (line.offsetTop + line.offsetHeight >= codeContainer.scrollTop) {
+        if (line.offsetTop - firstTop + line.offsetHeight > codeContainer.scrollTop) {
           anchor = line;
           break;
         }
       }
       if (!anchor) return;
-      vscode.postMessage({
-        type: 'saveScroll',
+      return {
         anchorLine: Number(anchor.dataset.line),
-        anchorOffset: Math.max(0, codeContainer.scrollTop - anchor.offsetTop),
+        anchorOffset: Math.max(0, codeContainer.scrollTop - (anchor.offsetTop - firstTop)),
         scrollLeft: codeContainer.scrollLeft
-      });
+      };
+    }
+    function saveScroll() {
+      vscode.postMessage({ type: 'saveScroll', renderId, ...scrollPosition() });
     }
     function scheduleScrollSave() {
       clearTimeout(scrollSaveTimer);
@@ -1722,6 +1834,11 @@ function htmlDocument(
       if (message.type === 'previewColors') {
         const style = document.getElementById('preview-colors');
         if (style && typeof message.css === 'string') style.textContent = message.css;
+        return;
+      }
+      if (message.type === 'previewHistory') {
+        document.querySelector('[data-action="back"]').disabled = !message.back;
+        document.querySelector('[data-action="forward"]').disabled = !message.forward;
         return;
       }
       if (message.type === 'previewMetadata') {
@@ -1787,7 +1904,8 @@ function htmlDocument(
         '.line[data-line="' + restoredScroll.anchorLine + '"]'
       );
       if (anchor) {
-        codeContainer.scrollTop = anchor.offsetTop + restoredScroll.anchorOffset;
+        const first = codeContainer.querySelector('.line[data-line]');
+        codeContainer.scrollTop = anchor.offsetTop - first.offsetTop + restoredScroll.anchorOffset;
         codeContainer.scrollLeft = restoredScroll.scrollLeft;
       }
     } else if (initialAnchorLine !== null && codeContainer) {
@@ -1844,16 +1962,17 @@ function htmlDocument(
       if (!window.getSelection().isCollapsed) return;
       const position = sourcePosition(event);
       if (!position) return;
+      const scroll = scrollPosition();
       clearTimeout(clickTimer);
       clickTimer = setTimeout(
-        () => vscode.postMessage({ type: 'previewDefinition', ...position }),
+        () => vscode.postMessage({ type: 'previewDefinition', renderId, ...position, ...scroll }),
         250
       );
     });
     document.querySelector('.code')?.addEventListener('dblclick', event => {
       clearTimeout(clickTimer);
       const position = sourcePosition(event, true);
-      if (position) vscode.postMessage({ type: 'openPosition', ...position });
+      if (position) vscode.postMessage({ type: 'openPosition', renderId, ...position });
     });
     const copyButton = document.getElementById('copy-toggle');
     const copyMenu = document.getElementById('copy-menu');
@@ -1909,12 +2028,13 @@ function htmlDocument(
       if (!action || action.disabled) return;
       const type = action.dataset.action;
       clearTimeout(clickTimer);
+      if (type === 'back' || type === 'forward') saveScroll();
       vscode.postMessage({
-        type,
+        type, renderId,
         session: Number(action.closest('.candidates')?.dataset.session)
       });
     });
-    vscode.postMessage({ type: 'previewReady' });
+    vscode.postMessage({ type: 'previewReady', renderId });
   </script>` : ""}
 </body>
 </html>`;

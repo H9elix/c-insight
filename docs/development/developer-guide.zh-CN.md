@@ -309,8 +309,8 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 
 | 文件 | 管理的功能 |
 | --- | --- |
-| `history/navigationHistoryModel.ts` | 历史记录、游标、前进/后退、分支截断、合并、上限和来源分类。 |
-| `history/navigationHistoryExplorer.ts` | 导航历史树数据、过滤、选择/打开和代码预览（Code Preview）共享游标，渲染交给统一结果树。 |
+| `history/navigationHistoryModel.ts` | 管理共享历史、返回位置及前进分支。箭头只遍历已显示的预览，跳过仅编辑器操作、旧版记录和不可用位置。 |
+| `history/navigationHistoryExplorer.ts` | 管理导航历史列表、来源筛选、按访问保存的滚动位置和按钮状态。列表可见时才生成树节点；代码预览（Code Preview）确认显示后提交记录或移动游标。 |
 | `bookmarks/bookmarkModel.ts` | 书签分组、排序、过滤、重命名、去重、导入导出和符号重定位算法。 |
 | `bookmarks/bookmarkExplorer.ts` | workspaceState 持久化、书签树数据、文件访问和命令交互，渲染交给统一结果树。 |
 | `symbols/symbolSearchModel.ts` | 工作区符号（Workspace Symbols）的过滤、类型/文件/目录分组和结果上限。 |

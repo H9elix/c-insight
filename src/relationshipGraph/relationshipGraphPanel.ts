@@ -39,6 +39,7 @@ import {
   renderGraphText,
 } from "./graphModel";
 import { sessionAfterPanelDispose } from "./graphSessionLifecycle";
+import type { NavigationHistoryExplorer } from "../history/navigationHistoryExplorer";
 
 type GraphMessage =
   | { type: "ready" }
@@ -116,6 +117,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
     private readonly includeRepository: IncludeHierarchyRepository,
     private readonly bookmarks: BookmarkExplorer,
     private readonly output: InsightLogger,
+    private readonly history: NavigationHistoryExplorer,
   ) {}
 
   async showAt(uri: vscode.Uri, position: vscode.Position): Promise<void> {
@@ -533,7 +535,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
   private async openNode(nodeId: string): Promise<void> {
     const node = this.model.node(nodeId);
     const location = nodeLocation(node);
-    if (!location) {
+    if (!node || !location) {
       return;
     }
     if (!(await this.locationAvailable(nodeId, location.uri))) {
@@ -544,6 +546,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
       preview: false,
       revealType: vscode.TextEditorRevealType.InCenterIfOutsideViewport,
     });
+    this.history.record(location, node.kind === "source" || node.kind === "header" ? "reference" : "definition", node.name, "editor");
   }
 
   private async locationAvailable(

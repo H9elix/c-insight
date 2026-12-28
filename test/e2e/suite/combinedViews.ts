@@ -10,6 +10,7 @@ import { verifyCombinedHoverSize } from "./combinedHoverSize";
 import { verifyCombinedViewportFollow } from "./combinedViewportFollow";
 import { verifyViewPickerCancellation, verifyViewPickerOpening } from "./viewDiscovery";
 import { verifyPreviewHeader } from "./previewHeader";
+import { verifyPreviewHistoryBrowser } from "./previewHistory";
 import { verifyFilterFirst } from "./filterFirst";
 
 interface Pane {role: string; visible: boolean; generation: number; acknowledged?: number}
@@ -44,6 +45,7 @@ export async function run(): Promise<void> {
   await extension.activate();
   await verifyViewPickerCancellation();
   await verifyPreviewHeader();
+  await verifyPreviewHistoryBrowser();
   await verifyCombinedTheme();
   await verifyFilterFirst();
   const layout = {enabled: true, title: "Browser", direction: "horizontal", views: ["symbols", "callers", "callees", "references", "preview"], ratios: [1, 1, 1, 1, 1]};

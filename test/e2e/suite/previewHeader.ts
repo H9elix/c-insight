@@ -81,7 +81,7 @@ export async function verifyPreviewHeader(): Promise<void> {
     if (message.type === "headerProbeReady") ready.add(name);
     else if (message.type === "headerProbeError") errors.push(message.detail);
     else if (message.type === "headerInspection") {pending.get(message.request)?.(message.result); pending.delete(message.request);}
-    else if (message.type === "loadMore" || message.type === "previewInteraction" || message.type === "saveScroll") received.fire(message);
+    else if (message.type === "loadMore" || message.type === "previewInteraction" || message.type === "saveScroll" || message.type === "previewReady") received.fire(message);
   };
   native.webview.onDidReceiveMessage(message => receive("native", message));
   combined.webview.onDidReceiveMessage(message => {
@@ -121,6 +121,7 @@ export async function verifyPreviewHeader(): Promise<void> {
       panes: [{role: "preview", title: "Preview", actions: [], generation: 1, html: embeddedDocument(document, nonce, 1)}]});
     await wait(() => {native.reveal(undefined, true); return ready.has("native") && ready.has("combined");}, "Preview documents did not initialize");
     live = true;
+    await wait(() => history.sessionState().entries.length === 1, "Native and embedded preview should confirm a single visit");
     const baseline = new Map<string, Inspection>();
     for (const name of ["native", "combined"] as const) {
       const value = await inspect(name); baseline.set(name, value);
@@ -147,6 +148,7 @@ export async function verifyPreviewHeader(): Promise<void> {
     }
     await provider.showLocation(location, "reference", "updated <symbol>");
     assert.equal(writes, initialWrites, "Metadata updates must not rebuild the source HTML");
+    assert.equal(history.sessionState().entries.length, 1, "Metadata updates must not add a visit");
     for (const name of ["native", "combined"] as const) {
       await wait(async () => (await inspect(name)).symbol === "updated <symbol>", "Metadata did not reach the compact header");
       const value = await inspect(name), before = seeded.get(name)!;

@@ -8,11 +8,11 @@ import { embeddedDocument, renderCombinedWebview } from "./combinedWebview";
 import { manifestLabel } from "./combinedManifest";
 import type { ViewRegistrar } from "../views/viewDiscovery";
 
-interface ManifestCommand { command: string; title: unknown; icon?: unknown }
+interface ManifestCommand { command: string; title: unknown; icon?: unknown; enablement?: string }
 interface ManifestMenu { command: string; when?: string; group?: string }
 interface Pane { view: EmbeddedView; tree?: WebviewResultTree; generation: number; sentGeneration?: number; acknowledged?: number; collapsed: boolean }
 interface Surface { view: vscode.WebviewView; nonce: string; ready: boolean; panes: Map<CombinedRole, Pane>; listeners: vscode.Disposable[]; publishTimer?: NodeJS.Timeout }
-interface PaneAction { command: string; title: string; icon?: string; primary: boolean }
+interface PaneAction { command: string; title: string; icon?: string; primary: boolean; disabled?: boolean }
 interface PresentationFactory {
   create(role: CombinedRole, view: EmbeddedView): WebviewResultTree | undefined;
   prefer(role: CombinedRole, tree: WebviewResultTree | undefined, view: EmbeddedView): void;
@@ -145,6 +145,7 @@ export class CombinedViewManager implements vscode.Disposable {
       if (!matchesPaneCondition(menu.when ?? "", id, flags)) continue;
       const command = this.commands.find(command => command.command === menu.command);
       if (command && !result.some(action => action.command === command.command)) result.push({command: command.command,
+        disabled: command.enablement ? !matchesPaneCondition(command.enablement, id, flags) : undefined,
         title: manifestLabel(command.title, command.command).replace(/^C Insight[:：]\s*/u, ""),
         icon: typeof command.icon === "string" ? command.icon.match(/^\$\(([^)]+)\)$/)?.[1] : undefined,
         primary: !!menu.group?.startsWith("navigation")});
@@ -296,7 +297,7 @@ export class CombinedViewManager implements vscode.Disposable {
     await this.save(slot, {...latest, hoverSizePercentages});
   }
   private async runAction(role: CombinedRole, command: string, pane: Pane): Promise<void> {
-    if (this.actions(role, pane).some(action => action.command === command)) {
+    if (this.actions(role, pane).some(action => action.command === command && !action.disabled)) {
       if (pane.tree && /\.(expandAll|collapseAll)$/.test(command)) await pane.tree.setBranches(command.endsWith(".expandAll"));
       else await vscode.commands.executeCommand(command);
     }
