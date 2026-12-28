@@ -22,6 +22,7 @@ import { runtimeDiagnostics } from "../diagnostics/runtimeDiagnostics";
 import { sameDefinitionLocation } from "../utils/definitionLocation";
 import { showEditorLocation } from "../utils/editorNavigation";
 import { assertSourceLocation, openSourceDocument, SourceEncodingMismatch } from "../utils/sourceLocationGuard";
+import { reportViewActionError } from "../utils/viewActionError";
 import { sourceProof } from "../builtin/sourceProvenance";
 import {
   expandPreviewRange,
@@ -213,7 +214,7 @@ export class CodePreviewProvider
     this.disposables.push(
       view.webview.onDidReceiveMessage((message: PreviewMessage) => {
         void this.receiveMessage(message).catch((error: unknown) => {
-          void vscode.window.showErrorMessage(
+          reportViewActionError("Code Preview", error,
             vscode.l10n.t("C Insight Code Preview action failed: {error}", { error: String(error) }),
           );
         });

@@ -1,4 +1,5 @@
 import { logger } from "../diagnostics/logger";
+import { reportViewActionError } from "../utils/viewActionError";
 import { createHash, randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { COMMANDS, INTERNAL_COMMANDS, VIEWS, ViewId } from "../ids";
@@ -230,9 +231,7 @@ export class WebviewResultTree implements ResultTreeView, vscode.WebviewViewProv
     });
     this.viewListeners.push(
       view.webview.onDidReceiveMessage((message: unknown) => {
-        void this.handleMessage(message).catch((error: unknown) => {
-          void vscode.window.showErrorMessage(`C Insight: ${String(error)}`);
-        });
+        void this.handleMessage(message).catch((error: unknown) => reportViewActionError(this.id, error));
       }),
       view.onDidChangeVisibility(() => {
         if (!view.visible) this.focused = false;

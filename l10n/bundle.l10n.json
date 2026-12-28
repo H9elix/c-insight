@@ -350,6 +350,7 @@
   "Group Workspace Symbols By": "Group Workspace Symbols By",
   "Filter Workspace Symbols by Type": "Filter Workspace Symbols by Type",
   "No selection means all symbol types": "No selection means all symbol types",
+  "C Insight: Symbol search action failed: {error}": "C Insight: Symbol search action failed: {error}",
   "Symbol search failed: {error}": "Symbol search failed: {error}",
   "$(go-to-file) Open Location": "$(go-to-file) Open Location",
   "$(bookmark) Add Bookmark": "$(bookmark) Add Bookmark",

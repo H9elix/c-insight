@@ -4,6 +4,51 @@ import iconv from "iconv-lite";
 import type { AnalysisService } from "../../../src/analysis/analysisService";
 import type { BuiltinService } from "../../../src/builtin/builtinService";
 import type { ViewRegistry } from "../../../src/views/viewRegistry";
+import { supportsDocumentEncoding } from "../../../src/utils/sourceLocationGuard";
+
+export async function verifyUnloadedSymbols(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri, views: ViewRegistry): Promise<void> {
+  assert.equal(supportsDocumentEncoding("1.99.3"), false);
+  assert.equal(supportsDocumentEncoding("1.100.0"), true);
+  const previous = vscode.window.activeTextEditor;
+  const cases = ["preview", "open", "context"].map(action => ({
+    action, name: "ci_cold_" + action, file: vscode.Uri.joinPath(root, "ci_cold_" + action + ".c"),
+  }));
+  try {
+    for (const { name, file } of cases) {
+      await vscode.workspace.fs.writeFile(file, Buffer.from(`// 中文\r\n\r\nint ${name}(void) { return 0; }\r\n`));
+    }
+    await builtin.refresh();
+    for (const { action, name, file } of cases) {
+      const symbol = (await analysis.workspaceSymbols(name)).find(result => result.name === name);
+      assert.equal(symbol?.location.uri, file.toString());
+      const range = analysis.toVsRange(symbol.location.range);
+      const node = { label: symbol.name, location: { uri: file, range }, previewMode: "definition", contextValue: "workspaceSymbolLocation" };
+      assert(!vscode.workspace.textDocuments.some(doc => doc.uri.toString() === file.toString()));
+      const activate = (intent: string) => vscode.commands.executeCommand("cInsight.activateTreeLocation", node, "cInsight.workspaceSymbols", intent);
+      if (action === "preview") {
+        await activate("preview");
+        assert.equal(views.preview.sessionState()?.uri, file.toString());
+        assert.equal(vscode.window.activeTextEditor?.document, previous?.document);
+      }
+      if (action === "context") await vscode.commands.executeCommand("cInsight.openLocation", node);
+      else await activate("open");
+      const editor = vscode.window.activeTextEditor;
+      assert.equal(editor?.document.uri.toString(), file.toString());
+      assert(editor?.selection.active.isEqual(new vscode.Position(2, 4)));
+      if (action === "context") {
+        assert(await editor.edit(edit => edit.insert(new vscode.Position(0, 0), "// unsaved\r\n")));
+        await assert.rejects(Promise.resolve(activate("open")), /changed/);
+        assert(editor.document.isDirty && editor.document.getText().startsWith("// unsaved"));
+        await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+      }
+    }
+    console.log("CI-REG-077: unopened UTF-8 symbol preview, editor jump and Open Location passed.");
+  } finally {
+    if (previous && !previous.document.isClosed) await vscode.window.showTextDocument(previous.document);
+    for (const { file } of cases) await vscode.workspace.fs.delete(file);
+    builtin.invalidate();
+  }
+}
 
 export async function verifyEncoding(builtin: BuiltinService, analysis: AnalysisService, root: vscode.Uri, status: vscode.StatusBarItem, views: ViewRegistry): Promise<void> {
   const config = vscode.workspace.getConfiguration("files", root);
@@ -215,7 +260,7 @@ async function verifySparseEncoding(builtin: BuiltinService, analysis: AnalysisS
     const symbol = (await analysis.workspaceSymbols("sparse_guard_1"))[0];
     const location = { uri: short, range: analysis.toVsRange(symbol.location.range) };
     const preview = views.preview.showLocation(location, "definition", symbol.name);
-    if ("encoding" in vscode.workspace.textDocuments[0]) {
+    if (supportsDocumentEncoding(vscode.version)) {
       await preview;
       assert.equal(vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uris[1])?.getText(), iconv.decode(bytes[1], "gbk"));
     } else {

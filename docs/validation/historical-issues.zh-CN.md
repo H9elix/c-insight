@@ -275,9 +275,11 @@
 - 反馈与状态：`2026-12-28`，C Insight `0.25.15`，内置索引，VS Code `1.99.3`（用户安装版，提交 `17baf841131aa23349f217ca7c570c76ee87b957`），Windows x64 `10.0.17763`。现场扩展宿主位置、文件编码、单击预览与右键打开结果待确认。
 - 复现与预期：只打开源文件 A，在 C Insight 的“符号搜索”中搜索文件 B 内的定义，双击结果。预期打开 B 并定位到符号。反馈为目标文件未打开时无法跳转。以同一文件已有标签为对照，区分从未加载、已预览但无标签和已有标签。
 - 复现证据：在 WSL 内使用相同提交的 Linux x64 版 VS Code `1.99.3`（Node.js `20.18.3`）及隔离扩展宿主，分别加载 `0.25.15`、`0.25.16` 安装包。临时测试在真实符号搜索 Webview 上向同一结果发送间隔 105 毫秒的两次点击。默认编码下，未加载的纯 ASCII、无 BOM 的 UTF-8（LF 或 CRLF）文件均未打开，右键“打开位置”也失败。手动打开同一文件，切回 A 重新搜索，双击可定位到第 3 行第 5 列。带 BOM 的 UTF-8 文件首次双击即可定位。
-- 定位：已复现，插件兼容性缺陷，待修复。[跳转命令](../../src/commands/navigationCommands.ts)已依次识别 `tree action=preview` 和 `tree action=open`。扩展宿主在两次调用中均报告 `Extension 'H9elix.c-insight' CANNOT use API proposal: textDocumentEncoding.`。内置索引为磁盘结果附加编码，[打开源码](../../src/utils/sourceLocationGuard.ts)对未加载的文档调用 `openTextDocument(uri, { encoding })`，被 VS Code `1.99.3` 拒绝。已加载文档可直接复用；[带 BOM 的文件](../../src/builtin/sourceProvenance.ts)未附加编码，调用不带选项的接口也能打开。双击间隔、中文路径和 GBK 均非必要条件。
+- 定位：已复现，属于插件兼容性缺陷。[跳转命令](../../src/commands/navigationCommands.ts)已依次识别 `tree action=preview` 和 `tree action=open`。扩展宿主在两次调用中均报告 `Extension 'H9elix.c-insight' CANNOT use API proposal: textDocumentEncoding.`。内置索引为磁盘结果附加编码，[打开源码](../../src/utils/sourceLocationGuard.ts)在受影响版本中对未加载的文档调用 `openTextDocument(uri, { encoding })`，被 VS Code `1.99.3` 拒绝。已加载文档可直接复用；[带 BOM 的文件](../../src/builtin/sourceProvenance.ts)未附加编码，调用不带选项的接口也能打开。双击间隔、中文路径和 GBK 均非必要条件。
 - 版本与边界：对照 [VS Code 1.99.3](https://github.com/microsoft/vscode/blob/1.99.3/src/vscode-dts/vscode.d.ts#L13993) 和 [1.100.3](https://github.com/microsoft/vscode/blob/1.100.3/src/vscode-dts/vscode.d.ts#L14013) 的公开声明，后者支持指定编码。用 `0.25.15` 在 `1.95.0` 和 `1.130.0` 上实测，普通 UTF-8 文件的首次跳转均成功。混合换行或编辑器与索引解码不一致还可能在读取成功后触发文本校验失败，应与本例的接口拒绝分开判断。
-- 待验：在反馈者的 Windows 环境查看“日志（扩展宿主）”中是否出现相同错误。修复后补充 `1.99.3` 宿主回归，分别核对单击预览、双击、右键打开和已加载文档，并确认不会覆盖未保存的编辑或绕过源码位置校验。关联 CI-REG-022、024、060。
+- 修复：VS Code 1.95 至 1.99 调用 `openTextDocument(uri)`，从 1.100 起按索引记录请求编码。1.99.3 已有 `TextDocument.encoding` 属性，不能据此判断打开接口是否支持编码选项。已加载的文档继续复用；跳转前仍校验源码。打开失败时，C Insight 输出记录 VS Code 版本、编码模式、脱敏路径和错误类型。
+- 本地回归：在 Linux x64 的 VS Code 1.95.0、1.99.3、1.130.0 上运行 [内置索引宿主测试](../../test/e2e/suite/builtinEncoding.ts)，覆盖未加载文件的预览、跳转、右键打开，以及 GBK 文件的编码校验。在 1.99.3 的符号搜索视图复测，单击只更新预览，双击及右键打开均定位到第 3 行第 5 列。删除测试文件后操作旧结果，C Insight 输出记录了打开失败。
+- 待验：反馈者在 Windows 原环境复核首次单击、双击及右键打开。若仍失败，对照 C Insight 的 `[Navigation]` 日志与“日志（扩展宿主）”中同一时刻的异常。关联 CI-REG-022、024、060。
 
 <a id="ci-reg-075"></a>
 ### CI-REG-075 书签全部折叠后没有切换到全部展开

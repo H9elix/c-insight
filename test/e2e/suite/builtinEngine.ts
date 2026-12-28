@@ -15,7 +15,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import iconv from "iconv-lite";
 import { tmpdir } from "node:os";
 import { verifySaveOverlap } from "./builtinSaveOverlap";
-import { verifyEncoding } from "./builtinEncoding";
+import { verifyEncoding, verifyUnloadedSymbols } from "./builtinEncoding";
 import { verifyLimits } from "./builtinLimits";
 import { verifyBatch } from "./builtinBatch";
 import { verifyBuiltinEditor, verifyDirtyEditor } from "./builtinEditor";
@@ -346,6 +346,7 @@ export async function run(): Promise<void> {
     assert.equal((await analysis.workspaceSymbols("extra_root_symbol")).length, 0);
     assert.equal(builtin.status.cacheFile, expectedCache.cacheFile);
   } finally { await rm(secondRootDirectory, { recursive: true, force: true }); }
+  await verifyUnloadedSymbols(builtin, analysis, root, views);
   await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
   console.log("BUILTIN_INDEX: real Extension Host, bundled WASM, lazy startup, standalone queries, call-site ranges, project-local snapshots, root changes, cache discovery/watch/search exclusions, dirty buffers, cancellation and external-engine isolation passed.");
 }

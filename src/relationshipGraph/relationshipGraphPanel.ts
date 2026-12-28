@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { writeExportWithinBudget } from "../utils/exportWriter";
 import { showEditorLocation } from "../utils/editorNavigation";
 import { openSourceDocument } from "../utils/sourceLocationGuard";
+import { reportViewActionError } from "../utils/viewActionError";
 import { copySourceProof, sourceProof } from "../builtin/sourceProvenance";
 import {
   DocumentSymbol,
@@ -430,7 +431,7 @@ export class RelationshipGraphPanel implements vscode.Disposable {
       this.disposables,
     );
     panel.webview.onDidReceiveMessage(
-      (message: unknown) => void this.handleMessage(message),
+      (message: unknown) => void this.handleMessage(message).catch((error: unknown) => reportViewActionError("Relationship Graph", error)),
       undefined,
       this.disposables,
     );

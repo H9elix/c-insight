@@ -6,6 +6,7 @@ import { AnalysisService } from "../analysis/analysisService";
 import { VIEWS } from "../ids";
 import type { SymbolSearchSessionState } from "../session/workspaceSession";
 import { TreeNode } from "../views/treeNode";
+import { reportViewActionError } from "../utils/viewActionError";
 import {
   filterWorkspaceSymbols,
   groupWorkspaceSymbols,
@@ -85,10 +86,10 @@ export class SymbolSearchExplorer
           this.clear();
         } else if (message.type === "ready") {
           this.publish();
-        } else if (message.type === "activate") {
-          void this.activate(message.id);
         } else {
-          void this.showContextActions(message.id);
+          const action = message.type === "activate" ? this.activate(message.id) : this.showContextActions(message.id);
+          void action.catch((error: unknown) => reportViewActionError("Symbol Search", error,
+            vscode.l10n.t("C Insight: Symbol search action failed: {error}", { error: String(error) })));
         }
       }),
       webviewView.onDidChangeVisibility(() => {
