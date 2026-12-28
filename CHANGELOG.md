@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.16
+
+- Back in Code Preview now returns to the symbol you clicked, even when moving the editor cursor opened the previous preview automatically. Forward shows the definition again. Neither action moves the editor cursor.
+- Code Preview and Navigation History follow the same sequence of displayed source locations. Both sets of arrows skip editor-only entries. Scrolling or redrawing the same location does not add a step.
+- Navigation History distinguishes automatic previews, manual previews and editor-only entries. Selecting an earlier preview preserves the forward path. With history and session restoration enabled, reopening the workspace restores the preview sequence and return positions.
+
 ## 0.25.15
 
 - Choose **Open View…** from a view’s title menu to open another C Insight view or manage combinations. Standalone and combined panes share the same button order, and pane menus no longer repeat visible actions.
