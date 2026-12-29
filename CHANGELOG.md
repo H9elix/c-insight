@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.17
+
+- Fixed Symbol Search in Built-in Index mode on VS Code 1.99.3. Single-click to preview a result or double-click to jump to its definition without opening the target file first. The **Open Location** context menu action also works for unopened files.
+- Symbol Search now reports failed actions. The C Insight output channel records the target, encoding mode and error type when a source file cannot be opened.
+
 ## 0.25.16
 
 - Back in Code Preview now returns to the symbol you clicked, even when moving the editor cursor opened the previous preview automatically. Forward shows the definition again. Neither action moves the editor cursor.

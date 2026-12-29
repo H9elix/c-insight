@@ -1,6 +1,6 @@
 # C Insight 历史问题驱动测试指南
 
-本指南基于当前 `0.25.16` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `77` 条记录。
+本指南基于当前 `0.25.17` 代码、已有测试、更新日志与历次用户反馈整理，首次汇编日期为 `2026-10-17`。具体缺陷、配置问题、行为约定和已知限制见[历史问题与回归案例库](historical-issues.zh-CN.md)，共 `77` 条记录。
 
 本指南及案例库中的源码和测试链接面向 GitHub 或完整源码工作副本；从已安装扩展阅读时，请到项目仓库打开这些文件。
 
@@ -54,7 +54,7 @@
 | 内置索引命名与配置隔离 | 041、059–060 | `analysisEngineConfiguration` 严格接受三种引擎且普通配置读取不抛错；`workspaceSession` 拒绝旧引擎标记；缓存测试拒绝旧文件名/schema，保留旧文件。`test:e2e:engine-configuration` 检查无效启动不初始化后端，内置宿主检查运行期无效值、实际引擎诊断和单次提示；设置名称与目标 Remote 环境人工核对 |
 | 提供程序冲突、配置、Remote、Microsoft | 006–010 | `providerConflictModel`、`microsoftProviderStatus`、`microsoftCallerFallback`；Microsoft E2E；WSL/SSH 设置写入仍需对应环境验证 |
 | 预览定义、语义令牌与 HTML/CSS | 011–021、024、049 | `builtinIndex`、`test:e2e:builtin` 核对符号分类、缓存切片和预览叠加；`codePreview`、`previewHeader`、`previewCandidates`、`previewColors`、`definitionLocation`、`previewClearGuard`、`previewOwnership`、`previewRange`；内置宿主验证 TextMate 跨行、UTF-16 与配色类别；E2E 含真实原生／组合单行头部、加载状态、窄栏及受控配色回归，见[头部验证](code-preview-header.zh-CN.md)；编译宏原始定义与预览选择路径另查 049；主题、滚轮与空白双击人工检查 |
-| 结果树、导航、固定、节点投影 | 022–028、043、048、076 | `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`、`navigationHistory`；[预览历史宿主测试](../../test/e2e/suite/previewHistory.ts)与编辑器原生历史分别验证 |
+| 结果树、导航、固定、节点投影 | 022–028、043、048、076–077 | `test:e2e:builtin` 检查未加载文件的符号预览、跳转与未保存内容保护； `treeLocationInteraction`、`treeLocationWiring`、`resultTreeClient`、`resultTreeModel`、`viewPin`、`editorNavigationWiring`、`navigationHistory`；[预览历史宿主测试](../../test/e2e/suite/previewHistory.ts)与编辑器原生历史分别验证 |
 | 局部变量、初始化与函数引用 | 009–010、027–031、034、063 | [共用样例](../../test/fixtures/call-ownership/main.c)与 `npm run test:e2e:call-ownership`：设置 `CINSIGHT_TEST_CLANGD20` 为 clangd 20+ 可执行文件的绝对路径，准备微软 C/C++ 扩展，或用 `C_INSIGHT_CALL_ENGINE` 单选引擎。查询第 17 行 `local` 应显示第 11 行定义并能继续展开到 `main`，第 12、16、17 行是使用点。显式查询 `run` 的被调用者，`target` 应列出第 11、14、16、18、19 行。另手测折叠、切换符号、隐藏、固定、导出和节点上限。 |
 | 字段调用者、宏、引用分类 | 029–034、048–049、058、063 | `memberCallerScopeModel`、`memberCallerRepositoryWiring`、`macroCallerScopeModel`、`macroCallerRepositoryWiring`、`referenceModel`、`referenceExplorerWiring`；双引擎、宏仓库 E2E 与编译参数宏场景；内置索引函数式宏与同名变量优先级另查 `builtinIndex`、`builtinWorker` 和内置宿主回归 |
 | 自动刷新、资源、取消、包含层次 | 035–039、049、067 | `cursorRefreshModel`、`cursorSymbolEvidence`、`navigationDemand`、`requestScheduler`、`lruPromiseCache`、`includeModel`；计数、压力、按方向查询及宏证据共享验证。打开 DEBUG 输出并选中日志，确认没有重复编辑和选区抑制日志，切回源码后正常跟随 |

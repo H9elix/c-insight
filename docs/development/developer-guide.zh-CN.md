@@ -1,6 +1,6 @@
 # C Insight 中文开发者手册
 
-本文面向准备阅读、修改、测试或发布 C Insight 的开发者，内容与 `0.25.16` 源码结构对应。公开仓库为 `https://github.com/H9elix/c-insight`。用户操作和配置参数请查看 `docs/user/user-guide.zh-CN.md`；交叉工具链边界请查看 `docs/user/cross-compilation.zh-CN.md`；历史规划与延期事项请查看 `docs/planning/roadmap.md`。完整分类见 `docs/README.md`。
+本文面向准备阅读、修改、测试或发布 C Insight 的开发者，内容与 `0.25.17` 源码结构对应。公开仓库为 `https://github.com/H9elix/c-insight`。用户操作和配置参数请查看 `docs/user/user-guide.zh-CN.md`；交叉工具链边界请查看 `docs/user/cross-compilation.zh-CN.md`；历史规划与延期事项请查看 `docs/planning/roadmap.md`。完整分类见 `docs/README.md`。
 
 ## 1. 技术栈与运行边界
 
@@ -426,6 +426,8 @@ clangd 的 `CallHierarchyItem.data` 是后续请求所需的不透明数据，�
 | `lruPromiseCache.ts` | 可合并进行中 Promise、失败不留存的有界 LRU。 |
 | `exportBudget.ts` | 按 UTF-8 字节限制编码导出，防止超大副本长期驻留。 |
 | `exportWriter.ts` | VS Code 文件选择和受预算保护的导出写入。 |
+| `sourceLocationGuard.ts` | 复用已加载的文档，按 VS Code 版本选择是否传入索引编码。预览和跳转前校验源码，防止用过期结果定位。 |
+| `viewActionError.ts` | 处理视图操作失败，记录导航错误并显示提示。用户取消操作或已提示编码不一致时，不再弹出错误。 |
 | `editorNavigation.ts` | 源码定位的共享编辑器打开入口；在 `showTextDocument` 中一次传入目标光标位置，再仅调整可见范围，避免文件恢复位置进入原生后退/前进历史；保留各入口的标签页与居中策略。 |
 | `mermaid.ts` | Mermaid 标签转义和调用边渲染。 |
 | `viewPin.ts` | 固定（Pin）状态下自动/手动更新的统一纯策略。 |
